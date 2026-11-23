@@ -726,6 +726,8 @@ export class Chunk {
         const SKY_PAD = 6;
         const SKY_DIM = CHUNK_SIZE + SKY_PAD * 2; // 28
         const topOpaqueY = _topOpaqueY;
+        let minGridTopY = 256;
+        let maxGridTopY = -1;
 
         for (let gz = 0; gz < SKY_DIM; gz++) {
             const wz = wzBase + gz - SKY_PAD;
@@ -740,6 +742,8 @@ export class Chunk {
                     }
                 }
                 topOpaqueY[gz * SKY_DIM + gx] = topY;
+                if (topY < minGridTopY) minGridTopY = topY;
+                if (topY > maxGridTopY) maxGridTopY = topY;
             }
         }
 
@@ -747,9 +751,19 @@ export class Chunk {
             const gx = nx + SKY_PAD;
             const gz = nz + SKY_PAD;
             if (gx < 0 || gx >= SKY_DIM || gz < 0 || gz >= SKY_DIM) return 1.0;
-            if (ny > topOpaqueY[gz * SKY_DIM + gx]) return 1.0; // Open directly to the sky
+            const localTop = topOpaqueY[gz * SKY_DIM + gx];
+            if (ny > localTop) return 1.0; // Open directly to the sky
 
-            // Under an overhang or in a cave:
+            // Subterranean early-out: if ny is at or below the minimum surface height in the
+            // entire 28x28 neighborhood, no column can possibly have topOpaqueY < ny.
+            // Instantly returns authentic cave ambient floor (0.22) with 0 loop iterations.
+            if (ny <= minGridTopY) return 0.22;
+
+            // Deep rock early-out: if more than 6 blocks below local surface and near grid floor,
+            // no sky light can penetrate.
+            if (localTop - ny > 6 && ny <= minGridTopY + 2) return 0.22;
+
+            // Under an overhang or in a cave opening:
             // Find continuous Euclidean distance to nearest open-sky column at altitude ny
             let minDist = 6.0;
             for (let i = 0; i < SKY_OFFSETS.length; i++) {
@@ -764,10 +778,10 @@ export class Chunk {
                 }
             }
 
-            // Smooth S-curve (cubic Hermite) transition from 1.0 down to 0.52 (ambient overhang/cave light)
+            // Smooth S-curve (cubic Hermite) transition from 1.0 down to 0.22 (authentic cave ambient)
             const t = Math.min(1.0, minDist / 6.0);
             const smoothT = t * t * (3.0 - 2.0 * t);
-            return 1.0 - smoothT * 0.48;
+            return 1.0 - smoothT * 0.78;
         };
 
         let posCount = 0;
@@ -1625,7 +1639,7 @@ export class Chunk {
                                         const cornerSky = getSkyLightFactor(nx + cdx, ny + cdy, nz + cdz);
                                         vSky = (baseSky + cornerSky) * 0.5;
                                     }
-                                    if (face.dir[1] < 0 && vSky < 1.0) vSky = Math.max(0.48, vSky * 0.94);
+                                    if (face.dir[1] < 0 && vSky < 1.0) vSky = Math.max(0.18, vSky * 0.94);
 
                                     let c = (currentBlockType === BLOCKS.WATER || currentBlockType === BLOCKS.SWAMP_WATER) ? 1.0 : (aoColor[i] * faceShade * vSky);
                                     if (currentBlockType === BLOCKS.WATER || currentBlockType === BLOCKS.SWAMP_WATER) {

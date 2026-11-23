@@ -2900,7 +2900,13 @@ class Game {
                             }
                         }
                         if (extraBrokenCount > 0 && this.ui) {
-                            this.ui.renderHotbar(this.player);
+                            if (typeof this.ui.renderHotbar === 'function') {
+                                this.ui.renderHotbar(this.player);
+                            } else if (typeof this.ui._updateInventory === 'function') {
+                                this.ui._updateInventory(true);
+                            } else if (this.ui.elements && this.ui.elements.mainHotbar) {
+                                this.ui.renderGrid(this.ui.elements.mainHotbar, this.player.inventory.slots.slice(0, 9), 0, this.player, 'inventory', true);
+                            }
                         }
                     }
                     

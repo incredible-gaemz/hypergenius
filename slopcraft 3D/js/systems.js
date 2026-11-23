@@ -215,48 +215,48 @@ export class LightingSystem {
             // Sunrise (t=0.25) - classic soft warm peach/amber horizon, gentle morning azure zenith
             { 
                 t: 0.25, 
-                amb: new THREE.Color(0xffe2c8), ambIntensity: 0.62, 
+                amb: new THREE.Color(0xffe2c8), ambIntensity: 0.52, 
                 bg: new THREE.Color(0xffba84), top: new THREE.Color(0x6078a8), bottom: new THREE.Color(0x1c1e28),
-                sun: 0.40, moon: 0.0,
+                sun: 0.48, moon: 0.0,
                 glow: 0.70, glowColor: new THREE.Color(0xffa458)
             },
             // Early morning transition (t=0.28)
             { 
                 t: 0.28, 
-                amb: new THREE.Color(0xeef4fc), ambIntensity: 0.84, 
+                amb: new THREE.Color(0xeef4fc), ambIntensity: 0.58, 
                 bg: new THREE.Color(0xc0d8ff), top: new THREE.Color(0x78a7ff), bottom: new THREE.Color(0x182030),
-                sun: 0.70, moon: 0.0,
+                sun: 0.78, moon: 0.0,
                 glow: 0.0, glowColor: new THREE.Color(0xffa458)
             },
             // Midday Clear Day (t=0.30 to 0.70) - authentic vibrant Minecraft sky & bright radiant sunlight
             { 
                 t: 0.30, 
-                amb: new THREE.Color(0xeef4fc), ambIntensity: 0.88, 
+                amb: new THREE.Color(0xeef4fc), ambIntensity: 0.62, 
                 bg: new THREE.Color(0xc0d8ff), top: new THREE.Color(0x78a7ff), bottom: new THREE.Color(0x182030),
-                sun: 0.78, moon: 0.0,
+                sun: 0.88, moon: 0.0,
                 glow: 0.0, glowColor: new THREE.Color(0xff9850)
             },
             { 
                 t: 0.70, 
-                amb: new THREE.Color(0xeef4fc), ambIntensity: 0.88, 
+                amb: new THREE.Color(0xeef4fc), ambIntensity: 0.62, 
                 bg: new THREE.Color(0xc0d8ff), top: new THREE.Color(0x78a7ff), bottom: new THREE.Color(0x182030),
-                sun: 0.78, moon: 0.0,
+                sun: 0.88, moon: 0.0,
                 glow: 0.0, glowColor: new THREE.Color(0xff9850)
             },
             // Late Afternoon Golden Hour (t=0.72)
             { 
                 t: 0.72, 
-                amb: new THREE.Color(0xffd8b8), ambIntensity: 0.72, 
+                amb: new THREE.Color(0xffd8b8), ambIntensity: 0.55, 
                 bg: new THREE.Color(0xffc498), top: new THREE.Color(0x6a86c0), bottom: new THREE.Color(0x1c1e28),
-                sun: 0.52, moon: 0.0,
+                sun: 0.64, moon: 0.0,
                 glow: 0.45, glowColor: new THREE.Color(0xff9850)
             },
             // Sunset (t=0.75) - soft dusty terracotta horizon bloom, twilight dusk lavender-gray zenith
             { 
                 t: 0.75, 
-                amb: new THREE.Color(0xffbe98), ambIntensity: 0.55, 
+                amb: new THREE.Color(0xffbe98), ambIntensity: 0.48, 
                 bg: new THREE.Color(0xf48855), top: new THREE.Color(0x4e5880), bottom: new THREE.Color(0x141822),
-                sun: 0.35, moon: 0.02,
+                sun: 0.42, moon: 0.02,
                 glow: 0.75, glowColor: new THREE.Color(0xf57838)
             },
             // Post-sunset twilight (t=0.78)
@@ -419,32 +419,45 @@ export class LightingSystem {
             const cx = Math.floor(cameraPos.x);
             const cy = Math.floor(cameraPos.y);
             const cz = Math.floor(cameraPos.z);
+            this._lightingTimer = (this._lightingTimer || 0) + dt;
             
-            // Sample overhead column for solid ceiling up to chunk height
-            let solidAbove = 0;
-            let firstSolidDist = 999;
-            for (let dy = 2; dy < 48; dy++) {
-                const y = cy + dy;
-                if (y >= 128) break;
-                const b = this.world.getBlock(cx, y, cz);
-                if (b && b !== BLOCKS.AIR) {
-                    const props = getBlockProperties(b);
-                    if (!props || !props.transparent) {
-                        solidAbove++;
-                        if (firstSolidDist === 999) firstSolidDist = dy;
+            // Only perform overhead column raycast when the camera moves to a new voxel
+            // or periodically every 250ms (avoids 46 raycasts per frame)
+            if (this._lastCaveCx !== cx || this._lastCaveCy !== cy || this._lastCaveCz !== cz || this._lightingTimer > 0.25) {
+                this._lastCaveCx = cx;
+                this._lastCaveCy = cy;
+                this._lastCaveCz = cz;
+                this._lightingTimer = 0;
+
+                // Sample overhead column for solid ceiling up to chunk height
+                let solidAbove = 0;
+                let firstSolidDist = 999;
+                for (let dy = 2; dy < 48; dy++) {
+                    const y = cy + dy;
+                    if (y >= 128) break;
+                    const b = this.world.getBlock(cx, y, cz);
+                    if (b && b !== BLOCKS.AIR) {
+                        const props = getBlockProperties(b);
+                        if (!props || !props.transparent) {
+                            solidAbove++;
+                            if (firstSolidDist === 999) firstSolidDist = dy;
+                        }
                     }
                 }
-            }
 
-            // Underground depth & overhead occlusion:
-            // True caves require substantial subterranean rock overhead (solidAbove >= 5 and cy < 60).
-            if (cy < 60 && solidAbove >= 5 && firstSolidDist < 24) {
-                const depthBoost = Math.max(0, Math.min(1.0, (56 - cy) / 40));
-                const roofDensity = Math.min(1.0, (solidAbove - 4) / 6);
-                targetCaveFactor = Math.min(1.0, (0.4 + 0.6 * depthBoost) * roofDensity);
-            } else if (cy < 40 && solidAbove >= 3) {
-                targetCaveFactor = Math.min(1.0, (40 - cy) / 25);
+                // Underground depth & overhead occlusion:
+                // True caves require substantial subterranean rock overhead (solidAbove >= 5 and cy < 60).
+                if (cy < 60 && solidAbove >= 5 && firstSolidDist < 24) {
+                    const depthBoost = Math.max(0, Math.min(1.0, (56 - cy) / 40));
+                    const roofDensity = Math.min(1.0, (solidAbove - 4) / 6);
+                    this._cachedTargetCaveFactor = Math.min(1.0, (0.4 + 0.6 * depthBoost) * roofDensity);
+                } else if (cy < 40 && solidAbove >= 3) {
+                    this._cachedTargetCaveFactor = Math.min(1.0, (40 - cy) / 25);
+                } else {
+                    this._cachedTargetCaveFactor = 0.0;
+                }
             }
+            targetCaveFactor = this._cachedTargetCaveFactor || 0.0;
         }
 
         this.caveFactor = THREE.MathUtils.lerp(this.caveFactor, targetCaveFactor, Math.min(1.0, dt * 3.0));
@@ -3907,6 +3920,21 @@ class UISystem {
             this.renderGrid(this.elements.mainGrid, p.inventory.slots.slice(9, 36), 9, p, 'inventory', forceUpdate);
             this.renderGrid(this.elements.invHotbar, p.inventory.slots.slice(0, 9), 0, p, 'inventory', forceUpdate);
         }
+    }
+
+    renderHotbar(player = null, forceUpdate = true) {
+        const p = player || this.currentPlayer;
+        if (!p || !p.inventory) return;
+        if (this.elements && this.elements.mainHotbar) {
+            this.renderGrid(this.elements.mainHotbar, p.inventory.slots.slice(0, 9), 0, p, 'inventory', forceUpdate);
+        }
+        if (this.isOpen && this.elements && this.elements.invHotbar) {
+            this.renderGrid(this.elements.invHotbar, p.inventory.slots.slice(0, 9), 0, p, 'inventory', forceUpdate);
+        }
+    }
+
+    updateHotbar(player = null, forceUpdate = true) {
+        this.renderHotbar(player, forceUpdate);
     }
 
     _updateArmorSlots() {

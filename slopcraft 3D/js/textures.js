@@ -1242,6 +1242,10 @@ const LOCAL_ASSET_MAP = {
     "item/iron_nugget": "assets/mc/item/iron_nugget.png",
     "gold_nugget": "assets/mc/item/gold_nugget.png",
     "item/gold_nugget": "assets/mc/item/gold_nugget.png",
+    "rotten_flesh": "assets/mc/item/rotten_flesh.png",
+    "item/rotten_flesh": "assets/mc/item/rotten_flesh.png",
+    "glowstone_dust": "assets/mc/item/glowstone_dust.png",
+    "item/glowstone_dust": "assets/mc/item/glowstone_dust.png",
     "aether_dirt": "assets/aether/block/aether_dirt.png",
     "aether_grass_side": "assets/aether/block/aether_grass_side.png",
     "aether_grass_top": "assets/aether/block/aether_grass_top.png",
@@ -1854,6 +1858,20 @@ function loadMinecraftTexture(name) {
             remoteImg.crossOrigin = 'anonymous';
             remoteImg.onload = () => resolve(remoteImg);
             remoteImg.onerror = () => {
+                if (!cleanName.includes('/')) {
+                    const itemRemoteImg = new Image();
+                    itemRemoteImg.crossOrigin = 'anonymous';
+                    itemRemoteImg.onload = () => resolve(itemRemoteImg);
+                    itemRemoteImg.onerror = () => {
+                        const rawImg = new Image();
+                        rawImg.crossOrigin = 'anonymous';
+                        rawImg.onload = () => resolve(rawImg);
+                        rawImg.onerror = () => resolve(null);
+                        rawImg.src = MINECRAFT_ASSETS_BASE + 'item/' + cleanName + '.png';
+                    };
+                    itemRemoteImg.src = "https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@1.21.4/assets/minecraft/textures/item/" + cleanName + '.png';
+                    return;
+                }
                 // Secondary fallback to raw github
                 const rawImg = new Image();
                 rawImg.crossOrigin = 'anonymous';
@@ -3085,10 +3103,10 @@ const MC_ITEM_MAP = {
     'slimeball': 'slime_ball',
     'magma_cream': 'magma_cream',
     'lavaslime_ball': 'magma_cream',
-    'rotten_flesh': 'rotten_flesh',
-    'item/rotten_flesh': 'rotten_flesh',
-    'glowstone_dust': 'glowstone_dust',
-    'item/glowstone_dust': 'glowstone_dust',
+    'rotten_flesh': 'item/rotten_flesh',
+    'item/rotten_flesh': 'item/rotten_flesh',
+    'glowstone_dust': 'item/glowstone_dust',
+    'item/glowstone_dust': 'item/glowstone_dust',
     'cocoa_beans': 'cocoa_beans',
     'stonecutter': 'stonecutter_side',
     'lantern': 'item/lantern',
