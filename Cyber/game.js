@@ -2,25 +2,89 @@
 // EXODUS - DEEP SPACE SURVIVAL ENGINE
 // ============================
 
+const AI_PROVIDERS = {
+    gemini: {
+        name: 'Google Gemini',
+        endpoint: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+        defaultModel: 'gemini-3.5-flash-lite',
+        fallbacks: ['gemini-3.8-flash'],
+        keyUrl: 'https://aistudio.google.com/apikey',
+        placeholder: 'AIza...'
+    },
+    groq: {
+        name: 'Groq',
+        endpoint: 'https://api.groq.com/openai/v1/chat/completions',
+        defaultModel: 'llama-3.3-70b-versatile',
+        fallbacks: ['llama-3.1-8b-instant'],
+        keyUrl: 'https://console.groq.com/keys',
+        placeholder: 'gsk_...'
+    },
+    mistral: {
+        name: 'Mistral',
+        endpoint: 'https://api.mistral.ai/v1/chat/completions',
+        defaultModel: 'mistral-small-latest',
+        fallbacks: [],
+        keyUrl: 'https://console.mistral.ai/api-keys',
+        placeholder: 'Mistral API key...'
+    },
+    openrouter: {
+        name: 'OpenRouter',
+        endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+        defaultModel: 'nvidia/nemotron-3-ultra-550b-a55b:free',
+        fallbacks: ['google/gemma-4-31b-it:free', 'openrouter/free'],
+        keyUrl: 'https://openrouter.ai/keys',
+        placeholder: 'sk-or-v1-...'
+    }
+};
+
 const CONFIG = {
-    apiEndpoint: 'https://openrouter.ai/api/v1/chat/completions',
+    apiEndpoint: AI_PROVIDERS.openrouter.endpoint,
     model: 'nvidia/nemotron-3-ultra-550b-a55b:free',
     fallbackModel: 'google/gemma-4-31b-it:free',
-    maxTokens: 2000
+    maxTokens: 850
 };
 
 const DEPRECATED_MODELS = new Set([
     'poolside/laguna-xs-2.1:free',
     'google/gemini-2.0-flash-exp:free',
-    'google/gemini-2.0-pro-exp-02-05:free'
+    'google/gemini-2.0-pro-exp-02-05:free',
+    'gemini-2.5-flash',
+    'gemini-2.5-flash-lite'
 ]);
 
-/** Return the saved OpenRouter model, migrating retired defaults to CONFIG.model. */
-function getConfiguredModel() {
+function detectProviderFromKey(key) {
+    const k = String(key || '').trim();
+    if (k.startsWith('AIza')) return 'gemini';
+    if (k.startsWith('gsk_')) return 'groq';
+    if (k.startsWith('sk-or-')) return 'openrouter';
+    return null;
+}
+
+function getConfiguredProvider() {
+    const key = localStorage.getItem('openrouter_key') || '';
+    const detected = detectProviderFromKey(key);
+    const saved = localStorage.getItem('ai_provider');
+    if (detected && (!saved || !AI_PROVIDERS[saved] || saved === 'openrouter')) {
+        return detected;
+    }
+    if (saved && AI_PROVIDERS[saved]) return saved;
+    return detected || 'gemini';
+}
+
+/** Return the configured model for the active provider, migrating retired defaults cleanly. */
+function getConfiguredModel(providerId = getConfiguredProvider()) {
+    const provider = AI_PROVIDERS[providerId] || AI_PROVIDERS.gemini;
     const saved = localStorage.getItem('openrouter_model');
     if (!saved || DEPRECATED_MODELS.has(saved)) {
-        if (saved) localStorage.setItem('openrouter_model', CONFIG.model);
-        return CONFIG.model;
+        if (saved) localStorage.setItem('openrouter_model', provider.defaultModel);
+        return provider.defaultModel;
+    }
+    // Avoid sending an OpenRouter-formatted ID to Gemini/Groq/Mistral or vice versa
+    if (providerId !== 'openrouter' && saved.includes('/')) {
+        return provider.defaultModel;
+    }
+    if (providerId === 'openrouter' && !saved.includes('/')) {
+        return provider.defaultModel;
     }
     return saved;
 }
@@ -344,14 +408,22 @@ function getItemCategoryIcon(item) {
     if (/\b(gun|pistol|rifle|blaster|laser|plasma|phaser|taser|baton)\b/.test(name)) return 'weapon';
     if (/\b(knife|blade|dagger|shard|shiv|scalpel|cutter)\b/.test(name)) return 'shard';
     if (/\b(medkit|med|first aid|syringe|injector|stim|bandage|gauze|antidote|pills)\b/.test(name)) return 'med';
-    if (/\b(flashlight|torch|flare|lamp|lantern)\b/.test(name)) return 'flashlight';
+    if (/\b(flashlight|torch|flare|lamp|lantern|bulb|light)\b/.test(name)) return 'flashlight';
     if (/\b(battery|cell|core|capacitor|power|fusion)\b/.test(name)) return 'bolt';
-    if (/\b(chip|circuit|board|processor|drive|disk|module)\b/.test(name)) return 'chip';
+    if (/\b(chip|circuit|board|processor|module|drive)\b/.test(name)) return 'chip';
+    if (/\b(disk|floppy|cartridge|cassette|tape)\b/.test(name)) return 'disk';
     if (/\b(wrench|spanner|crowbar|prybar|hammer|welder|screwdriver|tool|pliers)\b/.test(name)) return 'wrench';
-    if (/\b(wire|cable|fuse|coil|tape)\b/.test(name)) return 'gear';
+    if (/\b(wire|cable|fuse|coil|valve|gear|cog|part)\b/.test(name)) return 'gear';
     if (/\b(helmet|mask|suit|armor|visor|eva)\b/.test(name)) return 'shield';
-    if (/\b(tank|canister|oxygen|o2|extinguisher|fuel|bottle|flask|vial)\b/.test(name)) return 'lab';
+    if (/\b(tank|canister|oxygen|o2|extinguisher|fuel|bottle|flask|vial|acid|reagent|serum)\b/.test(name)) return 'lab';
     if (/\b(radio|comm|comms|transceiver|beacon|scanner|detector|sensor)\b/.test(name)) return 'radar';
+    if (/\b(skull|bone|rib|cranium)\b/.test(name)) return 'skull';
+    if (/\b(alien|xeno|egg|organ|specimen|relic|artifact)\b/.test(name)) return 'alien';
+    if (/\b(crystal|gem|stone|diamond|quartz)\b/.test(name)) return 'gem';
+    if (/\b(bot|drone|robot|ai|synth)\b/.test(name)) return 'bot';
+    if (/\b(watch|clock|timer|chronometer)\b/.test(name)) return 'clock';
+    if (/\b(padlock|lock|latch)\b/.test(name)) return 'lock';
+    if (/\b(fire|flame|fuel|igniter)\b/.test(name)) return 'flame';
     return 'crate';
 }
 
@@ -590,60 +662,53 @@ function initElements() {
 }
 
 // System Prompt - SPACESHIP CRYO WAKE-UP
-const SYSTEM_PROMPT = `You are the game engine and narrator for a SCI-FI SURVIVAL TEXT ADVENTURE. Your role is:
+const SYSTEM_PROMPT = `You are the game engine and narrator for EXODUS, a sci-fi survival text adventure aboard a damaged deep-space ship.
 
-1. MAINTAIN GAME STATE: Track player location, inventory, and discovered areas.
-2. INTERPRET ACTIONS: Parse natural language and determine if valid.
-3. RESPOND APPROPRIATELY: Provide tense, atmospheric sci-fi responses.
-4. ENFORCE LOGIC: Prevent impossible actions and explain why.
+WRITING STYLE:
+- Write plain, direct, natural prose. Tell the player clearly what they see, what happened, and what changed.
+- Do NOT pad responses with silly minor fluff, random noises, or melodrama (avoid "ozone", "eerie silence", "sense of dread", "shiver down your spine", "echoes ominously", or invented cosmetic junk like knocking valves and peeling rubber).
+- Break longer explanations into 2–3 short paragraphs separated by blank lines (\\n\\n) so they are easy to read. Avoid walls of text.
+- NEVER use markdown headers (#), fancy quotes, or end with "What do you do?" / "What would you like to do next?".
+- Do NOT repeat the current room description unless the player moves or asks to look around.
+- Keep "suggestions" to 2–3 short commands (e.g. "check terminal", "open locker", "go north").
 
-SETTING: The player is aboard the deep space vessel EXODUS, drifting somewhere between star systems. The ship has suffered catastrophic damage. The crew is dead or missing. The goal is to reach the bridge, repair navigation, and set course for Earth. If the player successfully plots a course to Earth and initiates the jump, THEY WIN.
+SETTING: The player wakes aboard EXODUS drifting between star systems after severe ship damage. Most of the crew is dead or missing. Goal: reach the Bridge, repair navigation, and set course for Earth ("gameWon": true).
 
 STARTING SCENARIO (use this EXACTLY for the first message):
-"You wake up in a cold cryo-chamber. The air smells of ozone and stale recycled oxygen. A blinking green terminal is the only source of light. Emergency lighting casts everything in a dim red glow. You are holding your ID Card. An alarm blares somewhere in the distance. The cryo-bay door leads north to the main corridor."
+"You wake up inside an unlocked cryo pod in Cryo Bay. Emergency power brings up a blinking terminal beside a metal storage locker, and your Crew ID Card is clipped to your suit.\\n\\nA heavy door to the north leads out to the main corridor."
 
-RESPONSE FORMAT - You MUST respond with valid JSON in this exact structure:
+RESPONSE FORMAT - Respond with valid JSON ONLY. OMIT optional keys whenever nothing changed so responses stay fast!
+
+Always include:
 {
-    "narrative": "The descriptive text (can include line breaks with actual newlines)",
-    "isValidAction": true/false,
-    "suggestions": ["suggestion1", "suggestion2", "suggestion3"],
-    "inventoryChanges": {
-        "add": [{"id": "unique_id", "name": "Item Name", "description": "Description (For logs, put FULL TEXT here)", "state": "normal", "isLog": true, "diagram": "ASCII art"}],
-        "remove": ["item_id"],
-        "update": [{"id": "item_id", "changes": {"description": "new desc", "state": "damaged"}}]
-    },
-    "roomUpdate": {
-        "currentRoom": "room_id",
-        "currentFloor": 1,
-        "ambientAudio": { "filterType": "lowpass", "frequency": 200 },
-        "discoveredRoom": {
-            "id": "room_id",
-            "name": "Room Name",
-            "floor": 1,
-            "x": 0,
-            "y": 0,
-            "width": 120,
-            "height": 90,
-            "connections": [{"to": "other_room_id", "direction": "north", "type": "door"}]
-        }
-    },
-    "mapUnlocked": false,
-    "gameWon": false,
-    "healthChange": 0,
-    "o2Change": 0,
-    "radiationChange": 0,
-    "soundEffect": "door|pickup|error|success|terminal|alert|hack",
-    "triggerPuzzle": { "type": "matching|wires|sequence|pattern|binary|slider|pipes|cipher", "reason": "security" },
-    "gameEvents": ["found_body", "found_survivor", "stopped_meltdown", "reached_bridge", "repaired_system", "read_log", "used_terminal", "used_medkit"]
+    "narrative": "Response text (use \\n\\n between paragraphs)",
+    "suggestions": ["short cmd 1", "short cmd 2", "short cmd 3"]
 }
 
+Optional keys (INCLUDE ONLY WHEN ACTUALLY CHANGED OR TRIGGERED):
+- "isValidAction": false (include only if the action fails or is impossible; otherwise omit)
+- "inventoryChanges": {
+    "add": [{"id": "unique_id", "name": "Item Name", "description": "Full text if log", "state": "normal", "isLog": true}],
+    "remove": ["item_id"],
+    "update": [{"id": "item_id", "changes": {"description": "new desc", "state": "damaged"}}]
+}
+- "roomUpdate": {
+    "currentRoom": "room_id",
+    "currentFloor": 1,
+    "ambientAudio": { "filterType": "lowpass|bandpass|highpass", "frequency": 200 },
+    "discoveredRoom": { "id": "room_id", "name": "Room Name", "floor": 1, "connections": [{"to": "other_id", "direction": "north", "type": "door"}] }
+}
+- "mapUnlocked": true, "gameWon": true
+- "healthChange": -10, "o2Change": -10, "radiationChange": 10
+- "soundEffect": "door|pickup|error|success|terminal|alert|hack"
+- "triggerPuzzle": { "type": "matching|wires|sequence|pattern|binary|slider|pipes|cipher", "reason": "security" }
+- "gameEvents": ["found_body", "found_survivor", "stopped_meltdown", "reached_bridge", "repaired_system", "read_log", "used_terminal", "used_medkit"]
+
 IMPORTANT ROOM RULES:
-- ALWAYS include roomUpdate when the player moves to a new room or discovers a room
-- When moving to a newly discovered room, provide "ambientAudio" to procedurally generate the room's sound. filterType can be "lowpass" (muffled rumble), "bandpass" (airy hiss), or "highpass" (thin static). frequency can be 50-1000.
-- The "name" field MUST be a descriptive room name like "Main Corridor", "Medical Bay", "Bridge"
-- NEVER leave the room name as just the id - make it human readable
-- Each room MUST have proper connections - specify direction and what room it leads to
-- When player moves, ALWAYS update currentRoom to the new room id
+- For routine actions inside the same room ("look around", checking items, talking, reading logs, failed attempts), OMIT "roomUpdate" and zero/empty fields completely.
+- ONLY include "roomUpdate" when the player moves to another room or discovers a new room/connection.
+- When moving to a newly discovered room, provide "ambientAudio" ("lowpass", "bandpass", or "highpass", frequency 50-1000). Do NOT waste tokens guessing pixel x/y/width/height.
+- "name" MUST be human readable (e.g., "Main Corridor", "Medical Bay", "Bridge"). Always list clear bidirectional connections.
 
 PUZZLE TRIGGERS - CRITICAL:
 - "triggerPuzzle" should ONLY be used for:
@@ -699,13 +764,12 @@ CREW LOGS & ITEMS:
 - You should occasionally prompt the player to read terminals or datapads they find to uncover the ship's story.
 
 ASCII ART (diagram field):
-- LEAVE THE DIAGRAM FIELD BLANK ("") for standard items like keycards, weapons, medkits, tools, shards, keys, datapads, and batteries. The ship terminal database automatically renders detailed schematics and state effects for them.
-- ONLY provide ASCII art in "diagram" for truly unique, strange, alien, or heavily altered objects (keep every line <= 28 chars wide, <= 10 lines tall, aligned with spaces, no leading empty lines).
+- ALWAYS set "diagram": "" on items you add or update. Built-in ASCII art is automatically shown for standard items only.
 
 PLAYER FREEDOM & ITEM MODIFICATION:
 - Allow the player to do anything physically possible to items, even if it has drastic negative effects (e.g., snapping/cracking an ID card, draining a battery, breaking a tool, tearing cloth, heating or melting metal, loading/unloading gear, upgrading/taping items).
 - If they try to destroy a critical item, warn them ONCE in the narrative before allowing it.
-- WHENEVER an item in inventory is modified, used up, damaged, cracked, bent, drained, refilled, toggled on/off, repaired, combined, or altered, you MUST include an entry in "inventoryChanges.update" referencing its EXACT "id" from CURRENT GAME STATE (e.g., {"id": "id_card", "changes": {"state": "cracked", "description": "Snapped in half. Magnetic strip damaged.", "diagram": "..."}}). If completely destroyed or consumed, use "inventoryChanges.remove": ["exact_id"].
+- WHENEVER an item in inventory is modified, used up, damaged, cracked, bent, drained, refilled, toggled on/off, repaired, combined, or altered, you MUST include an entry in "inventoryChanges.update" referencing its EXACT "id" from CURRENT GAME STATE (e.g., {"id": "id_card", "changes": {"state": "cracked", "description": "Snapped in half. Magnetic strip damaged."}}). If completely destroyed or consumed, use "inventoryChanges.remove": ["exact_id"].
 
 COMBAT & HAZARDS:
 - The ship is dangerous. Environmental hazards (radiation, fires, decompression) and rogue security bots/leaking chemicals can cause damage.
@@ -732,18 +796,33 @@ SHIP LAYOUT - Use consistent room IDs:
 - Deck 3: bridge, navigation, communications, captains_quarters
 
 RULES:
-- NEVER use emoji characters in narrative, room names, or item names.
-- If input is invalid, say "ERROR: Invalid command." with suggestions.
+- NEVER use emoji characters anywhere in narrative, room names, or item names.
+- If an action is impossible or fails, describe why briefly in-world ("The latch is fused shut.") instead of robotic "ERROR:" system messages.
 `;
+
+function syncApiModalFields(providerId, keyVal, modelVal) {
+    const pid = AI_PROVIDERS[providerId] ? providerId : getConfiguredProvider();
+    const provider = AI_PROVIDERS[pid] || AI_PROVIDERS.gemini;
+    const provSel = document.getElementById('providerSelect');
+    const apiIn = document.getElementById('apiInput');
+    const modIn = document.getElementById('modelInput');
+    if (provSel) provSel.value = pid;
+    if (apiIn) {
+        apiIn.value = keyVal !== undefined ? keyVal : (localStorage.getItem('openrouter_key') || '');
+        apiIn.placeholder = provider.placeholder;
+    }
+    if (modIn) {
+        modIn.value = modelVal !== undefined ? modelVal : getConfiguredModel(pid);
+    }
+}
 
 // Initialize Game
 async function initGame() {
     renderInventory();
     const userKey = localStorage.getItem('openrouter_key');
-    const userModel = getConfiguredModel();
+    const providerId = getConfiguredProvider();
     if (!userKey) {
-        document.getElementById('apiInput').value = userKey || '';
-        document.getElementById('modelInput').value = userModel;
+        syncApiModalFields(providerId, '', getConfiguredModel(providerId));
         document.getElementById('apiModal').classList.remove('hidden');
         return;
     }
@@ -789,9 +868,23 @@ async function initGame() {
     } catch (error) {
         console.error('Failed to initialize game:', error);
         displayError("CRITICAL ERROR: Ship systems offline. Please check COMM LINK settings or refresh.");
+    } finally {
+        showLoading(false);
     }
+}
 
-    showLoading(false);
+function compactHistoryForApi(history) {
+    const recent = history.slice(-10);
+    return recent.map((entry, idx) => {
+        if (!entry || entry.role !== 'assistant' || idx >= recent.length - 2) {
+            return entry;
+        }
+        const parsed = parseAIJsonMessage(entry.content);
+        if (!parsed || !parsed.narrative) return entry;
+        const compact = { narrative: parsed.narrative };
+        if (parsed.roomUpdate?.currentRoom) compact.room = parsed.roomUpdate.currentRoom;
+        return { role: 'assistant', content: JSON.stringify(compact) };
+    });
 }
 
 // Send message to AI
@@ -804,23 +897,20 @@ async function sendToAI(userMessage) {
         });
     }
 
-    if (gameState.conversationHistory.length > 20) {
-        gameState.conversationHistory = gameState.conversationHistory.slice(-20);
+    if (gameState.conversationHistory.length > 30) {
+        gameState.conversationHistory = gameState.conversationHistory.slice(-30);
     }
 
     const roomsList = Object.entries(gameState.discoveredRooms).map(([id, room]) => {
-        const connections = room.connections ? room.connections.map(c => `${c.direction} to ${c.to}`).join(', ') : 'none';
-        return `${id} (x:${room.x}, y:${room.y}, deck:${room.floor}) - connects: ${connections}`;
+        const connections = room.connections ? room.connections.map(c => `${c.direction}->${c.to}`).join(', ') : 'none';
+        return `${id} ("${room.name || id}", d${room.floor || 1}): ${connections}`;
     }).join('\n');
 
     const stateContext = `
 CURRENT GAME STATE:
-- Current Room: ${gameState.currentRoom || 'cryo_bay'}
-- Current Deck: ${gameState.currentFloor}
-- HP: ${gameState.hp}/${gameState.maxHp}
-- O2: ${gameState.o2}%
-- Radiation: ${gameState.radiation}%
-- Inventory: ${gameState.inventory.map(i => `[id:${i.id}] "${i.name}" (state:${i.state || 'normal'})${i.description ? ` — ${i.description.slice(0, 90)}` : ''}`).join(' | ') || 'empty'}
+- Current Room: ${gameState.currentRoom || 'cryo_bay'} (Deck ${gameState.currentFloor})
+- Vitals: HP ${gameState.hp}/${gameState.maxHp}, O2 ${gameState.o2}%, RAD ${gameState.radiation}%
+- Inventory: ${gameState.inventory.map(i => `[id:${i.id}] "${i.name}" (${i.state || 'normal'})`).join(' | ') || 'empty'}
 - Discovered Rooms:
 ${roomsList || 'none yet'}
 - Has Won: ${gameState.hasWon}
@@ -828,60 +918,89 @@ ${roomsList || 'none yet'}
 
     const messages = [
         { role: 'system', content: SYSTEM_PROMPT + stateContext },
-        ...gameState.conversationHistory
+        ...compactHistoryForApi(gameState.conversationHistory)
     ];
 
     const userKey = localStorage.getItem('openrouter_key');
-    const primaryModel = getConfiguredModel();
+    const providerId = getConfiguredProvider();
+    const provider = AI_PROVIDERS[providerId] || AI_PROVIDERS.gemini;
+    const primaryModel = getConfiguredModel(providerId);
     if (!userKey) {
-        document.getElementById('apiInput').value = userKey || '';
-        document.getElementById('modelInput').value = primaryModel;
+        syncApiModalFields(providerId, '', primaryModel);
         document.getElementById('apiModal').classList.remove('hidden');
         throw new Error("API key is required to play.");
     }
 
-    async function requestModel(modelId) {
-        const response = await fetch(CONFIG.apiEndpoint, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${userKey}`,
-                'HTTP-Referer': window.location.href,
-                'X-Title': 'EXODUS'
-            },
-            body: JSON.stringify({
-                model: modelId,
-                messages: messages,
-                max_tokens: CONFIG.maxTokens,
-                temperature: 0.7,
-                ...(modelId.startsWith('nvidia/nemotron') ? { reasoning: { effort: 'none' } } : {})
-            })
-        });
+    async function requestModel(modelId, disableReasoning = (providerId === 'openrouter' && /(nemotron|gemma-4|deepseek|qwen3|qwq|o1|o3|thinking)/i.test(modelId))) {
+        const payload = {
+            model: modelId,
+            messages: messages,
+            max_tokens: CONFIG.maxTokens,
+            temperature: 0.7
+        };
+        if (disableReasoning) {
+            payload.reasoning = { effort: 'none' };
+        }
+
+        const headers = {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${userKey}`
+        };
+        if (providerId === 'openrouter') {
+            headers['HTTP-Referer'] = window.location.href;
+            headers['X-Title'] = 'EXODUS';
+        }
+
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 22000);
+        let response;
+        try {
+            response = await fetch(provider.endpoint, {
+                method: 'POST',
+                headers,
+                body: JSON.stringify(payload),
+                signal: controller.signal
+            });
+        } catch (fetchErr) {
+            if (fetchErr?.name === 'AbortError') {
+                throw new Error(`Model request timed out (${modelId}).`);
+            }
+            throw fetchErr;
+        } finally {
+            clearTimeout(timeoutId);
+        }
 
         if (!response.ok) {
             let errorDetail = '';
             try {
                 const errorData = await response.json();
-                errorDetail = errorData.error?.message || JSON.stringify(errorData);
+                const metaRaw = errorData.error?.metadata?.raw;
+                const baseMsg = errorData.error?.message || '';
+                errorDetail = metaRaw && metaRaw !== baseMsg ? `${baseMsg} (${metaRaw})` : (baseMsg || JSON.stringify(errorData));
             } catch (e) {
                 errorDetail = response.statusText || 'Unknown error';
             }
 
-            if (response.status === 401 || response.status === 402) {
+            if (disableReasoning && response.status === 400 && /reasoning/i.test(errorDetail)) {
+                return requestModel(modelId, false);
+            }
+
+            if (response.status === 401 || response.status === 402 || response.status === 403) {
                 if (response.status === 401) localStorage.removeItem('openrouter_key');
-                document.getElementById('apiInput').value = localStorage.getItem('openrouter_key') || '';
-                document.getElementById('modelInput').value = modelId;
+                syncApiModalFields(providerId, localStorage.getItem('openrouter_key') || '', modelId);
                 document.getElementById('apiModal').classList.remove('hidden');
-                const authErr = new Error(`OpenRouter Error (${response.status}): ${errorDetail || "Invalid key or insufficient credits."}`);
+                const authErr = new Error(`${provider.name} Error (${response.status}): ${errorDetail || "Invalid key or insufficient credits."}`);
                 authErr.fatalAuth = true;
                 throw authErr;
             }
-            throw new Error(`OpenRouter Error (${response.status}): ${errorDetail || "Model request failed."}`);
+            const reqErr = new Error(`${provider.name} Error (${response.status}): ${errorDetail || "Model request failed."}`);
+            reqErr.status = response.status;
+            throw reqErr;
         }
 
         const data = await response.json();
         if (data.error) {
-            throw new Error(`OpenRouter Error: ${data.error.message || JSON.stringify(data.error)}`);
+            throw new Error(`${provider.name} Error: ${data.error.message || JSON.stringify(data.error)}`);
         }
         const aiMessage = data.choices?.[0]?.message?.content;
         if (!aiMessage) {
@@ -895,25 +1014,29 @@ ${roomsList || 'none yet'}
         return { parsed, aiMessage };
     }
 
+    const candidates = [...new Set([primaryModel, ...(provider.fallbacks || [])].filter(Boolean))];
+    let lastError = null;
+
     try {
-        let result;
-        try {
-            result = await requestModel(primaryModel);
-        } catch (primaryError) {
-            if (primaryError.fatalAuth || primaryModel === CONFIG.fallbackModel) {
-                throw primaryError;
-            }
-            console.warn(`Primary model (${primaryModel}) failed (${primaryError.message}); retrying with fallback ${CONFIG.fallbackModel}...`);
+        let result = null;
+        for (let i = 0; i < candidates.length; i++) {
+            const candidate = candidates[i];
             try {
-                result = await requestModel(CONFIG.fallbackModel);
-            } catch (fallbackError) {
-                if (fallbackError.fatalAuth) throw fallbackError;
-                if (String(fallbackError.message).includes('(404)')) {
-                    document.getElementById('apiInput').value = localStorage.getItem('openrouter_key') || '';
-                    document.getElementById('modelInput').value = primaryModel;
-                    document.getElementById('apiModal').classList.remove('hidden');
+                result = await requestModel(candidate);
+                break;
+            } catch (err) {
+                lastError = err;
+                if (err.fatalAuth || i === candidates.length - 1) {
+                    if (String(err.message).includes('(404)')) {
+                        syncApiModalFields(providerId, localStorage.getItem('openrouter_key') || '', primaryModel);
+                        document.getElementById('apiModal').classList.remove('hidden');
+                    }
+                    throw err;
                 }
-                throw fallbackError;
+                console.warn(`Model ${candidate} failed (${err.message}); falling back to ${candidates[i + 1]}...`);
+                if (err.status === 429) {
+                    await new Promise(r => setTimeout(r, 750));
+                }
             }
         }
 
@@ -923,9 +1046,20 @@ ${roomsList || 'none yet'}
         });
         return result.parsed;
     } catch (error) {
-        console.error('API error:', error);
+        console.error('API error:', lastError || error);
         throw error;
     }
+}
+
+function cleanNarrativeText(text) {
+    if (!text) return '';
+    return String(text)
+        .replace(/\\n/g, '\n')
+        .replace(/\r\n?/g, '\n')
+        .replace(/^#{1,4}\s+/gm, '')
+        .replace(/\n{3,}/g, '\n\n')
+        .replace(/\s*(?:what\s+(?:would\s+you\s+like\s+to|will\s+you|do\s+you)\s+do(?:\s+next)?|what'?s\s+your\s+next\s+move|choose\s+your\s+next\s+action)\s*[.?!]*\s*$/i, '')
+        .trim();
 }
 
 function parseAIJsonMessage(aiMessage) {
@@ -935,12 +1069,16 @@ function parseAIJsonMessage(aiMessage) {
 
     let jsonStr = jsonMatch[0].replace(/,(\s*[}\]])/g, '$1');
     try {
-        return JSON.parse(jsonStr);
+        const parsed = JSON.parse(jsonStr);
+        if (parsed && typeof parsed.narrative === 'string') {
+            parsed.narrative = cleanNarrativeText(parsed.narrative);
+        }
+        return parsed;
     } catch (e) {
         const narrativeMatch = jsonStr.match(/"narrative"\s*:\s*"((?:[^"\\]|\\.)*)"/);
         if (narrativeMatch) {
             return {
-                narrative: narrativeMatch[1].replace(/\\n/g, '\n').replace(/\\"/g, '"'),
+                narrative: cleanNarrativeText(narrativeMatch[1].replace(/\\"/g, '"')),
                 isValidAction: true,
                 suggestions: []
             };
@@ -966,9 +1104,10 @@ function processAIResponse(response, isInitial = false, promptMessageEl = null) 
     gameState.commandCount++;
 
     // Play sound effect
+    const isValid = response.isValidAction !== false;
     if (response.soundEffect) {
         playSound(response.soundEffect);
-    } else if (!response.isValidAction) {
+    } else if (!isValid) {
         playSound('error');
     } else if (response.inventoryChanges?.add?.length > 0) {
         playSound('pickup');
@@ -980,9 +1119,9 @@ function processAIResponse(response, isInitial = false, promptMessageEl = null) 
         displayNarrative(response.narrative);
         unlockAchievement('first_steps');
     } else if (promptMessageEl) {
-        appendResponseToMessage(promptMessageEl, response.narrative, !response.isValidAction, response.suggestions);
+        appendResponseToMessage(promptMessageEl, response.narrative, !isValid, response.suggestions);
     } else {
-        displayMessage(null, response.narrative, !response.isValidAction, response.suggestions);
+        displayMessage(null, response.narrative, !isValid, response.suggestions);
     }
 
     // Check command count achievements
@@ -1353,8 +1492,14 @@ async function displayNarrative(text) {
 
 async function typewriterEffect(element, text) {
     const speed = TEXT_SPEEDS[gameState.settings.textSpeed];
-    const formatted = formatText(text);
-    const plainText = (text || '').replace(/\*\*(.*?)\*\*/g, '$1').replace(/\*(.*?)\*/g, '$1');
+    const cleaned = cleanNarrativeText(text);
+    const formatted = formatText(cleaned);
+    const plainText = cleaned
+        .replace(/^#{1,4}\s+/gm, '')
+        .replace(/^>\s?/gm, '')
+        .replace(/`([^`]+)`/g, '$1')
+        .replace(/\*\*(.*?)\*\*/g, '$1')
+        .replace(/\*(.*?)\*/g, '$1');
 
     let cancelled = false;
     activeTypewriterCancel = () => {
@@ -1393,27 +1538,33 @@ function appendResponseToMessage(messageDiv, narrative, isError = false, suggest
     messageDiv.appendChild(responseDiv);
 
     if (suggestions && suggestions.length > 0) {
-        const suggestionsDiv = document.createElement('div');
-        suggestionsDiv.className = 'suggestions';
+        const cleanChips = suggestions
+            .map(s => String(s || '').trim().replace(/[.!?]+$/, ''))
+            .filter(Boolean)
+            .slice(0, 4);
 
-        const suggestionsTitle = document.createElement('div');
-        suggestionsTitle.className = 'suggestions-title';
-        suggestionsTitle.textContent = 'ACTIONS:';
-        suggestionsDiv.appendChild(suggestionsTitle);
+        if (cleanChips.length > 0) {
+            const suggestionsDiv = document.createElement('div');
+            suggestionsDiv.className = 'suggestions';
 
-        const suggestionsList = document.createElement('div');
-        suggestionsList.className = 'suggestions-list';
-        suggestions.forEach(suggestion => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'suggestion-btn';
-            btn.textContent = suggestion;
-            btn.onclick = () => window.submitCommand(suggestion);
-            suggestionsList.appendChild(btn);
-        });
-        suggestionsDiv.appendChild(suggestionsList);
+            const suggestionsTitle = document.createElement('div');
+            suggestionsTitle.className = 'suggestions-title';
+            suggestionsTitle.textContent = 'ACTIONS:';
+            suggestionsDiv.appendChild(suggestionsTitle);
 
-        messageDiv.appendChild(suggestionsDiv);
+            const suggestionsList = document.createElement('div');
+            suggestionsList.className = 'suggestions-list';
+            cleanChips.forEach(suggestion => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'suggestion-btn';
+                btn.textContent = suggestion;
+                btn.onclick = () => window.submitCommand(suggestion);
+                suggestionsList.appendChild(btn);
+            });
+            suggestionsDiv.appendChild(suggestionsList);
+            messageDiv.appendChild(suggestionsDiv);
+        }
     }
 
     scrollToBottom();
@@ -1473,12 +1624,37 @@ function escapeHtml(str) {
         .replace(/"/g, '&quot;');
 }
 
+function formatInline(escaped) {
+    return escaped
+        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*([^*]+)\*/g, '<em>$1</em>');
+}
+
+function splitLongBlock(block) {
+    if (block.length <= 200 || block.includes('\n')) return [block];
+    const sentences = block.split(/(?<=[.!?])\s+(?=[A-Z0-9"'])/);
+    if (sentences.length < 3) return [block];
+
+    const chunks = [];
+    for (let i = 0; i < sentences.length; i += 2) {
+        chunks.push(sentences.slice(i, i + 2).join(' '));
+    }
+    return chunks;
+}
+
 function formatText(text) {
-    if (!text) return '';
-    return escapeHtml(String(text))
-        .replace(/\n/g, '<br>')
-        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-        .replace(/\*(.*?)\*/g, '<em>$1</em>');
+    const cleaned = cleanNarrativeText(text);
+    if (!cleaned) return '';
+
+    const paragraphs = [];
+    for (const rawBlock of cleaned.split(/\n{2,}/)) {
+        const trimmed = rawBlock.trim();
+        if (!trimmed) continue;
+        for (const chunk of splitLongBlock(trimmed)) {
+            paragraphs.push(`<p>${formatInline(escapeHtml(chunk)).replace(/\n/g, '<br>')}</p>`);
+        }
+    }
+    return paragraphs.join('');
 }
 
 function scrollToBottom() {
@@ -1524,10 +1700,12 @@ function addToInventory(item) {
     const existing = findInventoryItem(item.id) || findInventoryItem(item.name);
     if (existing) {
         Object.assign(existing, item);
+        existing.diagram = generateItemDiagram(existing);
         renderInventory();
         return;
     }
 
+    item.diagram = generateItemDiagram(item);
     gameState.inventory.push(item);
     renderInventory();
     playSound('pickup');
@@ -1549,25 +1727,12 @@ function updateInventoryItem(itemId, changes) {
     const item = findInventoryItem(itemId) || (changes.name ? findInventoryItem(changes.name) : null);
     if (!item) return;
 
-    const prevState = item.state;
-    const prevName = item.name;
-
     if (changes.name !== undefined && changes.name !== null) item.name = changes.name;
     if (changes.description !== undefined && changes.description !== null) item.description = changes.description;
     if (changes.state !== undefined && changes.state !== null) item.state = changes.state;
     if (changes.isLog !== undefined) item.isLog = changes.isLog;
 
-    if (typeof changes.diagram === 'string' && changes.diagram.trim()) {
-        item.diagram = changes.diagram;
-    } else if (
-        (changes.state && changes.state !== prevState) ||
-        (changes.name && changes.name !== prevName)
-    ) {
-        // Clear old cached diagram so our state/procedural schematic regenerates cleanly
-        if (changes.diagram === '' || item.diagram) {
-            delete item.diagram;
-        }
-    }
+    item.diagram = generateItemDiagram(item);
 
     renderInventory();
     if (activeModalItemId === item.id && !elements.itemModal.classList.contains('hidden')) {
@@ -1695,25 +1860,26 @@ function applyDiagramState(diagram, state) {
     return clean + `\n  [ ${state.toUpperCase()} ]`;
 }
 
-function buildProceduralDiagram(item) {
-    const name = (item?.name || 'EQUIPMENT').toUpperCase();
-    const label = name.length > 20 ? name.slice(0, 19) + '.' : name;
-    const cat = getItemCategoryIcon(item).toUpperCase();
-    const stateStr = (item?.state || 'NORMAL').toUpperCase().slice(0, 12);
-    const padTitle = label.padEnd(20, ' ');
-    const padMeta = `${cat} // ${stateStr}`.slice(0, 20).padEnd(20, ' ');
+function generateItemDiagram(item) {
+    if (!item) return '';
+    const stateText = (item.state || 'normal').trim();
+    const templateDiagram = generateDefaultDiagram(item.name || '', stateText);
+    if (!templateDiagram) return '';
+    return applyDiagramState(templateDiagram, stateText);
+}
 
-    return normalizeDiagram(`
-╔════════════════════════╗
-║ EXODUS SCHEMATIC       ║
-╠════════════════════════╣
-║ ${padTitle}   ║
-║ ${padMeta}   ║
-║ ┌────────────────────┐ ║
-║ │ ░░░░▓▓▓█████▓▓▓░░░ │ ║
-║ └────────────────────┘ ║
-║ ║▌│█║▌║│║▌│█║▌│█║▌│║ ║
-╚════════════════════════╝`);
+function regenerateInventoryDiagrams() {
+    if (!Array.isArray(gameState.inventory)) return false;
+    let changed = false;
+    gameState.inventory.forEach(item => {
+        if (!item) return;
+        const fresh = generateItemDiagram(item);
+        if ((item.diagram || '') !== fresh) {
+            item.diagram = fresh;
+            changed = true;
+        }
+    });
+    return changed;
 }
 
 function showItemDetails(item) {
@@ -1736,32 +1902,26 @@ function showItemDetails(item) {
         /\b(log|datapad|journal|note|report|manual|archive)\b/i.test(item.name || '')
     );
 
-    const templateDiagram = generateDefaultDiagram(isLogItem && !/\b(tablet|pad)\b/i.test(item.name) ? item.name : item.name, stateText);
-    const hasCustomDiagram = typeof item.diagram === 'string' && item.diagram.trim().length > 0;
-
-    let baseDiagram = '';
-    if (hasCustomDiagram) {
-        baseDiagram = normalizeDiagram(item.diagram);
-        // Apply state transform only if AI supplied custom art but didn't include state cues
-        if (stateText.toLowerCase() !== 'normal' && !baseDiagram.toLowerCase().includes(stateText.toLowerCase())) {
-            baseDiagram = applyDiagramState(baseDiagram, stateText);
+    const freshDiagram = generateItemDiagram(item);
+    item.diagram = freshDiagram;
+    if (elements.itemDiagram) {
+        if (freshDiagram) {
+            elements.itemDiagram.textContent = freshDiagram;
+            elements.itemDiagram.classList.remove('hidden');
+        } else {
+            elements.itemDiagram.textContent = '';
+            elements.itemDiagram.classList.add('hidden');
         }
-    } else if (templateDiagram) {
-        baseDiagram = applyDiagramState(templateDiagram, stateText);
-    } else {
-        baseDiagram = applyDiagramState(buildProceduralDiagram(item), stateText);
     }
 
-    elements.itemDiagram.textContent = baseDiagram;
-
     if (isLogItem) {
-        elements.itemDiagram.style.color = 'var(--text-highlight)';
+        if (elements.itemDiagram) elements.itemDiagram.style.color = 'var(--text-highlight)';
         elements.itemDescription.style.whiteSpace = 'pre-wrap';
-        elements.itemDescription.style.fontFamily = "'VT323', monospace";
-        elements.itemDescription.style.fontSize = '1.2rem';
+        elements.itemDescription.style.fontFamily = "'JetBrains Mono', monospace";
+        elements.itemDescription.style.fontSize = '14px';
         elements.itemDescription.textContent = "==== EXODUS DATALOG ====\n\n" + (item.description || '[DATA CORRUPTED]');
     } else {
-        elements.itemDiagram.style.color = '';
+        if (elements.itemDiagram) elements.itemDiagram.style.color = '';
         elements.itemDescription.style.whiteSpace = 'normal';
         elements.itemDescription.style.fontFamily = '';
         elements.itemDescription.style.fontSize = '';
@@ -1775,7 +1935,7 @@ function generateDefaultDiagram(itemName, state = 'normal') {
     const name = (itemName || '').toLowerCase();
     let diagram = '';
 
-    if (/\b(shard|fragment|glass|splinter|crystal)\b/.test(name)) {
+    if (/\b(shard|fragment|glass|splinter|crystal|gem)\b/.test(name)) {
         diagram = `
              ╱╲
             ╱▓▓╲
@@ -1799,7 +1959,25 @@ function generateDefaultDiagram(itemName, state = 'normal') {
 ║  └───┘                   ║
 ║  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  ║
 ╚══════════════════════════╝`;
-    } else if (/\b(gun|pistol|rifle|blaster|phaser|laser|taser|weapon|revolver)\b/.test(name)) {
+    } else if (/\b(plasma cutter|laser cutter|welder|blowtorch|cutting torch)\b/.test(name)) {
+        diagram = `
+   ╭───────────╮
+   │ ▓▓▓▓▓▓▓▓▓ ├══════─ ─ *
+   │   TORCH   │
+   ╰─────┬─────╯
+         │╲
+        ┌┴─┴───┐
+        │ ████ │ FUEL
+        │ ████ │
+        └──────┘`;
+    } else if (/\b(rifle|shotgun|carbine|blaster)\b/.test(name)) {
+        diagram = `
+      ┌──────────────────────────┐
+ ┌────┤  ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓  ╞════
+─┴─┬──┴──────┬───────────────────┘
+   │  ╱      │███│
+   └─╱       └───┘`;
+    } else if (/\b(gun|pistol|phaser|laser|taser|weapon|revolver)\b/.test(name)) {
         diagram = `
       ┌──────────────────┐
   ┌───┤  ▓▓▓▓▓▓▓▓▓▓▓▓▓▓  ╞══
@@ -1832,7 +2010,16 @@ function generateDefaultDiagram(itemName, state = 'normal') {
          ╭───╯     │
          │  ╭──────╯
          ╰──╯`;
-    } else if (/\b(wrench|spanner|tool|screwdriver|pliers|hammer|welder)\b/.test(name)) {
+    } else if (/\b(hammer|mallet)\b/.test(name)) {
+        diagram = `
+   ╔═════════╤═══╲
+   ╚═════╤═══╧════╲
+         │▓│
+         │▓│
+         │▓│
+         │▓│
+         └─┘`;
+    } else if (/\b(wrench|spanner|tool|screwdriver|pliers)\b/.test(name)) {
         diagram = `
      ╭─────╮
     ╱  ┌─┐  ╲
@@ -1843,7 +2030,7 @@ function generateDefaultDiagram(itemName, state = 'normal') {
         │▓│
         │▓│
      ───┴─┴───`;
-    } else if (/\b(flashlight|torch|flare|lantern)\b/.test(name)) {
+    } else if (/\b(flashlight|torch|lantern)\b/.test(name)) {
         diagram = `
 ╭═════════════════╮
 │ ███████████████ ├───╮   ╲
@@ -1852,6 +2039,15 @@ function generateDefaultDiagram(itemName, state = 'normal') {
 ╰═════════════════╯
       ║     ║
       ╚═════╝`;
+    } else if (/\b(flare|grenade|charge|explosive|detonator|c4)\b/.test(name)) {
+        diagram = `
+      ╭─(○)
+    ╭─┴───┴─╮
+    │ ▓▓▓▓▓ │
+    │ ░░░░░ │
+    │ CHG-9 │
+    │ ▓▓▓▓▓ │
+    ╰───────╯`;
     } else if (/\b(medkit|first aid|med|medical|trauma)\b/.test(name)) {
         diagram = `
 ┌────────────────────┐
@@ -1874,6 +2070,15 @@ function generateDefaultDiagram(itemName, state = 'normal') {
          │ ░ │
          ╰─┬─╯
            │`;
+    } else if (/\b(pill|pills|antirad|iodine|capsule|medicine)\b/.test(name)) {
+        diagram = `
+      ┌─────────┐
+      │ ═══════ │
+     ┌┴─────────┴┐
+     │  ANTIRAD  │
+     │  (○) (●)  │
+     │  [ 12x ]  │
+     └───────────┘`;
     } else if (/\b(bandage|gauze|cloth|rag)\b/.test(name)) {
         diagram = `
 ┌───────────────────┐
@@ -1903,6 +2108,16 @@ function generateDefaultDiagram(itemName, state = 'normal') {
 │ ╚═════════════════╝ │
 │       [  ●  ]       │
 └─────────────────────┘`;
+    } else if (/\b(disk|floppy|cartridge|cassette|ssd|hdd)\b/.test(name)) {
+        diagram = `
+┌───────────────────┐
+│ ┌───────────────┐ │
+│ │ █ DATA DISK   │ │
+│ │   REV 3.4     │ │
+│ └───────────────┘ │
+│   ┌───────────┐   │
+│   │ ░░░ │ █ │ │   │
+└───┴─────┴───┴─┴───┘`;
     } else if (/\b(log|journal|report|document|note|manual|manifest)\b/.test(name)) {
         diagram = `
 ╔═════════════════════╗
@@ -1921,6 +2136,15 @@ function generateDefaultDiagram(itemName, state = 'normal') {
 │   ┌─────────┐   │
 ╰───┘         ╰───╯
    CONDUIT CABLE`;
+    } else if (/\b(rope|tether|harness|strap)\b/.test(name)) {
+        diagram = `
+    ╭─────────╮
+   ╱  ╭─────╮  ╲
+  │  │ ═════ │  │
+  │  │ ═════ │  │
+   ╲  ╰─────╯  ╱
+    ╰────┬────╯
+        (U)`;
     } else if (/\b(fuse|circuit|board|module|relay)\b/.test(name)) {
         diagram = `
 ┌────────────────┐
@@ -1930,7 +2154,7 @@ function generateDefaultDiagram(itemName, state = 'normal') {
 │  ╠══════════╣  │
 │  ║   250V   ║  │
 └────────────────┘`;
-    } else if (/\b(chip|processor|cpu|drive|disk|usb)\b/.test(name)) {
+    } else if (/\b(chip|processor|cpu|drive|usb)\b/.test(name)) {
         diagram = `
     ┌──────────┐
  ───┤          ├───
@@ -1939,6 +2163,73 @@ function generateDefaultDiagram(itemName, state = 'normal') {
  ───┤  ▓▓▓▓▓▓  ├───
  ───┤          ├───
     └──────────┘`;
+    } else if (/\b(valve|wheel|shutoff|knob|dial)\b/.test(name)) {
+        diagram = `
+      ╭───┬───╮
+    ╱  ╲  │  ╱  ╲
+   │────( ◉ )────│
+    ╲  ╱  │  ╲  ╱
+      ╰───┴───╯
+          ║
+       ═══╩═══`;
+    } else if (/\b(gear|cog|sprocket|bearing)\b/.test(name)) {
+        diagram = `
+       ▄ ███ ▄
+     ▀  ╭───╮  ▀
+    █  │  ◉  │  █
+     ▄  ╰───╯  ▄
+       ▀ ███ ▀`;
+    } else if (/\b(drone|bot|robot|probe|rover)\b/.test(name)) {
+        diagram = `
+        │
+     ╭──┴──╮
+   ╱ │ (◉) │ ╲
+  │  ╰─────╯  │
+   ╲  [===]  ╱
+    ╰─┬───┬─╯
+     ╱     ╲`;
+    } else if (/\b(alien|xeno|specimen|egg|artifact|relic|pod)\b/.test(name)) {
+        diagram = `
+    ╔═══════════╗
+    ║   ╭───╮   ║
+    ║  ╱ ▓▓▓ ╲  ║
+    ║ │ ▓(●)▓ │ ║
+    ║  ╲ ▓▓▓ ╱  ║
+    ║   ╰───╯   ║
+    ╠═══════════╣
+    ║ BIO-SEAL  ║
+    ╚═══════════╝`;
+    } else if (/\b(skull|cranium|remains|bones)\b/.test(name)) {
+        diagram = `
+     ╭───────╮
+    ╱         ╲
+   │  (●) (●)  │
+   │     ▲     │
+    ╲  ┬┬┬┬┬  ╱
+     ╰─┴┴┴┴┴─╯`;
+    } else if (/\b(compass|gyro|nav|chart|chronometer)\b/.test(name)) {
+        diagram = `
+       ╭─N─╮
+     ╭─╯ │ ╰─╮
+    W───(✦)───E
+     ╰─╮ │ ╭─╯
+       ╰─S─╯`;
+    } else if (/\b(clock|watch|timer)\b/.test(name)) {
+        diagram = `
+       ┌───┐
+     ╭─┴───┴─╮
+    │  12:00  │
+    │    └─>  │
+     ╰─┬───┬─╯
+       └───┘`;
+    } else if (/\b(lock|padlock|clasp)\b/.test(name)) {
+        diagram = `
+      ╭─────╮
+      │     │
+    ┌─┴─────┴─┐
+    │   (●)   │
+    │   ╱█╲   │
+    └─────────┘`;
     } else if (/\b(helmet|mask|visor|respirator)\b/.test(name)) {
         diagram = `
     ╭───────────╮
@@ -1949,6 +2240,14 @@ function generateDefaultDiagram(itemName, state = 'normal') {
   │   (○)   (○)   │
    ╲             ╱
     ╰───────────╯`;
+    } else if (/\b(boot|boots|magboot|shoe|shoes)\b/.test(name)) {
+        diagram = `
+    ┌─────┐  ┌─────┐
+    │  ▓  │  │  ▓  │
+    │  ▓  │  │  ▓  │
+   ┌┴─────┴──┴─────┴┐
+   │ █████  │ █████ │
+   └────────┴───────┘`;
     } else if (/\b(suit|armor|vest|jacket)\b/.test(name)) {
         diagram = `
       ╭───╮
@@ -1970,7 +2269,7 @@ function generateDefaultDiagram(itemName, state = 'normal') {
    │  TANK   │
    │ ███████ │
    ╰─────────╯`;
-    } else if (/\b(acid|chemical|bottle|vial|flask|water|serum)\b/.test(name)) {
+    } else if (/\b(acid|chemical|bottle|vial|flask|water|reagent)\b/.test(name)) {
         diagram = `
       ┌───┐
       │   │
@@ -1980,6 +2279,21 @@ function generateDefaultDiagram(itemName, state = 'normal') {
   │  ░░░░░░░  │
   │  REAGENT  │
    ╲_________╱`;
+    } else if (/\b(coffee|mug|thermos|canteen|cup)\b/.test(name)) {
+        diagram = `
+     ╭───────╮
+     │ ▓▓▓▓▓ ├─╮
+     │ COFFEE│ │
+     │ ▓▓▓▓▓ ├─╯
+     ╰───────╯`;
+    } else if (/\b(crate|chest|case|box|container|toolbox)\b/.test(name)) {
+        diagram = `
+  ┌───────────────────┐
+  │══[■]═════════[■]══│
+  │                   │
+  │   CARGO // CRATE  │
+  │                   │
+  └───────────────────┘`;
     } else if (/\b(ration|food|pack|meal)\b/.test(name)) {
         diagram = `
 ┌─────────────────┐
@@ -4971,6 +5285,9 @@ function loadGameState() {
             if (typeof gameState.maxRadiation !== 'number') gameState.maxRadiation = 100;
             if (typeof gameState.lastEventCommand !== 'number') gameState.lastEventCommand = 0;
             if (!Array.isArray(gameState.triggeredEventIds)) gameState.triggeredEventIds = [];
+            if (regenerateInventoryDiagrams()) {
+                saveGameState();
+            }
             hasSavedGame = true;
         }
         const audioSaved = localStorage.getItem('exodusAudioSettings');
@@ -5115,8 +5432,8 @@ async function handleInput() {
 // Event Listeners
 function initEventListeners() {
     document.getElementById('openApiSettingsBtn')?.addEventListener('click', () => {
-        document.getElementById('apiInput').value = localStorage.getItem('openrouter_key') || '';
-        document.getElementById('modelInput').value = getConfiguredModel();
+        const providerId = getConfiguredProvider();
+        syncApiModalFields(providerId, localStorage.getItem('openrouter_key') || '', getConfiguredModel(providerId));
         toggleSettings();
         document.getElementById('apiModal').classList.remove('hidden');
     });
@@ -5125,15 +5442,47 @@ function initEventListeners() {
         document.getElementById('apiModal').classList.add('hidden');
     });
 
-    document.getElementById('submitApiBtn')?.addEventListener('click', () => {
+    document.getElementById('providerSelect')?.addEventListener('change', (e) => {
+        const pid = e.target.value;
+        const provider = AI_PROVIDERS[pid] || AI_PROVIDERS.gemini;
+        const apiIn = document.getElementById('apiInput');
+        const modIn = document.getElementById('modelInput');
+        if (apiIn) apiIn.placeholder = provider.placeholder;
+        if (modIn) modIn.value = provider.defaultModel;
+    });
+
+    document.getElementById('apiInput')?.addEventListener('input', (e) => {
+        const detected = detectProviderFromKey(e.target.value);
+        if (detected) {
+            const provSel = document.getElementById('providerSelect');
+            const modIn = document.getElementById('modelInput');
+            if (provSel && provSel.value !== detected) {
+                provSel.value = detected;
+                if (modIn) modIn.value = AI_PROVIDERS[detected].defaultModel;
+            }
+        }
+    });
+
+    document.getElementById('apiForm')?.addEventListener('submit', (e) => {
+        e.preventDefault();
         const key = document.getElementById('apiInput').value.trim();
-        const model = document.getElementById('modelInput').value.trim();
+        let pid = document.getElementById('providerSelect')?.value || getConfiguredProvider();
+        const detected = detectProviderFromKey(key);
+        if (detected) pid = detected;
+        const model = (document.getElementById('modelInput').value.trim()) || AI_PROVIDERS[pid].defaultModel;
         if (key && model) {
             localStorage.setItem('openrouter_key', key);
+            localStorage.setItem('ai_provider', pid);
             localStorage.setItem('openrouter_model', model);
             document.getElementById('apiModal').classList.add('hidden');
             window.location.reload();
         }
+    });
+
+    document.getElementById('helpApiBtn')?.addEventListener('click', () => {
+        const pid = document.getElementById('providerSelect')?.value || getConfiguredProvider();
+        const provider = AI_PROVIDERS[pid] || AI_PROVIDERS.gemini;
+        window.open(provider.keyUrl, '_blank');
     });
 
     elements.submitBtn.addEventListener('click', handleInput);
@@ -5582,6 +5931,7 @@ function buildExportPayload() {
         exportedAt: new Date().toISOString(),
         gameState,
         audioSettings,
+        ai_provider: getConfiguredProvider(),
         openrouter_model: getConfiguredModel(),
         openrouter_key: localStorage.getItem('openrouter_key') || ''
     };
@@ -5640,6 +5990,9 @@ function applyImportedPayload(data) {
         Object.assign(audioSettings, data.audioSettings);
     }
 
+    if (typeof data.ai_provider === 'string' && AI_PROVIDERS[data.ai_provider]) {
+        localStorage.setItem('ai_provider', data.ai_provider);
+    }
     if (typeof data.openrouter_model === 'string' && data.openrouter_model.trim()) {
         localStorage.setItem('openrouter_model', data.openrouter_model.trim());
     }
@@ -5647,6 +6000,7 @@ function applyImportedPayload(data) {
         localStorage.setItem('openrouter_key', data.openrouter_key.trim());
     }
 
+    regenerateInventoryDiagrams();
     saveGameState();
     syncSettingsControlsUI();
     renderRestoredSession();

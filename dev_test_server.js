@@ -175,6 +175,7 @@ function renderDevHubHtml() {
       <div class="row" style="margin-bottom: 12px;">
         <a class="btn primary" href="/Cyber/index.html?seed=1">Launch Exodus + Dev Panel</a>
         <a class="btn" href="/Cyber/index.html">Exodus Clean Start</a>
+        <a class="btn" href="/ascii-test">ASCII Art Test</a>
       </div>
       <div class="meta" style="margin-bottom: 6px;">Minigames</div>
       <div class="row" style="margin-bottom: 12px;">${puzzleLinks}</div>
@@ -221,7 +222,9 @@ function getInjectedDevScript() {
             { id: 'laser_cutter', name: 'Plasma Cutter', description: 'Industrial torch with half a cell left.', state: 'damaged' },
             { id: 'rad_medkit', name: 'Medkit', description: 'Trauma pack and chelator injectors.', state: 'normal' },
             { id: 'corrosive_vial', name: 'Corrosive Acid Vial', description: 'Pressurized etching reagent.', state: 'unstable' },
-            { id: 'sharp_shard', name: 'Sharp Shard', description: 'Broken polymer viewport sliver.', state: 'cracked' }
+            { id: 'sharp_shard', name: 'Sharp Shard', description: 'Broken polymer viewport sliver.', state: 'cracked' },
+            { id: 'xeno_core', name: 'Alien Artifact', description: 'Warm humming specimen casing.', state: 'active' },
+            { id: 'brass_valve', name: 'Brass Valve', description: 'Heavy manual coolant shutoff wheel.', state: 'normal' }
         ];
         demoItems.forEach((item) => {
             if (!gameState.inventory.some((i) => i.id === item.id) && typeof addToInventory === 'function') {
@@ -319,6 +322,18 @@ function getInjectedDevScript() {
             document.getElementById('deathModal')?.classList.add('hidden');
             if (typeof updateHealthUI === 'function') updateHealthUI();
         }));
+        sWrap.appendChild(mkBtn('Test Formatting', () => {
+            if (typeof displayMessage !== 'function') return;
+            const sample = 'You step through the north hatch into the main corridor. Emergency strips light the deck cleanly. Ahead, the medical bay door stands ajar next to a maintenance locker. To the west, a bulkhead seals off the crew quarters. A wall terminal flickers beside the lift.';
+            displayMessage('go north', sample, false, ['enter medbay', 'check locker', 'use terminal']);
+        }));
+        sWrap.appendChild(mkBtn('Bad Art Reload', () => {
+            if (typeof gameState === 'undefined') return;
+            seedDemoWorld();
+            gameState.inventory.forEach((it) => { it.diagram = '[UNKNOWN] OLD BROKEN ART'; });
+            if (typeof saveGameState === 'function') saveGameState();
+            window.location.href = '/Cyber/index.html';
+        }));
         sWrap.appendChild(mkBtn('Back to Hub', () => { window.location.href = '/'; }));
         gState.appendChild(sWrap);
 
@@ -338,6 +353,7 @@ function getInjectedDevScript() {
     }
 
     document.addEventListener('DOMContentLoaded', () => {
+        if (window !== window.top) return;
         setTimeout(() => {
             buildDevPanel();
             const params = new URLSearchParams(window.location.search);
@@ -358,6 +374,199 @@ function getInjectedDevScript() {
         }, 120);
     });
 })();`;
+}
+
+function renderAsciiTestHtml() {
+    const samples = [
+        'Brass Valve',
+        'Alien Artifact',
+        'Plasma Cutter',
+        'Pulse Rifle',
+        'Cryo Skull',
+        'Maintenance Drone',
+        'Compass',
+        'Antirad Pills',
+        'Cargo Crate',
+        'Mag Boots',
+        'Strange Pebble'
+    ];
+    const sampleButtons = samples.map(
+        (s) => `<button type="button" class="chip" data-name="${escapeHtml(s)}">${escapeHtml(s)}</button>`
+    ).join('');
+
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ASCII Art Test — localhost:${PORT}</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #070b09;
+    --panel: #0e1612;
+    --border: #1f4d35;
+    --accent: #33e875;
+    --text: #d7f7e3;
+    --muted: #7aa38b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 28px 24px 48px;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .wrap { max-width: 780px; margin: 0 auto; }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 20px;
+  }
+  h1 { margin: 0; font-size: 18px; color: var(--accent); letter-spacing: 1px; }
+  a.back {
+    color: var(--muted);
+    text-decoration: none;
+    border: 1px solid var(--border);
+    padding: 5px 10px;
+  }
+  a.back:hover { color: var(--accent); border-color: var(--accent); }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 18px;
+    margin-bottom: 16px;
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  input, select {
+    background: #080e0b;
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 9px 12px;
+    font: inherit;
+    font-size: 14px;
+  }
+  input { flex: 1; min-width: 200px; }
+  input:focus, select:focus { outline: none; border-color: var(--accent); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .chip {
+    background: #09110d;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    padding: 4px 9px;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .chip:hover { color: var(--accent); border-color: var(--accent); }
+  .meta-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 10px;
+  }
+  .preview-box {
+    background: #060a08;
+    border: 1px solid var(--border);
+    padding: 20px;
+    min-height: 220px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: auto;
+  }
+  pre {
+    margin: 0;
+    color: var(--accent);
+    font: 15px/1.2 'JetBrains Mono', Consolas, 'Courier New', monospace;
+    white-space: pre;
+    text-align: left;
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>ASCII ART GENERATOR TEST</h1>
+      <a class="back" href="/">Back to Hub</a>
+    </header>
+
+    <div class="panel">
+      <div class="controls">
+        <input id="itemNameInput" type="text" value="Brass Valve" placeholder="Type any item name..." autofocus>
+        <select id="itemStateSelect">
+          <option value="normal">normal</option>
+          <option value="cracked">cracked</option>
+          <option value="damaged">damaged</option>
+          <option value="melted">melted</option>
+          <option value="depleted">depleted</option>
+          <option value="active">active</option>
+          <option value="repaired">repaired</option>
+          <option value="corrupted">corrupted</option>
+        </select>
+      </div>
+      <div class="chips">${sampleButtons}</div>
+      <div class="meta-row">
+        <span id="asciiMode">Loading generator...</span>
+        <span id="asciiCat"></span>
+      </div>
+      <div class="preview-box">
+        <pre id="asciiOutput">Loading...</pre>
+      </div>
+    </div>
+  </div>
+
+  <iframe id="engineFrame" src="/Cyber/index.html" style="display:none"></iframe>
+  <script>
+    const nameInput = document.getElementById('itemNameInput');
+    const stateSelect = document.getElementById('itemStateSelect');
+    const outputEl = document.getElementById('asciiOutput');
+    const modeEl = document.getElementById('asciiMode');
+    const catEl = document.getElementById('asciiCat');
+    const frame = document.getElementById('engineFrame');
+    let ready = false;
+
+    function updatePreview() {
+      if (!ready) return;
+      const win = frame.contentWindow;
+      const name = nameInput.value.trim() || 'Item';
+      const state = stateSelect.value;
+      const cat = win.getItemCategoryIcon({ name });
+      const hasTemplate = Boolean(win.generateDefaultDiagram(name, state));
+      const art = win.generateItemDiagram({ name, state });
+      modeEl.textContent = hasTemplate ? 'Source: Default ASCII art' : 'Custom item: no ASCII art (hidden in modal)';
+      catEl.textContent = 'Category: ' + cat;
+      outputEl.textContent = art || '(no default art — diagram box hidden)';
+    }
+
+    frame.addEventListener('load', () => {
+      ready = true;
+      updatePreview();
+    });
+
+    nameInput.addEventListener('input', updatePreview);
+    stateSelect.addEventListener('change', updatePreview);
+    document.querySelectorAll('.chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        nameInput.value = btn.dataset.name;
+        updatePreview();
+      });
+    });
+  </script>
+</body>
+</html>`;
 }
 
 const server = http.createServer((req, res) => {
@@ -383,6 +592,13 @@ const server = http.createServer((req, res) => {
 
     if (reqPath === '/' || reqPath === '/index.html') {
         const html = renderDevHubHtml();
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(html);
+        return;
+    }
+
+    if (reqPath === '/ascii-test') {
+        const html = renderAsciiTestHtml();
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
         res.end(html);
         return;

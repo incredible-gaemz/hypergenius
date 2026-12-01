@@ -3,14 +3,38 @@
 // Engine v2: Sound, Achievements, WebGL
 // ═══════════════════════════════════════════
 
+const AI_PROVIDERS = {
+    gemini: {
+        endpoint: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+        defaultModel: 'gemini-3.5-flash-lite',
+        fallbackModel: 'gemini-3.8-flash'
+    },
+    groq: {
+        endpoint: 'https://api.groq.com/openai/v1/chat/completions',
+        defaultModel: 'llama-3.1-8b-instant',
+        fallbackModel: 'llama-3.3-70b-versatile'
+    },
+    mistral: {
+        endpoint: 'https://api.mistral.ai/v1/chat/completions',
+        defaultModel: 'mistral-small-latest',
+        fallbackModel: null
+    },
+    openrouter: {
+        endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+        defaultModel: 'nvidia/nemotron-3-ultra-550b-a55b:free',
+        fallbackModel: 'google/gemma-4-31b-it:free'
+    }
+};
+
 const CONFIG = {
-    apiEndpoint: 'https://openrouter.ai/api/v1/chat/completions',
+    apiEndpoint: AI_PROVIDERS.openrouter.endpoint,
     defaultModel: 'nvidia/nemotron-3-ultra-550b-a55b:free',
     maxTokens: 300,
     temperature: 0.75,
     keys: {
         apiKey: 'synesthesia_api_key',
         model:  'synesthesia_model',
+        provider: 'synesthesia_provider',
         colors: 'synesthesia_colors',
         cache:  'synesthesia_cache',
         recent: 'synesthesia_recent',
@@ -21,15 +45,51 @@ const CONFIG = {
 };
 
 const DEPRECATED_MODELS = new Set([
-    'poolside/laguna-xs-2.1:free'
+    'poolside/laguna-xs-2.1:free',
+    'gemini-2.5-flash',
+    'gemini-2.5-flash-lite',
+    'google/gemini-2.5-flash',
+    'google/gemini-2.5-pro'
 ]);
 
-/** Return the saved OpenRouter model, migrating retired defaults to CONFIG.defaultModel. */
-function getConfiguredModel() {
+function detectProviderFromKey(key) {
+    const k = String(key || '').trim();
+    if (k.startsWith('AIza')) return 'gemini';
+    if (k.startsWith('gsk_')) return 'groq';
+    if (k.startsWith('sk-or-')) return 'openrouter';
+    return null;
+}
+
+function inferProviderFromModel(modelId) {
+    const m = String(modelId || '');
+    if (m.startsWith('gemini-')) return 'gemini';
+    if (m.startsWith('llama-') && !m.includes('/')) return 'groq';
+    if (m.startsWith('mistral-') && !m.includes('/')) return 'mistral';
+    if (m.includes('/')) return 'openrouter';
+    return null;
+}
+
+function getConfiguredProvider() {
+    const key = localStorage.getItem(CONFIG.keys.apiKey) || '';
+    const byKey = detectProviderFromKey(key);
+    if (byKey) return byKey;
+    const saved = localStorage.getItem(CONFIG.keys.provider);
+    if (saved && AI_PROVIDERS[saved]) return saved;
+    const byModel = inferProviderFromModel(localStorage.getItem(CONFIG.keys.model));
+    return byModel || 'gemini';
+}
+
+/** Return the configured model matching the active provider. */
+function getConfiguredModel(providerId = getConfiguredProvider()) {
+    const provider = AI_PROVIDERS[providerId] || AI_PROVIDERS.gemini;
     const saved = localStorage.getItem(CONFIG.keys.model);
     if (!saved || DEPRECATED_MODELS.has(saved)) {
-        if (saved) localStorage.setItem(CONFIG.keys.model, CONFIG.defaultModel);
-        return CONFIG.defaultModel;
+        if (saved) localStorage.setItem(CONFIG.keys.model, provider.defaultModel);
+        return provider.defaultModel;
+    }
+    const inferred = inferProviderFromModel(saved);
+    if (inferred && inferred !== providerId) {
+        return provider.defaultModel;
     }
     return saved;
 }
@@ -703,6 +763,11 @@ function submitApiKey() {
     const key = $('api-key-input').value.trim();
     if (!key) return;
     localStorage.setItem(CONFIG.keys.apiKey, key);
+    const detected = detectProviderFromKey(key);
+    if (detected) {
+        localStorage.setItem(CONFIG.keys.provider, detected);
+        localStorage.setItem(CONFIG.keys.model, AI_PROVIDERS[detected].defaultModel);
+    }
     $('api-modal').classList.add('hidden');
     $('game').classList.remove('hidden');
     renderPalette();
@@ -723,6 +788,8 @@ function saveSettings() {
     const model = $('settings-model').value;
     const theme = $('settings-theme').value;
     if (key) localStorage.setItem(CONFIG.keys.apiKey, key);
+    const detected = detectProviderFromKey(key || localStorage.getItem(CONFIG.keys.apiKey)) || inferProviderFromModel(model) || 'gemini';
+    localStorage.setItem(CONFIG.keys.provider, detected);
     localStorage.setItem(CONFIG.keys.model, model);
     if (theme !== state.theme) setTheme(theme);
     closeSettings();
@@ -886,7 +953,9 @@ function fallbackColorName(hex) {
 
 async function askAI(colorA, colorB, blendedHex, exactName) {
     const apiKey = localStorage.getItem(CONFIG.keys.apiKey);
-    const model = getConfiguredModel();
+    const providerId = getConfiguredProvider();
+    const provider = AI_PROVIDERS[providerId] || AI_PROVIDERS.gemini;
+    const model = getConfiguredModel(providerId);
 
     if (!apiKey) { $('api-modal').classList.remove('hidden'); throw new Error('API key required'); }
 
@@ -908,29 +977,37 @@ You may adjust the hex slightly if a nearby shade better fits your name.
 Respond with ONLY a JSON object, no other text:
 {"name":"YourColorName","hex":"#XXXXXX"}`;
 
+    const headers = {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${apiKey}`
+    };
+    if (providerId === 'openrouter') {
+        headers['HTTP-Referer'] = window.location.href;
+        headers['X-Title'] = 'Synesthesia';
+    }
+
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 4000);
-    const response = await fetch(CONFIG.apiEndpoint, {
-        method: 'POST',
-        signal: controller.signal,
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${apiKey}`,
-            'HTTP-Referer': window.location.href,
-            'X-Title': 'Synesthesia'
-        },
-        body: JSON.stringify({
-            model,
-            messages: [
-                { role: 'system', content: 'You name colors. Respond ONLY with JSON: {"name":"...","hex":"#XXXXXX"}. No markdown. No extra text.' },
-                { role: 'user', content: prompt }
-            ],
-            max_tokens: CONFIG.maxTokens,
-            temperature: CONFIG.temperature,
-            ...(model.startsWith('nvidia/nemotron') ? { reasoning: { effort: 'none' } } : {})
-        })
-    });
-    clearTimeout(timeoutId);
+    const timeoutId = setTimeout(() => controller.abort(), 5000);
+    let response;
+    try {
+        response = await fetch(provider.endpoint, {
+            method: 'POST',
+            signal: controller.signal,
+            headers,
+            body: JSON.stringify({
+                model,
+                messages: [
+                    { role: 'system', content: 'You name colors. Respond ONLY with JSON: {"name":"...","hex":"#XXXXXX"}. No markdown. No extra text.' },
+                    { role: 'user', content: prompt }
+                ],
+                max_tokens: CONFIG.maxTokens,
+                temperature: CONFIG.temperature,
+                ...(providerId === 'openrouter' && model.startsWith('nvidia/nemotron') ? { reasoning: { effort: 'none' } } : {})
+            })
+        });
+    } finally {
+        clearTimeout(timeoutId);
+    }
 
     if (!response.ok) {
         if (response.status === 401) { localStorage.removeItem(CONFIG.keys.apiKey); $('api-modal').classList.remove('hidden'); }

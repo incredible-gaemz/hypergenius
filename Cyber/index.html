@@ -218,20 +218,30 @@
             <button id="closeApiModal" class="close-modal-btn" type="button" aria-label="Close config">X</button>
             <h3 class="reset-title" style="margin-bottom: 12px; font-size: 24px; color: var(--text-primary);">COMM UPLINK</h3>
             <p class="reset-message" style="margin-bottom: 20px; font-size: 16px;">
-                Enter an OpenRouter API key.
+                Select a free AI provider and enter your API key.
             </p>
-            <label for="apiInput" style="display:block; text-align:left; color:var(--text-secondary); margin-bottom:5px;">OpenRouter API Key:</label>
-            <input type="password" id="apiInput" class="game-input" style="width: 100%; margin-bottom: 15px; text-align: center; border: 1px solid var(--border-color); background: var(--bg-input);" placeholder="sk-or-v1-..." autocomplete="off">
-            
-            <label for="modelInput" style="display:block; text-align:left; color:var(--text-secondary); margin-bottom:5px;">Model ID:</label>
-            <input type="text" id="modelInput" class="game-input" style="width: 100%; margin-bottom: 20px; text-align: center; border: 1px solid var(--border-color); background: var(--bg-input);" value="nvidia/nemotron-3-ultra-550b-a55b:free" autocomplete="off">
-            
-            <div class="reset-buttons" style="justify-content: center; gap: 15px;">
-                <button id="submitApiBtn" class="reset-confirm-btn" style="background: var(--text-primary); color: var(--bg-dark); border-color: var(--text-primary);">CONNECT</button>
-                <button id="helpApiBtn" class="reset-cancel-btn" type="button" onclick="window.open('https://openrouter.ai/keys', '_blank')">GET KEY</button>
-            </div>
+            <form id="apiForm">
+                <label for="providerSelect" style="display:block; text-align:left; color:var(--text-secondary); margin-bottom:5px;">Provider:</label>
+                <select id="providerSelect" class="game-input" style="width: 100%; margin-bottom: 15px; text-align: center; border: 1px solid var(--border-color); background: var(--bg-input);">
+                    <option value="gemini">Google Gemini (1,500/day free)</option>
+                    <option value="groq">Groq (1,000-14,400/day free)</option>
+                    <option value="mistral">Mistral (~60/min free)</option>
+                    <option value="openrouter">OpenRouter (50/day free)</option>
+                </select>
+
+                <label for="apiInput" style="display:block; text-align:left; color:var(--text-secondary); margin-bottom:5px;">API Key:</label>
+                <input type="password" id="apiInput" class="game-input" style="width: 100%; margin-bottom: 15px; text-align: center; border: 1px solid var(--border-color); background: var(--bg-input);" placeholder="AIza... / gsk_... / sk-or-..." autocomplete="off">
+
+                <label for="modelInput" style="display:block; text-align:left; color:var(--text-secondary); margin-bottom:5px;">Model ID:</label>
+                <input type="text" id="modelInput" class="game-input" style="width: 100%; margin-bottom: 20px; text-align: center; border: 1px solid var(--border-color); background: var(--bg-input);" value="gemini-3.5-flash-lite" autocomplete="off">
+
+                <div class="reset-buttons" style="justify-content: center; gap: 15px;">
+                    <button id="submitApiBtn" type="submit" class="reset-confirm-btn" style="background: var(--text-primary); color: var(--bg-dark); border-color: var(--text-primary);">CONNECT</button>
+                    <button id="helpApiBtn" class="reset-cancel-btn" type="button">GET KEY</button>
+                </div>
+            </form>
             <p style="margin-top: 15px; font-size: 14px; color: var(--text-dim); text-align: left;">
-                Saved locally. Fallback: 'google/gemma-4-31b-it:free'.
+                Saved locally. Gemini and Groq offer free tiers with no credit card required.
             </p>
         </div>
     </div>
@@ -421,7 +431,7 @@
     <div id="loadingOverlay" class="loading-overlay hidden">
         <div class="loading-content">
             <div class="loading-spinner"></div>
-            <p class="loading-text">TRANSMITTING...</p>
+            <p class="loading-text">LOADING...</p>
         </div>
     </div>
 
