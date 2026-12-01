@@ -5,7 +5,7 @@
 
 const CONFIG = {
     apiEndpoint: 'https://openrouter.ai/api/v1/chat/completions',
-    defaultModel: 'poolside/laguna-xs-2.1:free',
+    defaultModel: 'nvidia/nemotron-3-ultra-550b-a55b:free',
     maxTokens: 300,
     temperature: 0.75,
     keys: {
@@ -19,6 +19,20 @@ const CONFIG = {
         theme:  'synesthesia_theme',
     }
 };
+
+const DEPRECATED_MODELS = new Set([
+    'poolside/laguna-xs-2.1:free'
+]);
+
+/** Return the saved OpenRouter model, migrating retired defaults to CONFIG.defaultModel. */
+function getConfiguredModel() {
+    const saved = localStorage.getItem(CONFIG.keys.model);
+    if (!saved || DEPRECATED_MODELS.has(saved)) {
+        if (saved) localStorage.setItem(CONFIG.keys.model, CONFIG.defaultModel);
+        return CONFIG.defaultModel;
+    }
+    return saved;
+}
 
 const BASE_COLORS = [
     { id: 'red',     name: 'Red',     hex: '#FF0000', isBase: true },
@@ -697,7 +711,7 @@ function submitApiKey() {
 
 function openSettings() {
     $('settings-api-key').value = localStorage.getItem(CONFIG.keys.apiKey) || '';
-    $('settings-model').value = localStorage.getItem(CONFIG.keys.model) || CONFIG.defaultModel;
+    $('settings-model').value = getConfiguredModel();
     $('settings-theme').value = state.theme;
     $('settings-modal').classList.remove('hidden');
 }
@@ -872,7 +886,7 @@ function fallbackColorName(hex) {
 
 async function askAI(colorA, colorB, blendedHex, exactName) {
     const apiKey = localStorage.getItem(CONFIG.keys.apiKey);
-    const model = localStorage.getItem(CONFIG.keys.model) || CONFIG.defaultModel;
+    const model = getConfiguredModel();
 
     if (!apiKey) { $('api-modal').classList.remove('hidden'); throw new Error('API key required'); }
 
@@ -912,7 +926,8 @@ Respond with ONLY a JSON object, no other text:
                 { role: 'user', content: prompt }
             ],
             max_tokens: CONFIG.maxTokens,
-            temperature: CONFIG.temperature
+            temperature: CONFIG.temperature,
+            ...(model.startsWith('nvidia/nemotron') ? { reasoning: { effort: 'none' } } : {})
         })
     });
     clearTimeout(timeoutId);

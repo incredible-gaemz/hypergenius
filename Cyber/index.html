@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>EXODUS - Deep Space Survival</title>
     <meta name="description"
-        content="An AI-powered text adventure game. Wake up from cryo-sleep and find your way back to Earth.">
+        content="Deep space text survival adventure aboard the damaged vessel U.S.S. Exodus.">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
@@ -31,33 +31,53 @@
         <!-- Header -->
         <header class="game-header">
             <div class="header-left">
-                <h1 class="game-title">[ EXODUS ]</h1>
+                <h1 class="game-title">EXODUS</h1>
                 <div class="header-hud">
-                    <span class="hud-label">LOCATION:</span>
-                    <span id="currentLocationText" class="hud-value">UNKNOWN SECTOR</span>
+                    <span class="hud-meter">
+                        <span class="hud-label">SECTOR:</span>
+                        <span id="currentLocationText" class="hud-value">UNKNOWN</span>
+                    </span>
                     <span class="hud-separator">|</span>
-                    <span class="hud-label">HP:</span>
-                    <div class="hp-bar-container">
-                        <div id="hpFill" class="hp-bar-fill" style="width: 100%;"></div>
-                    </div>
-                    <span id="hpValue" class="hud-value">100/100</span>
+                    <span class="hud-meter">
+                        <span class="hud-label">HP:</span>
+                        <div class="hp-bar-container">
+                            <div id="hpFill" class="hp-bar-fill" style="width: 100%;"></div>
+                        </div>
+                        <span id="hpValue" class="hud-value">100</span>
+                    </span>
+                    <span class="hud-separator">|</span>
+                    <span class="hud-meter">
+                        <span class="hud-label">O2:</span>
+                        <div class="hp-bar-container">
+                            <div id="o2Fill" class="hp-bar-fill o2-bar-fill" style="width: 100%;"></div>
+                        </div>
+                        <span id="o2Value" class="hud-value">100%</span>
+                    </span>
+                    <span class="hud-separator">|</span>
+                    <span class="hud-meter">
+                        <span class="hud-label">RAD:</span>
+                        <div class="hp-bar-container">
+                            <div id="radFill" class="hp-bar-fill rad-bar-fill" style="width: 0%;"></div>
+                        </div>
+                        <span id="radValue" class="hud-value">0%</span>
+                    </span>
                 </div>
             </div>
             <div class="header-controls">
                 <button id="achievementsBtn" class="control-btn" title="Achievements" onclick="toggleAchievements()">
-                    <span class="btn-icon">[A]</span>
-                    <span class="btn-text">ACHIEVEMENTS</span>
+                    <svg class="term-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2h8v4a4 4 0 0 1-8 0V2zM2 3h2v3H2V3zm10 0h2v3h-2V3zM7 10h2v3H7v-3zm-2 3h6v1H5v-1z"/></svg>
+                    <span class="btn-text">LOGS</span>
                 </button>
-                <button id="mapToggleBtn" class="control-btn" title="Toggle Ship Map">
-                    <span class="btn-icon">[M]</span>
+                <button id="mapToggleBtn" class="control-btn" title="Ship Schematic (Alt+M)">
+                    <svg class="term-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 3l4.5-1.5L10.5 3 15 1.5v11l-4.5 1.5L5.5 12.5 1 14V3zm4 0v9m5-8.5v9"/></svg>
                     <span class="btn-text">MAP</span>
                 </button>
-                <button id="settingsBtn" class="control-btn" title="Settings">
-                    <span class="btn-icon">[S]</span>
+                <button id="settingsBtn" class="control-btn" title="Terminal Settings">
+                    <svg class="term-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 1h3l.5 2 1.7.7 1.8-1 2.1 2.1-1 1.8.7 1.7 2 .5v3l-2 .5-.7 1.7 1 1.8-2.1 2.1-1.8-1-1.7.7-.5 2h-3l-.5-2-1.7-.7-1.8 1-2.1-2.1 1-1.8-.7-1.7-2-.5v-3l2-.5.7-1.7-1-1.8L4.7 1.7l1.8 1 .7-1.7z"/><circle cx="8" cy="8" r="2.2"/></svg>
                     <span class="btn-text">SETTINGS</span>
                 </button>
-                <button id="resetBtn" class="control-btn danger" title="Reset Adventure">
-                    <span class="btn-icon">[R]</span>
+                <button id="resetBtn" class="control-btn danger" title="Reset Session">
+                    <svg class="term-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 1 1.6 3.9M2.5 4.5v3.5H6"/></svg>
                     <span class="btn-text">RESET</span>
                 </button>
             </div>
@@ -69,20 +89,17 @@
             <section class="game-output-section">
                 <div id="gameOutput" class="game-output">
                     <div class="welcome-message">
-                        <p class="ascii-art">
-                            ███████╗██╗ ██╗ ██████╗ ██████╗ ██╗ ██╗███████╗
-                            ██╔════╝╚██╗██╔╝██╔═══██╗██╔══██╗██║ ██║██╔════╝
-                            █████╗ ╚███╔╝ ██║ ██║██║ ██║██║ ██║███████╗
-                            ██╔══╝ ██╔██╗ ██║ ██║██║ ██║██║ ██║╚════██║
-                            ███████╗██╔╝ ██╗╚██████╔╝██████╔╝╚██████╔╝███████║
-                            ╚══════╝╚═╝ ╚═╝ ╚═════╝ ╚═════╝ ╚═════╝ ╚══════╝
+                        <pre class="ascii-art">███████╗██╗  ██╗ ██████╗ ██████╗ ██╗   ██╗███████╗
+██╔════╝╚██╗██╔╝██╔═══██╗██╔══██╗██║   ██║██╔════╝
+█████╗   ╚███╔╝ ██║   ██║██║  ██║██║   ██║███████╗
+██╔══╝   ██╔██╗ ██║   ██║██║  ██║██║   ██║╚════██║
+███████╗██╔╝ ██╗╚██████╔╝██████╔╝╚██████╔╝███████║
+╚══════╝╚═╝  ╚═╝ ╚═════╝ ╚═════╝  ╚═════╝ ╚══════╝
 
-                            D E E P S P A C E S U R V I V A L
-
-                            ─────────────────────────────────────────────────
-                            [ INITIALIZING CRYO-REVIVAL SEQUENCE ]
-                            ─────────────────────────────────────────────────
-                        </p>
+        D E E P   S P A C E   S U R V I V A L
+──────────────────────────────────────────────────
+      [ INITIALIZING CRYO-REVIVAL SEQUENCE ]
+──────────────────────────────────────────────────</pre>
                         <p class="intro-text">SYSTEMS COMING ONLINE...</p>
                     </div>
                 </div>
@@ -98,33 +115,37 @@
 
             <!-- Inventory Panel -->
             <aside class="inventory-panel">
-                <h2 class="panel-title">[ INVENTORY ]</h2>
+                <h2 class="panel-title">INVENTORY</h2>
                 <div id="inventoryList" class="inventory-list">
-                    <p class="empty-inventory">No items.</p>
+                    <p class="empty-inventory">No items carried.</p>
                 </div>
-    </div>
-    </aside>
-    </main>
+            </aside>
+        </main>
     </div>
 
     <!-- Map Overlay -->
     <div id="mapOverlay" class="map-overlay hidden">
         <div class="map-container">
             <div class="map-header">
-                <h2 class="map-title">[ SHIP SCHEMATIC ]</h2>
+                <h2 class="map-title">VESSEL SCHEMATIC // U.S.S. EXODUS</h2>
                 <div id="floorSelector" class="floor-selector hidden">
                     <span>DECK:</span>
                     <select id="floorSelect"></select>
                 </div>
-                <button id="closeMapBtn" class="close-map-btn">X</button>
+                <button id="closeMapBtn" class="close-map-btn" aria-label="Close map">X</button>
             </div>
             <div class="map-viewport">
                 <canvas id="mapCanvas" class="map-canvas"></canvas>
                 <div id="mapTooltip" class="map-tooltip hidden"></div>
             </div>
             <div class="map-footer">
-                <p class="map-hint">Drag to pan | Scroll to zoom | Click room for details</p>
-                <span id="zoomLevel" class="zoom-level">100%</span>
+                <p class="map-hint">Drag to pan | Scroll to zoom | Click sector</p>
+                <div class="map-zoom-controls">
+                    <button id="mapZoomOutBtn" class="map-ctrl-btn" type="button" title="Zoom Out">-</button>
+                    <span id="zoomLevel" class="zoom-level">100%</span>
+                    <button id="mapZoomInBtn" class="map-ctrl-btn" type="button" title="Zoom In">+</button>
+                    <button id="mapCenterBtn" class="map-ctrl-btn" type="button" title="Center on Current Room">CENTER</button>
+                </div>
             </div>
         </div>
     </div>
@@ -132,7 +153,7 @@
     <!-- Room Detail Modal -->
     <div id="roomDetailModal" class="room-detail-modal hidden">
         <div class="room-detail-content">
-            <button id="closeRoomDetail" class="close-modal-btn">X</button>
+            <button id="closeRoomDetail" class="close-modal-btn" aria-label="Close room details">X</button>
             <h3 id="roomDetailTitle" class="room-detail-title"></h3>
             <div class="room-detail-layout">
                 <div class="room-schematic">
@@ -155,14 +176,15 @@
     <!-- Item Detail Modal -->
     <div id="itemModal" class="item-modal hidden">
         <div class="item-modal-content">
-            <button id="closeItemModal" class="close-modal-btn">X</button>
-            <h3 id="itemName" class="item-name"></h3>
+            <button id="closeItemModal" class="close-modal-btn" aria-label="Close item details">X</button>
+            <div class="item-modal-header">
+                <span id="itemModalIcon" class="item-modal-icon"></span>
+                <h3 id="itemName" class="item-name"></h3>
+                <span id="itemStateBadge" class="item-state-badge">NORMAL</span>
+            </div>
             <pre id="itemDiagram" class="item-diagram"></pre>
             <p id="itemDescription" class="item-description"></p>
         </div>
-    </div>
-
-    </div>
     </div>
 
     <!-- Hacking Puzzle Modal -->
@@ -181,8 +203,8 @@
     </div>
     <div id="resetModal" class="reset-modal hidden">
         <div class="reset-modal-content">
-            <h3 class="reset-title">// WARNING //</h3>
-            <p class="reset-message">RESET ADVENTURE? All progress will be lost.</p>
+            <h3 class="reset-title">CONFIRM RESET</h3>
+            <p class="reset-message">Erase current session log and restart from Cryo Bay?</p>
             <div class="reset-buttons">
                 <button id="confirmReset" class="reset-confirm-btn">CONFIRM RESET</button>
                 <button id="cancelReset" class="reset-cancel-btn">CANCEL</button>
@@ -192,23 +214,24 @@
 
     <!-- API Key Modal -->
     <div id="apiModal" class="reset-modal hidden">
-        <div class="reset-modal-content" style="text-align: center; padding: 30px; max-width: 500px;">
-            <h3 class="reset-title" style="margin-bottom: 20px; font-size: 24px;">// SYSTEM CONFIG //</h3>
+        <div class="reset-modal-content" style="position: relative; text-align: center; padding: 30px; max-width: 500px; border-color: var(--border-bright); box-shadow: 0 0 16px var(--glow-color);">
+            <button id="closeApiModal" class="close-modal-btn" type="button" aria-label="Close config">X</button>
+            <h3 class="reset-title" style="margin-bottom: 12px; font-size: 24px; color: var(--text-primary);">COMM UPLINK</h3>
             <p class="reset-message" style="margin-bottom: 20px; font-size: 16px;">
-                AI Core Offline. Please configure your connection.
+                Enter an OpenRouter API key.
             </p>
-            <label style="display:block; text-align:left; color:var(--text-secondary); margin-bottom:5px;">OpenRouter API Key:</label>
-            <input type="password" id="apiInput" class="game-input" style="width: 100%; margin-bottom: 15px; text-align: center;" placeholder="sk-or-v1-..." autocomplete="off">
+            <label for="apiInput" style="display:block; text-align:left; color:var(--text-secondary); margin-bottom:5px;">OpenRouter API Key:</label>
+            <input type="password" id="apiInput" class="game-input" style="width: 100%; margin-bottom: 15px; text-align: center; border: 1px solid var(--border-color); background: var(--bg-input);" placeholder="sk-or-v1-..." autocomplete="off">
             
-            <label style="display:block; text-align:left; color:var(--text-secondary); margin-bottom:5px;">AI Model ID:</label>
-            <input type="text" id="modelInput" class="game-input" style="width: 100%; margin-bottom: 20px; text-align: center;" value="poolside/laguna-xs-2.1:free" autocomplete="off">
+            <label for="modelInput" style="display:block; text-align:left; color:var(--text-secondary); margin-bottom:5px;">Model ID:</label>
+            <input type="text" id="modelInput" class="game-input" style="width: 100%; margin-bottom: 20px; text-align: center; border: 1px solid var(--border-color); background: var(--bg-input);" value="nvidia/nemotron-3-ultra-550b-a55b:free" autocomplete="off">
             
             <div class="reset-buttons" style="justify-content: center; gap: 15px;">
-                <button id="submitApiBtn" class="reset-confirm-btn">INITIALIZE</button>
-                <button id="helpApiBtn" class="reset-cancel-btn" onclick="window.open('https://openrouter.ai/keys', '_blank')">GET FREE KEY</button>
+                <button id="submitApiBtn" class="reset-confirm-btn" style="background: var(--text-primary); color: var(--bg-dark); border-color: var(--text-primary);">CONNECT</button>
+                <button id="helpApiBtn" class="reset-cancel-btn" type="button" onclick="window.open('https://openrouter.ai/keys', '_blank')">GET KEY</button>
             </div>
-            <p style="margin-top: 15px; font-size: 14px; color: var(--text-dim); text-align: justify;">
-                Keys are stored securely in your browser's local storage. Valid free models include 'google/gemini-2.0-flash-exp:free' and 'google/gemini-2.0-pro-exp-02-05:free'.
+            <p style="margin-top: 15px; font-size: 14px; color: var(--text-dim); text-align: left;">
+                Saved locally. Fallback: 'google/gemma-4-31b-it:free'.
             </p>
         </div>
     </div>
@@ -242,8 +265,8 @@
     <!-- Death Modal -->
     <div id="deathModal" class="death-modal hidden">
         <div class="death-modal-content">
-            <h2 class="death-title">// SESSION TERMINATED //</h2>
-            <p class="death-subtitle">Vital signs lost.</p>
+            <h2 class="death-title">SIGNAL LOST</h2>
+            <p class="death-subtitle">Vital signs flatlined.</p>
             <pre class="death-art">
         ______
      .-"      "-.
@@ -267,8 +290,8 @@
     <!-- Achievements Modal -->
     <div id="achievementsModal" class="achievements-modal hidden">
         <div class="achievements-modal-content">
-            <button class="close-modal-btn" onclick="toggleAchievements()">X</button>
-            <h3 class="achievements-title">[ ACHIEVEMENTS ]</h3>
+            <button id="closeAchievementsModal" class="close-modal-btn" onclick="toggleAchievements()" aria-label="Close logs">X</button>
+            <h3 class="achievements-title">SERVICE LOGS</h3>
             <div class="achievements-progress-container">
                 <div class="achievements-progress-bar">
                     <div id="achievementProgress" class="achievements-progress-fill"></div>
@@ -288,24 +311,24 @@
             <h3 class="settings-title">[ SETTINGS ]</h3>
 
             <div class="settings-section">
-                <label class="settings-label">SYSTEM CONFIG</label>
-                <button id="openApiSettingsBtn" class="control-btn" style="width: 100%; justify-content: center; margin-top: 10px;">UPDATE API KEY</button>
+                <label class="settings-label">UPLINK CONFIG</label>
+                <button id="openApiSettingsBtn" class="control-btn" style="width: 100%; justify-content: center; margin-top: 10px;">API &amp; MODEL</button>
             </div>
 
             <div class="settings-section">
-                <label class="settings-label">TERMINAL COLOR</label>
+                <label class="settings-label">PHOSPHOR</label>
                 <div class="color-presets">
                     <button class="color-preset" data-color="#ffb000" style="background: #ffb000;"
-                        title="Amber"></button>
-                    <button class="color-preset" data-color="#00ff88" style="background: #00ff88;"
-                        title="Green"></button>
-                    <button class="color-preset" data-color="#00d4ff" style="background: #00d4ff;"
-                        title="Cyan"></button>
-                    <button class="color-preset" data-color="#ff00ff" style="background: #ff00ff;"
+                        title="P3 Amber"></button>
+                    <button class="color-preset" data-color="#33e875" style="background: #33e875;"
+                        title="P31 Green"></button>
+                    <button class="color-preset" data-color="#38d4ff" style="background: #38d4ff;"
+                        title="Ice Cyan"></button>
+                    <button class="color-preset" data-color="#e056fd" style="background: #e056fd;"
                         title="Magenta"></button>
-                    <button class="color-preset" data-color="#ff4444" style="background: #ff4444;" title="Red"></button>
-                    <button class="color-preset" data-color="#ffffff" style="background: #ffffff;"
-                        title="White"></button>
+                    <button class="color-preset" data-color="#ff4d4d" style="background: #ff4d4d;" title="Alert Red"></button>
+                    <button class="color-preset" data-color="#d8e2dc" style="background: #d8e2dc;"
+                        title="Paper White"></button>
                 </div>
             </div>
 
@@ -379,6 +402,18 @@
                     <button class="speed-btn" data-speed="instant">INSTANT</button>
                 </div>
             </div>
+
+            <div class="settings-divider"></div>
+
+            <div class="settings-section">
+                <label class="settings-label">BACKUP</label>
+                <div class="backup-controls">
+                    <button id="exportAllBtn" class="control-btn backup-btn" type="button">EXPORT ALL</button>
+                    <button id="importAllBtn" class="control-btn backup-btn" type="button">IMPORT ALL</button>
+                    <input type="file" id="importAllInput" accept=".json,application/json" style="display:none;">
+                </div>
+                <div id="backupStatus" class="backup-status" aria-live="polite"></div>
+            </div>
         </div>
     </div>
 
@@ -386,7 +421,7 @@
     <div id="loadingOverlay" class="loading-overlay hidden">
         <div class="loading-content">
             <div class="loading-spinner"></div>
-            <p class="loading-text">PROCESSING...</p>
+            <p class="loading-text">TRANSMITTING...</p>
         </div>
     </div>
 
