@@ -216,8 +216,16 @@ const integrityFillEl = document.getElementById('integrityFill');
 const btnRepair = document.getElementById('btnRepair');
 const btnSfx = document.getElementById('btnSfx');
 
+let weaponsUnlocked = false;
 let weaponsOpen = false;
 let activeWeapon = 'orbit';
+const WEAPON_UNLOCK_BODIES = new Set(['ex_cube', 'ex_torus']);
+
+function unlockWeapons() {
+  if (weaponsUnlocked) return;
+  weaponsUnlocked = true;
+  btnWeapons.hidden = false;
+}
 
 function syncIntegrityUI(pct = weapons.getIntactPct(state.body)) {
   integrityPctEl.textContent = `${pct}%`;
@@ -227,6 +235,7 @@ function syncIntegrityUI(pct = weapons.getIntactPct(state.body)) {
 weapons.onIntegrityChange = syncIntegrityUI;
 
 function setWeaponsOpen(open) {
+  if (!weaponsUnlocked) open = false;
   weaponsOpen = open;
   weaponsDrawer.hidden = !open;
   btnWeapons.setAttribute('aria-expanded', String(open));
@@ -921,6 +930,7 @@ function switchBody(bodyId) {
   syncBodyUI();
   syncMoonPill();
   weapons.clearTransients();
+  if (WEAPON_UNLOCK_BODIES.has(bodyId)) unlockWeapons();
   syncIntegrityUI();
   if (systemDialog.open) systemDialog.close();
   renderNow();
