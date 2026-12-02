@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PixelEarth</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Crect x='2' y='0' width='4' height='8' fill='%231c5c94'/%3E%3Crect x='0' y='2' width='8' height='4' fill='%231c5c94'/%3E%3Crect x='1' y='1' width='6' height='6' fill='%231c5c94'/%3E%3Crect x='1' y='2' width='2' height='2' fill='%234e9444'/%3E%3Crect x='4' y='2' width='3' height='3' fill='%234e9444'/%3E%3Crect x='2' y='4' width='2' height='2' fill='%234e9444'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./style.css" />
+  <!-- Google tag (gtag.js) -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-LCRDCCZRXM"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-LCRDCCZRXM');
+  </script>
+</head>
+<body>
+  <canvas id="earth-canvas" aria-label="3D pixel Earth"></canvas>
+
+  <div class="sidebar-root" id="sidebarRoot">
+    <div class="edge-rail" id="edgeRail"></div>
+    <button
+      type="button"
+      class="edge-tab"
+      id="edgeTab"
+      aria-label="Open settings"
+      aria-expanded="false"
+    >
+      <span></span>
+      <span></span>
+      <span></span>
+    </button>
+
+    <aside class="sidebar-panel" id="sidebarPanel" aria-label="Earth Settings">
+      <div class="panel-head">
+        <h1 class="panel-title">PixelEarth</h1>
+        <button type="button" class="pin-btn" id="pinBtn" aria-pressed="false" title="Pin sidebar">Pin</button>
+      </div>
+
+      <div class="section-group">
+        <p class="section-label">Palette</p>
+        <div class="palette-grid" id="paletteGrid"></div>
+      </div>
+
+      <div class="section-group">
+        <p class="section-label">Globe</p>
+        <div id="globeSliders"></div>
+      </div>
+
+      <div class="section-group">
+        <p class="section-label">Clouds &amp; Air</p>
+        <div class="toggle-grid-4" id="cloudToggles"></div>
+        <div id="cloudSliders"></div>
+      </div>
+
+      <div class="section-group">
+        <p class="section-label">Light &amp; Land</p>
+        <div class="toggle-grid-4" id="surfaceToggles"></div>
+        <div id="surfaceSliders"></div>
+      </div>
+
+      <div class="section-group">
+        <p class="section-label">Space</p>
+        <div class="toggle-grid-3" id="spaceToggles"></div>
+        <div id="spaceSliders"></div>
+      </div>
+
+      <div class="actions-grid">
+        <button type="button" class="action-btn" id="btnPlayPause">Pause</button>
+        <button type="button" class="action-btn" id="btnReset">Reset</button>
+        <button type="button" class="action-btn" id="btnSave">Save PNG</button>
+        <button type="button" class="action-btn" id="btnFullscreen" aria-pressed="false">Fullscreen</button>
+      </div>
+    </aside>
+  </div>
+
+  <script type="module" src="./main.js"></script>
+  <!-- Global Telemetry & Leaderboard -->
+  <script type="module" src="../js/firebase-config.js"></script>
+  <script type="module" src="../js/tracker.js"></script>
+</body>
+</html>
