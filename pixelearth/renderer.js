@@ -14,6 +14,7 @@ import {
 import { JUPITER_H, JUPITER_W } from './jupiterData.js';
 import { MARS_H, MARS_W } from './marsData.js';
 import { MERCURY_H, MERCURY_W } from './mercuryData.js';
+import { NEPTUNE_H, NEPTUNE_W } from './neptuneData.js';
 import { PALETTE_BY_ID } from './palettes.js';
 import { SATURN_H, SATURN_W } from './saturnData.js';
 import { URANUS_H, URANUS_W } from './uranusData.js';
@@ -42,6 +43,12 @@ const URANUS_MOONS = [
   { dist: 2.52, speed: 0.96, phase: 3.4, incl: 0.30, node: 3.10, rFrac: 0.070, light: [142, 152, 164], dark: [78, 86, 98], seed: 3.9, followTilt: true },
   { dist: 2.84, speed: 0.64, phase: 5.0, incl: -0.36, node: 4.50, rFrac: 0.092, light: [212, 222, 230], dark: [126, 136, 148], seed: 5.3, followTilt: true },
   { dist: 3.14, speed: 0.44, phase: 0.9, incl: 0.44, node: 5.70, rFrac: 0.088, light: [192, 198, 206], dark: [108, 114, 124], seed: 6.8, followTilt: true },
+];
+
+const NEPTUNE_MOONS = [
+  { dist: 1.56, speed: 1.58, phase: 0.7, incl: -0.24, node: 0.90, rFrac: 0.052, light: [122, 128, 138], dark: [72, 76, 86], seed: 2.1 },
+  { dist: 2.18, speed: -0.95, phase: 2.1, incl: -0.58, node: 2.80, rFrac: 0.125, light: [232, 214, 212], dark: [148, 128, 134], seed: 5.2 },
+  { dist: 2.74, speed: 0.44, phase: 4.9, incl: 0.68, node: 5.10, rFrac: 0.048, light: [164, 174, 188], dark: [92, 98, 112], seed: 7.7 },
 ];
 
 function moonWorldPos(m, mAng, cosT, sinT) {
@@ -187,7 +194,7 @@ function mixGridColor(r, g, bl, latRad, lonRad, latDeg, gridColor, eqMix, lineMi
 }
 
 export class EarthRenderer {
-  constructor(canvas, earthMap, mercuryMap = null, venusMap = null, marsMap = null, jupiterMap = null, saturnMap = null, uranusMap = null) {
+  constructor(canvas, earthMap, mercuryMap = null, venusMap = null, marsMap = null, jupiterMap = null, saturnMap = null, uranusMap = null, neptuneMap = null) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d', { alpha: false });
     this.ctx.imageSmoothingEnabled = false;
@@ -198,6 +205,7 @@ export class EarthRenderer {
     this.jupiterMap = jupiterMap;
     this.saturnMap = saturnMap;
     this.uranusMap = uranusMap;
+    this.neptuneMap = neptuneMap;
 
     this.bw = 0;
     this.bh = 0;
@@ -252,6 +260,10 @@ export class EarthRenderer {
 
   setUranusMap(uranusMap) {
     this.uranusMap = uranusMap;
+  }
+
+  setNeptuneMap(neptuneMap) {
+    this.neptuneMap = neptuneMap;
   }
 
   ensureBuffer(viewW, viewH, pixelSize) {
@@ -553,7 +565,7 @@ export class EarthRenderer {
 
   render(state, settings, viewW, viewH) {
     this.ensureBuffer(viewW, viewH, settings.pixelSize);
-    const { bw, bh, u32, zBuf, earthMap, mercuryMap, venusMap, marsMap, jupiterMap, saturnMap, uranusMap } = this;
+    const { bw, bh, u32, zBuf, earthMap, mercuryMap, venusMap, marsMap, jupiterMap, saturnMap, uranusMap, neptuneMap } = this;
     const pal = PALETTE_BY_ID[settings.palette] || PALETTE_BY_ID.earth;
     const isMercury = state.body === 'mercury' && Boolean(mercuryMap);
     const isVenus = state.body === 'venus' && Boolean(venusMap);
@@ -561,6 +573,7 @@ export class EarthRenderer {
     const isJupiter = state.body === 'jupiter' && Boolean(jupiterMap);
     const isSaturn = state.body === 'saturn' && Boolean(saturnMap);
     const isUranus = state.body === 'uranus' && Boolean(uranusMap);
+    const isNeptune = state.body === 'neptune' && Boolean(neptuneMap);
 
     // 1. Clear space background & Z-buffer (-99 = far background)
     const bgPacked = packABGR(pal.spaceBg[0], pal.spaceBg[1], pal.spaceBg[2]);
@@ -620,11 +633,11 @@ export class EarthRenderer {
     const cloudThreshold = 0.84 - (settings.cloudCover / 100) * 0.54;
     const cloudScale = 3.2;
 
-    // Sphere bounding circle (Mercury airless; Earth, Venus, Mars, Jupiter, Saturn, Uranus have atmosphere limb)
+    // Sphere bounding circle (Mercury airless; Earth, Venus, Mars, Jupiter, Saturn, Uranus, Neptune have atmosphere limb)
     const hasAtmos = !isMercury && settings.atmos;
-    const atmosFrac = isVenus ? (settings.venusClouds ? 0.075 : 0.04) : isMars ? 0.042 : isJupiter ? 0.052 : isSaturn ? 0.05 : isUranus ? 0.055 : 0.06;
+    const atmosFrac = isVenus ? (settings.venusClouds ? 0.075 : 0.04) : isMars ? 0.042 : isJupiter ? 0.052 : isSaturn ? 0.05 : isUranus ? 0.055 : isNeptune ? 0.06 : 0.06;
     const atmosPad = hasAtmos ? Math.max(2, Math.round(R * atmosFrac)) : 0;
-    const atmosColor = isVenus ? pal.venusAtmos : isMars ? pal.marsAtmos : isJupiter ? pal.jupAtmos : isSaturn ? pal.satAtmos : isUranus ? pal.uraAtmos : pal.atmos;
+    const atmosColor = isVenus ? pal.venusAtmos : isMars ? pal.marsAtmos : isJupiter ? pal.jupAtmos : isSaturn ? pal.satAtmos : isUranus ? pal.uraAtmos : isNeptune ? pal.nepAtmos : pal.atmos;
     const outerR = R + atmosPad;
     const outerRSq = outerR * outerR;
     const RSq = R * R;
@@ -1149,6 +1162,66 @@ export class EarthRenderer {
           continue;
         }
 
+        if (isNeptune) {
+          const shearLon = state.cloudDrift * 0.20;
+          const u = ((lonRad + shearLon) / (Math.PI * 2) + 0.5) * NEPTUNE_W;
+          const v = (0.5 - latRad / Math.PI) * NEPTUNE_H;
+          const texX = ((Math.floor(u) % NEPTUNE_W) + NEPTUNE_W) % NEPTUNE_W;
+          const texY = clamp(Math.floor(v), 0, NEPTUNE_H - 1);
+          const texIdx = texY * NEPTUNE_W + texX;
+
+          const nBand = neptuneMap.band[texIdx] + (settings.dither ? bayer * 0.14 : 0);
+          const nSpot = neptuneMap.spot[texIdx];
+          const nCirrus = neptuneMap.cirrus[texIdx];
+
+          let base;
+          if (settings.neptuneStorms && nCirrus > 0.34) {
+            base = pal.nepCloud;
+          } else if (settings.neptuneStorms && nSpot > 0.42) {
+            base = pal.nepDarkSpot;
+          } else if (nBand < -0.22) {
+            base = pal.nepBright;
+          } else if (nBand < 0.28) {
+            base = pal.nepMid;
+          } else {
+            base = pal.nepDeep;
+          }
+
+          let r = base[0];
+          let g = base[1];
+          let bl = base[2];
+
+          const grain = (texHash(texX, texY) - 0.5) * 8;
+          r = clamp(r + grain, 0, 255);
+          g = clamp(g + grain, 0, 255);
+          bl = clamp(bl + grain, 0, 255);
+
+          if (settings.atmos) {
+            const limb = Math.pow(clamp(1 - nz, 0, 1), 1.8) * 0.42;
+            r = Math.round(r + (pal.nepAtmos[0] - r) * limb);
+            g = Math.round(g + (pal.nepAtmos[1] - g) * limb);
+            bl = Math.round(bl + (pal.nepAtmos[2] - bl) * limb);
+          }
+
+          if (settings.grid) {
+            const gRgb = mixGridColor(r, g, bl, latRad, lonRad, latDeg, pal.gridColor, 0.52, 0.28);
+            if (gRgb) [r, g, bl] = gRgb;
+          }
+
+          if (settings.lighting) {
+            const ditherOffset = settings.dither ? bayer * (1.1 / bands) : 0;
+            const litRaw = clamp((ndotl + 0.14) * 1.06, 0, 1);
+            const litQ = clamp(Math.round((litRaw + ditherOffset) * bands) / bands, 0, 1);
+            const surfLit = 0.05 + litQ * 0.95;
+            r = Math.round(pal.nightTint[0] + (r - pal.nightTint[0]) * surfLit);
+            g = Math.round(pal.nightTint[1] + (g - pal.nightTint[1]) * surfLit);
+            bl = Math.round(pal.nightTint[2] + (bl - pal.nightTint[2]) * surfLit);
+          }
+
+          u32[rowOff + px] = packABGR(r, g, bl);
+          continue;
+        }
+
         const u = (lonRad / (Math.PI * 2) + 0.5) * MAP_W;
         const v = (0.5 - latRad / Math.PI) * MAP_H;
 
@@ -1302,8 +1375,8 @@ export class EarthRenderer {
       this.drawPlanetaryRings(pal, settings, isUranus, R, cx, cy, cosVY, sinVY, cosP, sinP, cosT, sinT, sunWx, sunWy, sunWz);
     }
 
-    // 4. Orbiting 3D Moons (Earth's Moon + Jupiter + Saturn + Uranus in 3D space!)
-    if (settings.moon && (state.body === 'earth' || isJupiter || isSaturn || isUranus)) {
+    // 4. Orbiting 3D Moons (Earth + Jupiter + Saturn + Uranus + Neptune in 3D space!)
+    if (settings.moon && (state.body === 'earth' || isJupiter || isSaturn || isUranus || isNeptune)) {
       const camDist = 4.6;
       const moons = state.body === 'earth'
         ? [{ dist: 1.65, speed: 1.0, phase: 0, incl: 0.18, rFrac: 0.18, light: pal.moonLight, dark: pal.moonDark, seed: 4.2, flatY: true }]
@@ -1311,7 +1384,9 @@ export class EarthRenderer {
           ? GALILEAN_MOONS
           : isSaturn
             ? SATURN_MOONS
-            : URANUS_MOONS;
+            : isUranus
+              ? URANUS_MOONS
+              : NEPTUNE_MOONS;
 
       const useTrueColors = pal.id === 'earth' || pal.id === 'retro16';
       for (let i = 0; i < moons.length; i++) {
@@ -1321,7 +1396,7 @@ export class EarthRenderer {
 
         // Check planet eclipse shadow umbra behind planet
         let eclipsed = false;
-        if (isJupiter || isSaturn || isUranus) {
+        if (isJupiter || isSaturn || isUranus || isNeptune) {
           const awayDot = -(mxW * sunWx + myW * sunWy + mzW * sunWz);
           if (awayDot > 0) {
             const perpSq = (mxW * mxW + myW * myW + mzW * mzW) - awayDot * awayDot;

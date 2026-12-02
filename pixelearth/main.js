@@ -2,6 +2,7 @@ import { buildEarthMap } from './earthData.js';
 import { buildJupiterMap } from './jupiterData.js';
 import { buildMarsMap } from './marsData.js';
 import { buildMercuryMap } from './mercuryData.js';
+import { buildNeptuneMap } from './neptuneData.js';
 import { getPaletteForBody, PALETTES, PALETTE_BY_ID } from './palettes.js';
 import { EarthRenderer } from './renderer.js';
 import { buildSaturnMap } from './saturnData.js';
@@ -30,6 +31,7 @@ const DEFAULT_SETTINGS = {
   jupiterStorms: true,
   saturnRings: true,
   uranusRings: true,
+  neptuneStorms: true,
   lighting: true,
   dither: true,
   cityLights: true,
@@ -272,6 +274,7 @@ const iceBtn = createToggle(earthToggles, 'iceCaps', 'Ice');
 const mercuryRaysBtn = createToggle(earthToggles, 'mercuryRays', 'Rays');
 const venusCloudsBtn = createToggle(earthToggles, 'venusClouds', 'Clouds');
 const jupiterStormsBtn = createToggle(earthToggles, 'jupiterStorms', 'Storms');
+const neptuneStormsBtn = createToggle(earthToggles, 'neptuneStorms', 'Storms');
 const saturnRingsBtn = createToggle(earthToggles, 'saturnRings', 'Rings');
 const uranusRingsBtn = createToggle(earthToggles, 'uranusRings', 'Rings');
 const planetAtmosBtn = createToggle(earthToggles, 'atmos', 'Atmos');
@@ -334,6 +337,7 @@ const BODY_LABELS = {
   jupiter: 'Jupiter',
   saturn: 'Saturn',
   uranus: 'Uranus',
+  neptune: 'Neptune',
 };
 
 function syncBodyUI() {
@@ -345,29 +349,31 @@ function syncBodyUI() {
   const isJupiter = body === 'jupiter';
   const isSaturn = body === 'saturn';
   const isUranus = body === 'uranus';
+  const isNeptune = body === 'neptune';
 
   tabEarth.textContent = BODY_LABELS[body] || 'Planet';
   tabSky.hidden = !isEarth;
   tabRow.classList.toggle('two-tabs', !isEarth);
 
   seaRow.hidden = !isEarth;
-  venusWindRow.hidden = !(isVenus || isJupiter || isSaturn || isUranus);
+  venusWindRow.hidden = !(isVenus || isJupiter || isSaturn || isUranus || isNeptune);
   const windLabel = venusWindRow.querySelector('label');
-  if (windLabel) windLabel.textContent = (isJupiter || isSaturn || isUranus) ? 'Shear' : 'Wind';
+  if (windLabel) windLabel.textContent = (isJupiter || isSaturn || isUranus || isNeptune) ? 'Shear' : 'Wind';
   marsDustRow.hidden = !isMars;
   iceBtn.hidden = !(isEarth || isMars);
   mercuryRaysBtn.hidden = !isMercury;
   venusCloudsBtn.hidden = !isVenus;
   jupiterStormsBtn.hidden = !isJupiter;
+  neptuneStormsBtn.hidden = !isNeptune;
   saturnRingsBtn.hidden = !isSaturn;
   uranusRingsBtn.hidden = !isUranus;
-  planetAtmosBtn.hidden = !(isVenus || isMars || isJupiter || isSaturn || isUranus);
-  earthToggles.classList.toggle('three-toggle', isVenus || isMars || isJupiter || isSaturn || isUranus);
+  planetAtmosBtn.hidden = !(isVenus || isMars || isJupiter || isSaturn || isUranus || isNeptune);
+  earthToggles.classList.toggle('three-toggle', isVenus || isMars || isJupiter || isSaturn || isUranus || isNeptune);
 
   cityBtn.hidden = !isEarth;
-  moonBtn.hidden = !(isEarth || isJupiter || isSaturn || isUranus);
-  moonBtn.textContent = (isJupiter || isSaturn || isUranus) ? 'Moons' : 'Moon';
-  orbitRow.hidden = !(isEarth || isJupiter || isSaturn || isUranus);
+  moonBtn.hidden = !(isEarth || isJupiter || isSaturn || isUranus || isNeptune);
+  moonBtn.textContent = (isJupiter || isSaturn || isUranus || isNeptune) ? 'Moons' : 'Moon';
+  orbitRow.hidden = !(isEarth || isJupiter || isSaturn || isUranus || isNeptune);
 
   if (!isEarth && tabSky.getAttribute('aria-selected') === 'true') {
     tabs[0].btn.click();
@@ -391,6 +397,8 @@ function switchBody(bodyId) {
     renderer.setSaturnMap(buildSaturnMap());
   } else if (bodyId === 'uranus' && !renderer.uranusMap) {
     renderer.setUranusMap(buildUranusMap());
+  } else if (bodyId === 'neptune' && !renderer.neptuneMap) {
+    renderer.setNeptuneMap(buildNeptuneMap());
   }
   state.body = bodyId;
   state.velYaw = 0;
@@ -432,6 +440,12 @@ function switchBody(bodyId) {
     settings.tilt = 97.8;
     settings.spinSpeed = -0.45;
     settings.zoom = 0.68;
+  } else if (bodyId === 'neptune') {
+    state.viewYaw = -0.42;
+    state.viewPitch = 0.22;
+    settings.tilt = 28.3;
+    settings.spinSpeed = 0.62;
+    settings.zoom = 0.85;
   } else {
     state.viewYaw = -1.25;
     state.viewPitch = 0.28;
@@ -497,8 +511,8 @@ if (!('closedBy' in HTMLDialogElement.prototype)) {
 
 btnReset.addEventListener('click', () => {
   Object.assign(settings, DEFAULT_SETTINGS);
-  state.viewYaw = state.body === 'mercury' ? 0.25 : state.body === 'venus' ? 0.35 : state.body === 'mars' ? 1.05 : state.body === 'jupiter' ? -0.55 : state.body === 'saturn' ? 0.32 : state.body === 'uranus' ? 0.65 : -1.25;
-  state.viewPitch = state.body === 'mercury' ? 0.18 : state.body === 'venus' ? 0.20 : state.body === 'mars' ? 0.22 : state.body === 'jupiter' ? 0.16 : state.body === 'saturn' ? 0.32 : state.body === 'uranus' ? 0.20 : 0.28;
+  state.viewYaw = state.body === 'mercury' ? 0.25 : state.body === 'venus' ? 0.35 : state.body === 'mars' ? 1.05 : state.body === 'jupiter' ? -0.55 : state.body === 'saturn' ? 0.32 : state.body === 'uranus' ? 0.65 : state.body === 'neptune' ? -0.42 : -1.25;
+  state.viewPitch = state.body === 'mercury' ? 0.18 : state.body === 'venus' ? 0.20 : state.body === 'mars' ? 0.22 : state.body === 'jupiter' ? 0.16 : state.body === 'saturn' ? 0.32 : state.body === 'uranus' ? 0.20 : state.body === 'neptune' ? 0.22 : 0.28;
   if (state.body === 'mercury') settings.tilt = 0;
   else if (state.body === 'venus') {
     settings.tilt = 2.6;
@@ -518,6 +532,10 @@ btnReset.addEventListener('click', () => {
     settings.tilt = 97.8;
     settings.spinSpeed = -0.45;
     settings.zoom = 0.68;
+  } else if (state.body === 'neptune') {
+    settings.tilt = 28.3;
+    settings.spinSpeed = 0.62;
+    settings.zoom = 0.85;
   }
   state.earthSpin = 0;
   state.velYaw = 0;

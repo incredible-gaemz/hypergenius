@@ -10,7 +10,7 @@ export const SOLAR_BODIES = [
   { id: 'jupiter', name: 'Jupiter', unlocked: true, rx: 0.615, ry: 0.40, radius: 12, color: [222, 184, 138], band: [168, 96, 56], shade: [108, 66, 46], hasSpot: true },
   { id: 'saturn', name: 'Saturn', unlocked: true, rx: 0.745, ry: 0.61, radius: 10, color: [232, 206, 148], ring: [212, 190, 142], shade: [126, 102, 68], hasRings: true },
   { id: 'uranus', name: 'Uranus', unlocked: true, rx: 0.855, ry: 0.41, radius: 8, color: [136, 224, 234], shade: [56, 128, 142] },
-  { id: 'neptune', name: 'Neptune', unlocked: false, rx: 0.945, ry: 0.60, radius: 8, color: [72, 122, 232], shade: [28, 48, 118] },
+  { id: 'neptune', name: 'Neptune', unlocked: true, rx: 0.945, ry: 0.60, radius: 8, color: [68, 128, 242], shade: [24, 50, 128] },
 ];
 
 export const UNLOCKED_BODIES = SOLAR_BODIES.filter((b) => b.unlocked);
