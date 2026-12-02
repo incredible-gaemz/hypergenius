@@ -11,8 +11,8 @@ const AI_PROVIDERS = {
     },
     groq: {
         endpoint: 'https://api.groq.com/openai/v1/chat/completions',
-        defaultModel: 'llama-3.1-8b-instant',
-        fallbackModel: 'llama-3.3-70b-versatile'
+        defaultModel: 'openai/gpt-oss-20b',
+        fallbackModel: 'openai/gpt-oss-120b'
     },
     mistral: {
         endpoint: 'https://api.mistral.ai/v1/chat/completions',
@@ -49,7 +49,9 @@ const DEPRECATED_MODELS = new Set([
     'gemini-2.5-flash',
     'gemini-2.5-flash-lite',
     'google/gemini-2.5-flash',
-    'google/gemini-2.5-pro'
+    'google/gemini-2.5-pro',
+    'llama-3.1-8b-instant',
+    'llama-3.3-70b-versatile'
 ]);
 
 function detectProviderFromKey(key) {
@@ -63,7 +65,7 @@ function detectProviderFromKey(key) {
 function inferProviderFromModel(modelId) {
     const m = String(modelId || '');
     if (m.startsWith('gemini-')) return 'gemini';
-    if (m.startsWith('llama-') && !m.includes('/')) return 'groq';
+    if (m.startsWith('openai/gpt-oss-') || (m.startsWith('llama-') && !m.includes('/'))) return 'groq';
     if (m.startsWith('mistral-') && !m.includes('/')) return 'mistral';
     if (m.includes('/')) return 'openrouter';
     return null;
@@ -986,27 +988,35 @@ Respond with ONLY a JSON object, no other text:
         headers['X-Title'] = 'Synesthesia';
     }
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 5000);
-    let response;
-    try {
-        response = await fetch(provider.endpoint, {
-            method: 'POST',
-            signal: controller.signal,
-            headers,
-            body: JSON.stringify({
-                model,
-                messages: [
-                    { role: 'system', content: 'You name colors. Respond ONLY with JSON: {"name":"...","hex":"#XXXXXX"}. No markdown. No extra text.' },
-                    { role: 'user', content: prompt }
-                ],
-                max_tokens: CONFIG.maxTokens,
-                temperature: CONFIG.temperature,
-                ...(providerId === 'openrouter' && model.startsWith('nvidia/nemotron') ? { reasoning: { effort: 'none' } } : {})
-            })
-        });
-    } finally {
-        clearTimeout(timeoutId);
+    const candidates = [...new Set([model, provider.fallbackModel].filter(Boolean))];
+    let response = null;
+    for (let i = 0; i < candidates.length; i++) {
+        const candidate = candidates[i];
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 5000);
+        try {
+            response = await fetch(provider.endpoint, {
+                method: 'POST',
+                signal: controller.signal,
+                headers,
+                body: JSON.stringify({
+                    model: candidate,
+                    messages: [
+                        { role: 'system', content: 'You name colors. Respond ONLY with JSON: {"name":"...","hex":"#XXXXXX"}. No markdown. No extra text.' },
+                        { role: 'user', content: prompt }
+                    ],
+                    max_tokens: CONFIG.maxTokens,
+                    temperature: CONFIG.temperature,
+                    ...(providerId === 'groq' && candidate.startsWith('openai/gpt-oss-') ? { reasoning_effort: 'low' } : {}),
+                    ...(providerId === 'openrouter' && candidate.startsWith('nvidia/nemotron') ? { reasoning: { effort: 'none' } } : {})
+                })
+            });
+        } finally {
+            clearTimeout(timeoutId);
+        }
+        if (response.ok || i === candidates.length - 1 || response.status === 401 || response.status === 402 || response.status === 403) {
+            break;
+        }
     }
 
     if (!response.ok) {

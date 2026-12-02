@@ -7,15 +7,15 @@ const AI_PROVIDERS = {
         name: 'Google Gemini',
         endpoint: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
         defaultModel: 'gemini-3.5-flash-lite',
-        fallbacks: ['gemini-3.8-flash'],
+        fallbacks: ['gemini-3.8-flash', 'gemini-3.6-flash'],
         keyUrl: 'https://aistudio.google.com/apikey',
         placeholder: 'AIza...'
     },
     groq: {
         name: 'Groq',
         endpoint: 'https://api.groq.com/openai/v1/chat/completions',
-        defaultModel: 'llama-3.3-70b-versatile',
-        fallbacks: ['llama-3.1-8b-instant'],
+        defaultModel: 'openai/gpt-oss-120b',
+        fallbacks: ['openai/gpt-oss-20b'],
         keyUrl: 'https://console.groq.com/keys',
         placeholder: 'gsk_...'
     },
@@ -49,7 +49,9 @@ const DEPRECATED_MODELS = new Set([
     'google/gemini-2.0-flash-exp:free',
     'google/gemini-2.0-pro-exp-02-05:free',
     'gemini-2.5-flash',
-    'gemini-2.5-flash-lite'
+    'gemini-2.5-flash-lite',
+    'llama-3.3-70b-versatile',
+    'llama-3.1-8b-instant'
 ]);
 
 function detectProviderFromKey(key) {
@@ -63,27 +65,28 @@ function detectProviderFromKey(key) {
 function getConfiguredProvider() {
     const key = localStorage.getItem('openrouter_key') || '';
     const detected = detectProviderFromKey(key);
+    if (detected) return detected;
     const saved = localStorage.getItem('ai_provider');
-    if (detected && (!saved || !AI_PROVIDERS[saved] || saved === 'openrouter')) {
-        return detected;
-    }
     if (saved && AI_PROVIDERS[saved]) return saved;
-    return detected || 'gemini';
+    return 'gemini';
+}
+
+function isModelValidForProvider(providerId, modelId) {
+    const m = String(modelId || '').trim();
+    if (!m || DEPRECATED_MODELS.has(m)) return false;
+    if (providerId === 'openrouter') return m.includes('/');
+    if (providerId === 'groq') return m.startsWith('openai/gpt-oss-') || !m.includes('/');
+    if (providerId === 'gemini') return !m.includes('/') && m.startsWith('gemini-');
+    if (providerId === 'mistral') return !m.includes('/') && !m.startsWith('gemini-');
+    return !m.includes('/');
 }
 
 /** Return the configured model for the active provider, migrating retired defaults cleanly. */
 function getConfiguredModel(providerId = getConfiguredProvider()) {
     const provider = AI_PROVIDERS[providerId] || AI_PROVIDERS.gemini;
     const saved = localStorage.getItem('openrouter_model');
-    if (!saved || DEPRECATED_MODELS.has(saved)) {
+    if (!saved || !isModelValidForProvider(providerId, saved)) {
         if (saved) localStorage.setItem('openrouter_model', provider.defaultModel);
-        return provider.defaultModel;
-    }
-    // Avoid sending an OpenRouter-formatted ID to Gemini/Groq/Mistral or vice versa
-    if (providerId !== 'openrouter' && saved.includes('/')) {
-        return provider.defaultModel;
-    }
-    if (providerId === 'openrouter' && !saved.includes('/')) {
         return provider.defaultModel;
     }
     return saved;
@@ -938,6 +941,9 @@ ${roomsList || 'none yet'}
             max_tokens: CONFIG.maxTokens,
             temperature: 0.7
         };
+        if (providerId === 'groq' && modelId.startsWith('openai/gpt-oss-')) {
+            payload.reasoning_effort = 'low';
+        }
         if (disableReasoning) {
             payload.reasoning = { effort: 'none' };
         }
@@ -989,7 +995,10 @@ ${roomsList || 'none yet'}
                 if (response.status === 401) localStorage.removeItem('openrouter_key');
                 syncApiModalFields(providerId, localStorage.getItem('openrouter_key') || '', modelId);
                 document.getElementById('apiModal').classList.remove('hidden');
-                const authErr = new Error(`${provider.name} Error (${response.status}): ${errorDetail || "Invalid key or insufficient credits."}`);
+                const billingHint = response.status === 402
+                    ? ' (This provider requires a paid budget — switch to Google Gemini or Groq for free no-card play.)'
+                    : '';
+                const authErr = new Error(`${provider.name} Error (${response.status}): ${(errorDetail || "Invalid key or insufficient credits.")}${billingHint}`);
                 authErr.fatalAuth = true;
                 throw authErr;
             }
@@ -1026,7 +1035,19 @@ ${roomsList || 'none yet'}
                 break;
             } catch (err) {
                 lastError = err;
-                if (err.fatalAuth || i === candidates.length - 1) {
+                if (err.fatalAuth) throw err;
+                if (i === candidates.length - 1) {
+                    if (err.status === 503 && !err._retried503) {
+                        err._retried503 = true;
+                        await new Promise(r => setTimeout(r, 1100));
+                        try {
+                            result = await requestModel(candidate);
+                            break;
+                        } catch (retryErr) {
+                            lastError = retryErr;
+                            throw retryErr;
+                        }
+                    }
                     if (String(err.message).includes('(404)')) {
                         syncApiModalFields(providerId, localStorage.getItem('openrouter_key') || '', primaryModel);
                         document.getElementById('apiModal').classList.remove('hidden');
@@ -1034,8 +1055,8 @@ ${roomsList || 'none yet'}
                     throw err;
                 }
                 console.warn(`Model ${candidate} failed (${err.message}); falling back to ${candidates[i + 1]}...`);
-                if (err.status === 429) {
-                    await new Promise(r => setTimeout(r, 750));
+                if (err.status === 429 || err.status === 503) {
+                    await new Promise(r => setTimeout(r, 850));
                 }
             }
         }
@@ -5456,9 +5477,10 @@ function initEventListeners() {
         if (detected) {
             const provSel = document.getElementById('providerSelect');
             const modIn = document.getElementById('modelInput');
-            if (provSel && provSel.value !== detected) {
-                provSel.value = detected;
-                if (modIn) modIn.value = AI_PROVIDERS[detected].defaultModel;
+            const providerChanged = provSel && provSel.value !== detected;
+            if (provSel) provSel.value = detected;
+            if (modIn && (providerChanged || !isModelValidForProvider(detected, modIn.value))) {
+                modIn.value = AI_PROVIDERS[detected].defaultModel;
             }
         }
     });
@@ -5469,7 +5491,10 @@ function initEventListeners() {
         let pid = document.getElementById('providerSelect')?.value || getConfiguredProvider();
         const detected = detectProviderFromKey(key);
         if (detected) pid = detected;
-        const model = (document.getElementById('modelInput').value.trim()) || AI_PROVIDERS[pid].defaultModel;
+        let model = document.getElementById('modelInput').value.trim();
+        if (!isModelValidForProvider(pid, model)) {
+            model = AI_PROVIDERS[pid].defaultModel;
+        }
         if (key && model) {
             localStorage.setItem('openrouter_key', key);
             localStorage.setItem('ai_provider', pid);
