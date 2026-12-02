@@ -606,6 +606,130 @@
         }
         [data-fs-error] { color: var(--accent-red); }
         [data-fs-success] { color: var(--accent-green); }
+
+        /* One-time Announcement Banners (shows up to last 5 un-dismissed) */
+        .site-banners-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 0.65rem;
+            width: calc(100% - 2rem);
+            max-width: 1320px;
+            margin: 1rem auto 0;
+            z-index: 50;
+        }
+        .site-banners-stack:empty {
+            display: none;
+        }
+        .site-banner {
+            display: flex;
+            width: 100%;
+            padding: 0.75rem 1rem;
+            background: var(--bg-surface);
+            border: 2px solid var(--border-highlight);
+            box-shadow: 4px 4px 0 var(--pixel-shadow);
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+        }
+        .site-banner-body {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            min-width: 0;
+            flex: 1;
+        }
+        .site-banner-tag {
+            font-family: 'Silkscreen', monospace;
+            font-size: 0.7rem;
+            padding: 0.2rem 0.45rem;
+            background: var(--accent-purple);
+            color: #ffffff;
+            flex-shrink: 0;
+            letter-spacing: 0.04em;
+        }
+        .site-banner-text {
+            font-size: 0.88rem;
+            line-height: 1.45;
+            color: var(--text-main);
+            word-break: break-word;
+        }
+        .site-banner-text a {
+            color: var(--accent-cyan);
+            text-decoration: underline;
+            text-underline-offset: 2px;
+        }
+        .site-banner-text a:hover {
+            color: var(--accent-purple);
+        }
+        .site-banner-close {
+            font-family: 'Silkscreen', monospace;
+            font-size: 0.85rem;
+            padding: 0.3rem 0.6rem;
+            background: var(--bg-surface-hover);
+            color: var(--text-main);
+            border: 2px solid var(--border-subtle);
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+        .site-banner-close:hover {
+            border-color: var(--border-highlight);
+            color: var(--accent-purple);
+        }
+        /* First-visit spotlight dim + animated pixel arrows */
+        .site-banner-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(5, 5, 10, 0.78);
+            z-index: 9990;
+            cursor: pointer;
+        }
+        .site-banner-backdrop.active {
+            display: block;
+        }
+        .site-banners-stack.spotlight {
+            position: relative;
+            z-index: 9995;
+        }
+        .site-banner-arrows {
+            display: none;
+            justify-content: center;
+            align-items: center;
+            gap: 2.5rem;
+            margin-top: 0.4rem;
+            pointer-events: none;
+        }
+        .site-banners-stack.spotlight .site-banner-arrows {
+            display: flex;
+        }
+        .pixel-arrow {
+            width: 24px;
+            height: 24px;
+            color: var(--accent-cyan);
+            filter: drop-shadow(2px 2px 0 var(--pixel-shadow));
+            animation: pixel-bounce 0.7s steps(3, end) infinite alternate;
+        }
+        .pixel-arrow:nth-child(2) {
+            color: var(--accent-purple);
+            animation-delay: 0.12s;
+        }
+        @keyframes pixel-bounce {
+            0% { transform: translateY(8px); }
+            100% { transform: translateY(-2px); }
+        }
+        @media (max-width: 600px) {
+            .site-banners-stack {
+                width: calc(100% - 1.5rem);
+            }
+            .site-banner {
+                padding: 0.65rem 0.75rem;
+            }
+            .site-banner-body {
+                align-items: flex-start;
+                flex-direction: column;
+                gap: 0.4rem;
+            }
+        }
     </style>
   <!-- Google tag (gtag.js) -->
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-LCRDCCZRXM"></script>
@@ -629,6 +753,145 @@
         </nav>
     </div>
 </header>
+
+<!--
+    SITE ANNOUNCEMENTS
+    Add new messages to the top (or bottom) of SITE_ANNOUNCEMENTS and push.
+    Shows up to the last 5 messages that the visitor hasn't dismissed (×).
+    Links (https://...) are automatically clickable.
+-->
+<div id="site-banner-backdrop" class="site-banner-backdrop" aria-hidden="true"></div>
+<div id="site-banners" class="site-banners-stack" role="region" aria-label="Announcements"></div>
+
+<script>
+    (function () {
+        const SITE_ANNOUNCEMENTS = [
+            {
+                tag: "NOTE",
+                message: "Hello everyone!!! thank you for playing on my site! I will be adding some things soon and you may have already noticed the change to a better sharp pixel theme. If you are reading this, please fill out this short form on this link right here: https://forms.gle/HhkeithTLEZRCyeW6 Messages like this might pop up in the future as I continue to add and improve this site."
+            }
+        ];
+
+        const container = document.getElementById("site-banners");
+        const backdrop = document.getElementById("site-banner-backdrop");
+        if (!container) return;
+
+        function hashMessage(tag, msg) {
+            const raw = `${tag || ""}|${msg}`;
+            let hash = 2166136261;
+            for (let i = 0; i < raw.length; i++) {
+                hash ^= raw.charCodeAt(i);
+                hash = Math.imul(hash, 16777619);
+            }
+            return "hg12_banner_seen_" + (hash >>> 0).toString(36);
+        }
+
+        function appendLinkedText(el, text) {
+            const urlRegex = /(https?:\/\/[^\s]+)/g;
+            let lastIndex = 0;
+            let match;
+            while ((match = urlRegex.exec(text)) !== null) {
+                if (match.index > lastIndex) {
+                    el.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+                }
+                const a = document.createElement("a");
+                a.href = match[0];
+                a.target = "_blank";
+                a.rel = "noopener noreferrer";
+                a.textContent = match[0];
+                el.appendChild(a);
+                lastIndex = urlRegex.lastIndex;
+            }
+            if (lastIndex < text.length) {
+                el.appendChild(document.createTextNode(text.slice(lastIndex)));
+            }
+        }
+
+        const recent = SITE_ANNOUNCEMENTS
+            .filter(item => item && (item.message || "").trim().length > 0)
+            .slice(-5);
+
+        recent.forEach(item => {
+            const msg = item.message.trim();
+            const storageKey = hashMessage(item.tag, msg);
+            try {
+                if (localStorage.getItem(storageKey) === "1") return;
+            } catch (e) {}
+
+            const banner = document.createElement("div");
+            banner.className = "site-banner";
+
+            const body = document.createElement("div");
+            body.className = "site-banner-body";
+
+            if (item.tag) {
+                const tagEl = document.createElement("span");
+                tagEl.className = "site-banner-tag";
+                tagEl.textContent = item.tag;
+                body.appendChild(tagEl);
+            }
+
+            const textEl = document.createElement("span");
+            textEl.className = "site-banner-text";
+            appendLinkedText(textEl, msg);
+            body.appendChild(textEl);
+
+            const closeBtn = document.createElement("button");
+            closeBtn.type = "button";
+            closeBtn.className = "site-banner-close";
+            closeBtn.setAttribute("aria-label", "Dismiss");
+            closeBtn.innerHTML = "&times;";
+            closeBtn.addEventListener("click", function () {
+                banner.remove();
+                try {
+                    localStorage.setItem(storageKey, "1");
+                } catch (e) {}
+            });
+
+            banner.appendChild(body);
+            banner.appendChild(closeBtn);
+            container.appendChild(banner);
+        });
+
+        if (container.children.length > 0 && backdrop) {
+            const latest = recent[recent.length - 1];
+            const spotlightKey = "hg12_spotlight_" + hashMessage(latest.tag, latest.message.trim());
+            let spotlightSeen = false;
+            try {
+                spotlightSeen = localStorage.getItem(spotlightKey) === "1";
+            } catch (e) {}
+
+            if (!spotlightSeen) {
+                const arrows = document.createElement("div");
+                arrows.className = "site-banner-arrows";
+                arrows.setAttribute("aria-hidden", "true");
+                const arrowSvg = '<svg class="pixel-arrow" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges"><rect x="7" y="1" width="2" height="2"/><rect x="5" y="3" width="6" height="2"/><rect x="3" y="5" width="10" height="2"/><rect x="6" y="7" width="4" height="8"/></svg>';
+                arrows.innerHTML = arrowSvg + arrowSvg + arrowSvg;
+                container.appendChild(arrows);
+
+                backdrop.classList.add("active");
+                container.classList.add("spotlight");
+
+                const dismissSpotlight = function () {
+                    backdrop.classList.remove("active");
+                    container.classList.remove("spotlight");
+                    if (arrows.parentNode) arrows.remove();
+                    try {
+                        localStorage.setItem(spotlightKey, "1");
+                    } catch (e) {}
+                    document.removeEventListener("click", onDocClick, true);
+                };
+
+                const onDocClick = function () {
+                    dismissSpotlight();
+                };
+
+                backdrop.addEventListener("click", dismissSpotlight);
+                document.addEventListener("click", onDocClick, true);
+            }
+        }
+    })();
+</script>
 
 <script>
     function addBookmark() {
