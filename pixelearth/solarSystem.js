@@ -1,12 +1,19 @@
-// Pixel-art multi-system space atlas canvas & interactive picker
+// Pixel-art multi-system space atlas canvas (`440x216`) with rich 3D Bayer-dithered sprites
 import { PALETTE_BY_ID } from './palettes.js';
 import { STAR_SYSTEMS, SYSTEM_BY_ID } from './systemsData.js';
 
 export const SOLAR_BODIES = STAR_SYSTEMS[0].bodies;
 export const UNLOCKED_BODIES = SOLAR_BODIES.filter((b) => b.unlocked);
 
-const SYS_W = 300;
-const SYS_H = 148;
+const SYS_W = 440;
+const SYS_H = 216;
+
+const BAYER_4 = [
+  0, 8, 2, 10,
+  12, 4, 14, 6,
+  3, 11, 1, 9,
+  15, 7, 13, 5,
+];
 
 // Crisp integer pixel bitmap glyphs (3-5px wide x 5px tall)
 const GLYPHS = {
@@ -50,6 +57,38 @@ const GLYPHS = {
   '.': { w: 1, rows: [0, 0, 0, 0, 1] },
 };
 
+function clamp(v, lo, hi) {
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
+function mixRgb(a, b, t) {
+  return [
+    Math.round(a[0] + (b[0] - a[0]) * t),
+    Math.round(a[1] + (b[1] - a[1]) * t),
+    Math.round(a[2] + (b[2] - a[2]) * t),
+  ];
+}
+
+function hash2(x, y) {
+  let n = (Math.imul(x, 374761393) + Math.imul(y, 668265263)) ^ 0x5bf03635;
+  n = Math.imul(n ^ (n >>> 13), 1274126177) >>> 0;
+  return (n ^ (n >>> 16)) / 4294967296;
+}
+
+function noise2(x, y) {
+  const xi = Math.floor(x);
+  const yi = Math.floor(y);
+  const xf = x - xi;
+  const yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf);
+  const v = yf * yf * (3 - 2 * yf);
+  const a = hash2(xi, yi);
+  const b = hash2(xi + 1, yi);
+  const c = hash2(xi, yi + 1);
+  const d = hash2(xi + 1, yi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+
 function drawPixelText(ctx, text, cx, y) {
   let totalW = 0;
   for (let i = 0; i < text.length; i++) {
@@ -57,7 +96,7 @@ function drawPixelText(ctx, text, cx, y) {
     if (g) totalW += g.w + (i + 1 < text.length ? 1 : 0);
     else if (text[i] === ' ') totalW += 2;
   }
-  const marginX = 4;
+  const marginX = 5;
   let curX = clamp(Math.round(cx - totalW * 0.5), marginX, SYS_W - totalW - marginX);
   for (let i = 0; i < text.length; i++) {
     const g = GLYPHS[text[i]];
@@ -75,10 +114,6 @@ function drawPixelText(ctx, text, cx, y) {
     }
     curX += g.w + 1;
   }
-}
-
-function clamp(v, lo, hi) {
-  return v < lo ? lo : v > hi ? hi : v;
 }
 
 export class SolarSystemView {
@@ -100,14 +135,13 @@ export class SolarSystemView {
     this.t = 0;
     this.hitTargets = [];
 
-    // Deterministic background stars & nebula clouds per star seed
     this.stars = [];
     let s = 44221;
     const rand = () => {
       s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
       return s / 4294967296;
     };
-    for (let i = 0; i < 120; i++) {
+    for (let i = 0; i < 165; i++) {
       const tint = rand();
       this.stars.push({
         x: Math.floor(rand() * SYS_W),
@@ -118,14 +152,13 @@ export class SolarSystemView {
       });
     }
 
-    // Deterministic asteroid belt flecks
     this.beltFlecks = [];
     for (let i = 0; i < 90; i++) {
       this.beltFlecks.push({
         u: rand(),
-        angOffset: (rand() - 0.5) * 1.4,
+        angOffset: (rand() - 0.5) * 1.35,
         phase: rand() * Math.PI * 2,
-        big: rand() > 0.82,
+        big: rand() > 0.80,
       });
     }
 
@@ -242,40 +275,286 @@ export class SolarSystemView {
     }
   }
 
-  drawStarPixelDisk(b, cx, cy, dim) {
+  // Animated 3D granulation, limb darkening, starspots, & prominence arcs
+  drawStarSprite(b, cx, cy, dim) {
+    const ctx = this.ctx;
     const r = b.radius;
     const col = b.color;
-    const core = b.core || [255, 242, 166];
+    const core = b.core || [255, 248, 198];
     const shade = b.shade;
-    const corona = b.corona || [145, 58, 16];
-    const pulse = Math.sin(this.t * 3.2 + (b.binaryIdx || 0)) > 0 ? 1 : 0;
-    const haloR = r + 3 + pulse;
+    const corona = b.corona || [210, 62, 24];
+    const outerR = Math.round(r * 1.38);
+    const spin = this.t * 0.45;
 
-    // Animated stippled circular stellar corona + tiny erupting flare loops
-    this.drawPixelCircle(cx, cy, haloR, (x, y, dx, dy, radNorm) => {
-      const ang = Math.atan2(dy, dx);
-      const flare = Math.sin(ang * 5 + this.t * 2.1 + r) > 0.65;
-      if ((radNorm > 0.72 && ((x + y) & 1) === 0) || (flare && radNorm > 0.80 && ((x ^ y) & 1) === 0)) {
-        ctxFill(this.ctx, x, y, corona, dim * (flare ? 0.92 : 0.72));
+    this.drawPixelCircle(cx, cy, outerR, (x, y, dx, dy, radNorm) => {
+      const rPx = radNorm * outerR;
+      if (rPx <= r) return;
+      const d = (rPx - r) / (outerR - r);
+      const nx = dx / outerR;
+      const ny = dy / outerR;
+      const nFlame = noise2(nx * 5.2 + Math.cos(spin) * 1.4, ny * 5.2 + Math.sin(spin) * 1.4);
+      const flareLoop = Math.exp(-Math.pow((d - (0.28 + (nFlame - 0.5) * 0.45)) / 0.16, 2)) * clamp((nFlame - 0.52) * 3.0, 0, 1);
+      const glow = Math.pow(clamp(1 - d, 0, 1), 1.8) * 0.72 + flareLoop * 0.9;
+      const bayer = BAYER_4[(y & 3) * 4 + (x & 3)] / 16 - 0.5;
+      if (glow + bayer * 0.25 > 0.20) {
+        const c = glow > 0.72 ? col : corona;
+        ctxFill(ctx, x, y, c, dim * clamp(glow * 0.95, 0.28, 1.0));
       }
     });
 
-    // Multi-zone photosphere + dark boiling sunspots
-    this.drawPixelCircle(cx, cy, r, (x, y, dx, dy, radNorm) => {
-      const gran = ((x * 5 ^ y * 7) + Math.floor(this.t * 4)) & 7;
-      const spot = r >= 10 && Math.abs(dx - 2) <= 1 && Math.abs(dy + 2) <= 1;
+    this.drawPixelCircle(cx, cy, r, (x, y, dx, dy) => {
+      const nx = dx / r;
+      const ny = dy / r;
+      const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
+      const bayer = BAYER_4[(y & 3) * 4 + (x & 3)] / 16 - 0.5;
+
+      const u = nx * Math.cos(spin * 0.6) + nz * Math.sin(spin * 0.6);
+      const gran = noise2(u * 4.5 + 8.1, ny * 4.5 - this.t * 0.35);
+      const limb = Math.pow(nz, 0.54);
+      const heat = clamp(limb * 0.75 + (gran - 0.45) * 0.5 + bayer * 0.16, 0, 1);
+
+      // Prominent magnetic sunspots
+      const s1 = Math.hypot(nx - 0.24, ny + 0.18);
+      const s2 = Math.hypot(nx + 0.32, ny - 0.28);
       let c;
-      if (spot) c = [92, 18, 10];
-      else if (radNorm > 0.76) c = shade;
-      else if (radNorm > 0.42 || gran === 0) c = col;
-      else c = core;
-      ctxFill(this.ctx, x, y, c, dim);
+      if (s1 < 0.16 || s2 < 0.13) {
+        c = [48, 12, 10];
+      } else if (heat > 0.76) {
+        c = core;
+      } else if (heat > 0.48) {
+        c = col;
+      } else {
+        c = shade;
+      }
+      ctxFill(ctx, x, y, c, dim);
     });
+  }
+
+  // Shared helper for true continuous 3D-tilted elliptical pixel rings (front/back halves)
+  drawMiniRings(cx, cy, r, ringCol, ringDark, isFront, dim, isVertical = false) {
+    const ctx = this.ctx;
+    if (isVertical) {
+      // Uranus tilted vertical ellipse ring
+      const rxMax = Math.ceil(r * 0.85);
+      const ryMax = Math.ceil(r * 1.65);
+      const cosT = Math.cos(0.24);
+      const sinT = Math.sin(0.24);
+      for (let dy = -ryMax; dy <= ryMax; dy++) {
+        for (let dx = -rxMax; dx <= rxMax; dx++) {
+          const u = dx * cosT + dy * sinT;
+          const v = -dx * sinT + dy * cosT;
+          // Back half sits left/behind; front half crosses right/in front
+          if (isFront ? u < 0 : u >= 0) continue;
+          const dEl = Math.hypot(u / 0.34, v) / r;
+          if (dEl < 1.30 || dEl > 1.56) continue;
+          if (!isFront && dx * dx + dy * dy <= r * r) continue;
+          ctxFill(ctx, cx + dx, cy + dy, ringCol, dim * (isFront ? 0.92 : 0.78));
+        }
+      }
+      return;
+    }
+
+    const rxMax = Math.ceil(r * 2.05);
+    const ryMax = Math.ceil(r * 0.95);
+    const tiltAng = -0.24;
+    const cosT = Math.cos(tiltAng);
+    const sinT = Math.sin(tiltAng);
+    for (let dy = -ryMax; dy <= ryMax; dy++) {
+      for (let dx = -rxMax; dx <= rxMax; dx++) {
+        const u = dx * cosT - dy * sinT;
+        const v = dx * sinT + dy * cosT;
+        // Back half is upper arc (v < 0); front half crosses foreground equator (v >= 0)
+        if (isFront ? v < 0 : v >= 0) continue;
+        const dEl = Math.hypot(u, v / 0.34) / r;
+        if (dEl < 1.24 || dEl > 1.96) continue;
+        if (dEl > 1.54 && dEl < 1.66) continue; // Cassini Division gap
+        if (!isFront && dx * dx + dy * dy <= r * r) continue;
+
+        const ripple = Math.sin(dEl * 28) > 0;
+        let base = dEl > 1.66 ? ringDark : (ripple ? ringCol : mixRgb(ringCol, ringDark, 0.45));
+        // Subtle planet cast shadow on rear-right wing of rings
+        if (!isFront && dx > r * 0.35 && dy < r * 0.25) {
+          base = mixRgb(base, [14, 18, 28], 0.65);
+        }
+        ctxFill(ctx, cx + dx, cy + dy, base, dim);
+      }
+    }
+  }
+
+  // Rich spherical miniature planet art with 4x4 Bayer dithering, clouds, rings & biomes
+  drawPlanetSprite(b, cx, cy, dim) {
+    const ctx = this.ctx;
+    const r = b.radius;
+    const spin = this.t * (b.id === 'venus' ? -0.35 : 0.42);
+    const cosS = Math.cos(spin);
+    const sinS = Math.sin(spin);
+    const kind = b.kind || 'rocky';
+
+    // Back half of rings occluded cleanly behind sphere
+    if (b.hasRings) {
+      this.drawMiniRings(cx, cy, r, b.ring, b.ringDark || b.ring, false, dim, false);
+    } else if (b.hasVerticalRing) {
+      this.drawMiniRings(cx, cy, r, b.ring || [182, 232, 240], b.shade, false, dim, true);
+    }
+
+    // Main 3D spherical miniature planet body
+    this.drawPixelCircle(cx, cy, r, (x, y, dx, dy) => {
+      const nx = dx / r;
+      const ny = dy / r;
+      const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
+      const bayer = BAYER_4[(y & 3) * 4 + (x & 3)] / 16 - 0.5;
+
+      // Rotated surface coords (ex, ey, ez)
+      const ex = nx * cosS + nz * sinS;
+      const ez = -nx * sinS + nz * cosS;
+      const ey = -ny;
+      const lat = Math.asin(clamp(ey, -1, 1));
+
+      // Fixed left-side star lighting vector (-0.78, -0.32, +0.54)
+      const ndotl = clamp((-nx * 0.78 - ny * 0.30 + nz * 0.52), -0.4, 1.0);
+      let baseCol = b.color;
+      let litBoost = 0;
+      let emissive = false;
+
+      if (kind === 'earth') {
+        const cont = noise2(ex * 2.4 + 4.2, ey * 2.4 + ez * 1.8 + 7.1);
+        const cloud = noise2(ex * 3.1 - this.t * 0.25, ey * 3.8 + ez * 2.2);
+        if (Math.abs(ey) > 0.76 + (cont - 0.5) * 0.16) {
+          baseCol = [242, 248, 255];
+        } else if (cloud > 0.64) {
+          baseCol = [248, 252, 255];
+        } else if (cont > 0.52) {
+          baseCol = cont > 0.64 ? [136, 152, 74] : b.land;
+        } else {
+          baseCol = cont > 0.44 ? [48, 134, 212] : [22, 68, 136];
+        }
+      } else if (kind === 'eyeball') {
+        // Sub-stellar ocean eyeball (left-facing warm ocean + coastal crimson land + night glacier!)
+        const n = noise2(nx * 2.8 + 2.4, ny * 2.8 + 5.1);
+        const zenith = -nx + (n - 0.5) * 0.42;
+        if (zenith < -0.05) {
+          baseCol = b.ice || [218, 238, 255];
+        } else if (zenith < 0.25 || n > 0.62) {
+          baseCol = b.land;
+        } else {
+          baseCol = n > 0.42 ? [54, 128, 198] : b.color;
+        }
+      } else if (kind === 'twilight') {
+        const n = noise2(nx * 3.0 + 9.2, ny * 3.0 + 3.4);
+        const zenith = -nx + (n - 0.5) * 0.38;
+        if (zenith < -0.15) baseCol = b.ice;
+        else if (zenith < 0.16) baseCol = b.melt;
+        else baseCol = b.color;
+      } else if (kind === 'lava') {
+        const crack = Math.abs(noise2(ex * 4.5 + 3.1, ey * 4.5 + ez * 3.2) - 0.5) * 2;
+        const nHot = -nx + (noise2(nx * 3.0, ny * 3.0) - 0.5) * 0.35;
+        if (nHot > 0.42 || crack < 0.14) {
+          baseCol = crack < 0.08 || nHot > 0.62 ? (b.lavaHot || [255, 224, 108]) : b.lava;
+          emissive = true;
+        } else {
+          baseCol = b.color;
+        }
+      } else if (kind === 'jupiter') {
+        const w = (noise2(ex * 2.5 + 5.0, ey * 4.0) - 0.5) * 0.16;
+        const bSig = Math.sin((lat * 5.2 + w * 4.0));
+        const grsDist = Math.hypot((nx - 0.18) / 0.22, (ny - 0.26) / 0.14);
+        if (b.hasSpot && grsDist < 1.0) {
+          baseCol = [214, 72, 48];
+        } else if (Math.abs(ey) > 0.72) {
+          baseCol = b.shade;
+        } else if (bSig > 0.35) {
+          baseCol = b.bandDark || b.band;
+        } else if (bSig > -0.15) {
+          baseCol = b.band;
+        } else {
+          baseCol = b.color;
+        }
+      } else if (kind === 'saturn') {
+        const bSig = Math.sin(lat * 4.6);
+        if (Math.abs(ey) > 0.76) baseCol = b.shade;
+        else if (bSig > 0.25) baseCol = b.band;
+        else baseCol = b.color;
+      } else if (kind === 'uranus') {
+        baseCol = ny < -0.35 ? (b.high || b.color) : b.color;
+      } else if (kind === 'neptune') {
+        const bSig = Math.sin(lat * 4.2);
+        const cirrus = Math.hypot(nx + 0.18, (ny - 0.25) * 2.2) < 0.22;
+        if (cirrus) baseCol = [232, 246, 255];
+        else if (bSig < -0.25) baseCol = b.high || b.color;
+        else baseCol = b.color;
+      } else if (kind === 'cloud') {
+        const chev = noise2(ex * 2.6 + Math.abs(ey) * 1.4, ey * 3.4);
+        baseCol = chev > 0.56 ? b.band : b.color;
+      } else if (kind === 'mars') {
+        const terrain = noise2(ex * 3.2 + 7.1, ey * 3.2 + ez * 2.4);
+        const valles = Math.abs(ny + 0.12) < 0.11 && Math.abs(nx - 0.05) < 0.34;
+        if (Math.abs(ey) > 0.80) baseCol = [242, 244, 248];
+        else if (valles || terrain < 0.34) baseCol = b.dark || b.shade;
+        else if (terrain > 0.66) baseCol = b.high || b.color;
+        else baseCol = b.color;
+      } else if (kind === 'pluto') {
+        const hDist = Math.hypot((nx - 0.06) * 1.1, (ny + 0.08 - Math.abs(nx - 0.06) * 0.45) * 1.2);
+        const whale = ny > 0.18 && nx < 0.25;
+        if (hDist < 0.44) baseCol = b.high || [248, 238, 228];
+        else if (whale) baseCol = b.dark || b.shade;
+        else baseCol = b.color;
+      } else {
+        // Rocky cratered sphere
+        const cr = noise2(ex * 5.2 + 3.4, ey * 5.2 + ez * 4.1);
+        baseCol = cr > 0.64 ? (b.high || b.color) : cr < 0.34 ? b.shade : b.color;
+      }
+
+      // 4-step quantized Bayer 3D sphere shading + subtle atmosphere limb scatter
+      const darkBase = [12, 16, 26];
+      const deepShade = mixRgb(b.shade, darkBase, 0.52);
+      let finalCol;
+      if (emissive) {
+        finalCol = baseCol;
+      } else {
+        const litVal = clamp(ndotl + 0.18 + litBoost + bayer * 0.24, 0, 1);
+        const step = Math.round(litVal * 3) / 3;
+        if (step >= 0.85) finalCol = baseCol;
+        else if (step >= 0.50) finalCol = mixRgb(b.shade, baseCol, 0.72);
+        else if (step >= 0.20) finalCol = mixRgb(deepShade, b.shade, 0.65);
+        else finalCol = deepShade;
+
+        if (b.atmos && nz < 0.38 && ndotl > 0.05) {
+          finalCol = mixRgb(finalCol, b.atmos, 0.38);
+        }
+      }
+
+      ctxFill(ctx, x, y, finalCol, dim);
+    });
+
+    // Front half of continuous 3D-tilted rings passing in front of sphere
+    if (b.hasRings) {
+      this.drawMiniRings(cx, cy, r, b.ring, b.ringDark || b.ring, true, dim, false);
+    } else if (b.hasVerticalRing) {
+      this.drawMiniRings(cx, cy, r, b.ring || [182, 232, 240], b.shade, true, dim, true);
+    }
+
+    // Orbiting mini Moon(s)
+    if (b.hasMoon) {
+      const ma = this.t * 1.45 + b.rx * 5;
+      const mx = Math.round(cx + Math.cos(ma) * (r + 6));
+      const my = Math.round(cy + Math.sin(ma) * 4);
+      ctx.fillStyle = b.moonColor || '#dce2ec';
+      ctx.fillRect(mx, my, 2, 2);
+    } else if (b.moons) {
+      for (let m = 0; m < b.moons; m++) {
+        const ma = this.t * (1.2 + m * 0.5) + m * 2.2;
+        const orbitD = r + 5 + m * 3.5;
+        const mx = Math.round(cx + Math.cos(ma) * orbitD);
+        const my = Math.round(cy + Math.sin(ma) * (3.5 + m * 1.2));
+        ctx.fillStyle = m === 0 ? '#e8c474' : '#cbd5e1';
+        ctx.fillRect(mx, my, m === 0 ? 2 : 1, m === 0 ? 2 : 1);
+      }
+    }
   }
 
   drawOrbitArc(cx, cy, radius, span, color, dashMod = 2) {
     this.ctx.fillStyle = color;
-    const steps = Math.max(12, Math.round(radius * 1.15));
+    const steps = Math.max(18, Math.round(radius * 1.1));
     for (let k = 0; k <= steps; k++) {
       if (k % dashMod !== 0) continue;
       const ang = -span + (k / steps) * (span * 2);
@@ -295,7 +574,7 @@ export class SolarSystemView {
     ctx.fillStyle = `rgb(${bgR}, ${bgG}, ${bgB})`;
     ctx.fillRect(0, 0, SYS_W, SYS_H);
 
-    // Subtle twinkling multi-tint pixel starfield
+    // Twinkling multi-tint pixel starfield
     for (const st of this.stars) {
       const tw = st.bright * (0.65 + 0.35 * Math.sin(this.t * 2.2 + st.phase));
       let sr, sg, sb;
@@ -321,15 +600,14 @@ export class SolarSystemView {
     const hubX = Math.round((primaryB.rx || 0.08) * SYS_W);
     const hubY = Math.round((primaryB.ry || 0.5) * SYS_H);
 
-    // Compute body positions (supporting single stars, binary pairs, & Proxima subsystem)
     const bodyPositions = new Map();
     if (sys.binaryHub) {
       const bx = Math.round(sys.binaryHub.rx * SYS_W);
       const by = Math.round(sys.binaryHub.ry * SYS_H);
       this.drawOrbitArc(bx, by, sys.binaryHub.sep, Math.PI, pal.ui.border, 2);
       ctx.fillStyle = pal.ui.muted;
-      ctx.fillRect(bx - 1, by, 3, 1);
-      ctx.fillRect(bx, by - 1, 1, 3);
+      ctx.fillRect(bx - 2, by, 5, 1);
+      ctx.fillRect(bx, by - 2, 1, 5);
     }
 
     for (const b of sys.bodies) {
@@ -341,7 +619,7 @@ export class SolarSystemView {
         cx = Math.round(bx + Math.cos(ang) * sys.binaryHub.sep);
         cy = Math.round(by + Math.sin(ang) * (sys.binaryHub.sep * 0.82));
       } else {
-        const bob = b.isStar ? 0 : Math.sin(this.t * 0.9 + b.rx * 12) * 1.5;
+        const bob = b.isStar ? 0 : Math.sin(this.t * 0.9 + b.rx * 12) * 2.0;
         cx = Math.round(b.rx * SYS_W);
         cy = Math.round(b.ry * SYS_H + bob);
       }
@@ -373,7 +651,7 @@ export class SolarSystemView {
       if (b.id === 'sun' || (b.isStar && b.id !== 'proxima')) continue;
       if (b.id === 'proxima') {
         ctx.fillStyle = pal.ui.border;
-        for (let y = 10; y < SYS_H - 10; y += 4) {
+        for (let y = 14; y < SYS_H - 14; y += 5) {
           ctx.fillRect(Math.round(SYS_W * 0.575), y, 1, 1);
         }
         continue;
@@ -388,133 +666,58 @@ export class SolarSystemView {
 
     this.hitTargets = [];
 
-    // Render every body
     for (const b of sys.bodies) {
       const pos = bodyPositions.get(b.id);
       if (!pos) continue;
       const { cx, cy } = pos;
       const r = b.radius;
-      this.hitTargets.push({ body: b, cx, cy, hitR: Math.max(r + 7, 13) });
+      this.hitTargets.push({ body: b, cx, cy, hitR: Math.max(r + 9, 18) });
 
       const isSelected = b.id === this.activeBody;
       const isHovered = b.id === this.hoveredId;
-      const dim = b.unlocked ? 1.0 : 0.48;
+      const dim = b.unlocked ? 1.0 : 0.54;
 
-      if (b.id === 'sun' || b.isStar) {
-        this.drawStarPixelDisk(b, cx, cy, dim);
+      if (b.hasPlume && !b.isStar) {
+        for (let p = 1; p <= 20; p++) {
+          const px = cx + r + p;
+          const py = cy + Math.round(Math.sin(this.t * 4.5 - p * 0.5) * 1.5);
+          if (((px + py + Math.floor(this.t * 8)) & 1) === 0 && px < SYS_W) {
+            const fade = clamp(1 - p / 21, 0.15, 1) * dim;
+            ctxFill(ctx, px, py, [255, 134, 48], fade);
+          }
+        }
+      }
+
+      if (b.isStar) {
+        this.drawStarSprite(b, cx, cy, dim);
       } else {
-        // Swept volcanic gas plume away from star (55 Cancri e "Janssen" comet-like outgassing!)
-        if (b.hasPlume) {
-          for (let p = 1; p <= 14; p++) {
-            const px = cx + r + p;
-            const py = cy + Math.round(Math.sin(this.t * 4.5 - p * 0.6) * 1.1);
-            if (((px + py + Math.floor(this.t * 8)) & 1) === 0 && px < SYS_W) {
-              const fade = clamp(1 - p / 15, 0.15, 1);
-              ctxFill(ctx, px, py, [255, 134, 48], fade);
-            }
-          }
-        }
-
-        // Back half of Saturn / Kepler-16b horizontal rings OR Uranus vertical tilted ringlet
-        if (b.hasRings) {
-          const rw = r + 7;
-          ctxFillColor(ctx, b.ring, dim);
-          for (let rx = -rw; rx <= rw; rx++) {
-            const ry = Math.round(rx * -0.28);
-            if (Math.abs(rx) > r - 1) {
-              ctx.fillRect(cx + rx, cy + ry, 1, 1);
-              ctx.fillRect(cx + rx, cy + ry + 1, 1, 1);
-            }
-          }
-        } else if (b.hasVerticalRing) {
-          ctxFillColor(ctx, b.ring || [166, 224, 232], dim * 0.85);
-          for (let ry = -r - 4; ry <= r + 4; ry++) {
-            const rx = Math.round(ry * 0.25);
-            if (Math.abs(ry) > r - 1) {
-              ctx.fillRect(cx + rx, cy + ry, 1, 1);
-            }
-          }
-        }
-
-        // Shaded Planet Disk
-        this.drawPixelCircle(cx, cy, r, (x, y, dx, dy) => {
-          const ndotl = clamp((-dx / r) * 0.8 + (-dy / r) * 0.25 + 0.35, 0, 1);
-          let c = ndotl > 0.32 ? b.color : b.shade;
-
-          if (b.land && ((x * 3 + y * 5) & 7) < 3 && ndotl > 0.3) {
-            c = b.land;
-          } else if (b.band && ((y + cx) & 3) === 0 && ndotl > 0.28) {
-            c = b.band;
-          } else if ((b.id === 'mercury' || b.id === 't1_h') && ((x * 7 ^ y * 11) & 7) === 0) {
-            c = b.shade;
-          } else if (b.lava && ((x * 3 ^ y * 5) & 7) === 0) {
-            c = b.lava;
-          } else if (b.id === 'pluto' && Math.abs(dx - 1) <= 1 && Math.abs(dy) <= 1 && ndotl > 0.25) {
-            c = [248, 240, 232]; // Tiny Tombaugh Heart dot on Pluto icon
-          }
-          if (b.hasSpot && Math.abs(dx - 2) <= 2 && Math.abs(dy - 3) <= 1 && ndotl > 0.25) {
-            c = [214, 78, 52];
-          }
-
-          ctxFill(ctx, x, y, c, dim);
-        });
-
-        // Front edge of horizontal rings or vertical Uranus ring
-        if (b.hasRings) {
-          const rw = r + 7;
-          ctxFillColor(ctx, b.ring, dim);
-          for (let rx = -rw; rx <= rw; rx++) {
-            const ry = Math.round(rx * -0.28);
-            if (rx >= -r + 2 && rx <= r - 2) {
-              ctx.fillRect(cx + rx, cy + ry + 2, 1, 1);
-            }
-          }
-        } else if (b.hasVerticalRing) {
-          ctxFillColor(ctx, b.ring || [166, 224, 232], dim);
-          for (let ry = -r + 2; ry <= r - 2; ry++) {
-            ctx.fillRect(cx + Math.round(ry * 0.25), cy + ry, 1, 1);
-          }
-        }
-
-        // Orbiting tiny Moon(s)
-        if (b.hasMoon) {
-          const ma = this.t * 1.45 + b.rx * 5;
-          const mx = Math.round(cx + Math.cos(ma) * (r + 5));
-          const my = Math.round(cy + Math.sin(ma) * 3);
-          ctx.fillStyle = b.moonColor || '#d6dce6';
-          ctx.fillRect(mx, my, 2, 2);
-        } else if (b.moons) {
-          for (let m = 0; m < b.moons; m++) {
-            const ma = this.t * (1.2 + m * 0.5) + m * 2.4;
-            const orbitD = r + 4 + m * 3;
-            const mx = Math.round(cx + Math.cos(ma) * orbitD);
-            const my = Math.round(cy + Math.sin(ma) * (2.5 + m));
-            ctx.fillStyle = m === 0 ? '#e8c474' : '#cbd5e1';
-            ctx.fillRect(mx, my, 1, 1);
-          }
-        }
+        this.drawPlanetSprite(b, cx, cy, dim);
       }
 
-      // Selection / Hover Pixel Corner Brackets
       if (isSelected || isHovered) {
-        const box = r + 4;
+        const box = r + 5;
         ctx.fillStyle = b.unlocked ? (isSelected ? pal.ui.accent : '#ffffff') : pal.ui.muted;
-        ctx.fillRect(cx - box, cy - box, 3, 1);
-        ctx.fillRect(cx - box, cy - box, 1, 3);
-        ctx.fillRect(cx + box - 2, cy - box, 3, 1);
-        ctx.fillRect(cx + box, cy - box, 1, 3);
-        ctx.fillRect(cx - box, cy + box, 3, 1);
-        ctx.fillRect(cx - box, cy + box - 2, 1, 3);
-        ctx.fillRect(cx + box - 2, cy + box, 3, 1);
-        ctx.fillRect(cx + box, cy + box - 2, 1, 3);
+        ctx.fillRect(cx - box, cy - box, 4, 1);
+        ctx.fillRect(cx - box, cy - box, 1, 4);
+        ctx.fillRect(cx + box - 3, cy - box, 4, 1);
+        ctx.fillRect(cx + box, cy - box, 1, 4);
+        ctx.fillRect(cx - box, cy + box, 4, 1);
+        ctx.fillRect(cx - box, cy + box - 3, 1, 4);
+        ctx.fillRect(cx + box - 3, cy + box, 4, 1);
+        ctx.fillRect(cx + box, cy + box - 3, 1, 4);
       }
 
-      // Crisp pixel label (put top star label above when binary stars orbit around shared hub)
-      ctx.fillStyle = isSelected ? pal.ui.accent : isHovered ? '#ffffff' : pal.ui.text;
+      if (isSelected) {
+        ctx.fillStyle = pal.ui.accent;
+      } else if (b.unlocked) {
+        ctx.fillStyle = isHovered ? '#ffffff' : pal.ui.text;
+      } else {
+        ctx.fillStyle = isHovered ? pal.ui.text : pal.ui.muted;
+      }
       const placeAbove = sys.binaryHub && b.binaryIdx !== undefined && cy < Math.round(sys.binaryHub.ry * SYS_H);
       const labelY = placeAbove
-        ? clamp(cy - r - 9, 4, SYS_H - 7)
-        : clamp(cy + r + 5, 4, SYS_H - 7);
+        ? clamp(cy - r - 11, 5, SYS_H - 9)
+        : clamp(cy + r + 7, 5, SYS_H - 9);
       drawPixelText(ctx, b.label || b.name.toUpperCase(), cx, labelY);
     }
   }
@@ -523,8 +726,4 @@ export class SolarSystemView {
 function ctxFill(ctx, x, y, rgb, mult = 1) {
   ctx.fillStyle = `rgb(${Math.round(rgb[0] * mult)}, ${Math.round(rgb[1] * mult)}, ${Math.round(rgb[2] * mult)})`;
   ctx.fillRect(x, y, 1, 1);
-}
-
-function ctxFillColor(ctx, rgb, mult = 1) {
-  ctx.fillStyle = `rgb(${Math.round(rgb[0] * mult)}, ${Math.round(rgb[1] * mult)}, ${Math.round(rgb[2] * mult)})`;
 }

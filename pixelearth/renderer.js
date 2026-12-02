@@ -19,6 +19,7 @@ import { PALETTE_BY_ID } from './palettes.js';
 import { PLUTO_H, PLUTO_W } from './plutoData.js';
 import { SATURN_H, SATURN_W } from './saturnData.js';
 import { SUN_H, SUN_W } from './sunData.js';
+import { T1_H, T1_W } from './trappistData.js';
 import { URANUS_H, URANUS_W } from './uranusData.js';
 import { VENUS_H, VENUS_W } from './venusData.js';
 
@@ -216,6 +217,14 @@ export class EarthRenderer {
     this.neptuneMap = neptuneMap;
     this.plutoMap = plutoMap;
     this.sunMap = sunMap;
+    this.t1StarMap = null;
+    this.t1bMap = null;
+    this.t1cMap = null;
+    this.t1dMap = null;
+    this.t1eMap = null;
+    this.t1fMap = null;
+    this.t1gMap = null;
+    this.t1hMap = null;
     this.exoProfile = null;
 
     this.bw = 0;
@@ -283,6 +292,10 @@ export class EarthRenderer {
 
   setSunMap(sunMap) {
     this.sunMap = sunMap;
+  }
+
+  setTrappistMap(key, map) {
+    this[key] = map;
   }
 
   setExoProfile(profile) {
@@ -614,7 +627,7 @@ export class EarthRenderer {
 
   render(state, settings, viewW, viewH) {
     this.ensureBuffer(viewW, viewH, settings.pixelSize);
-    const { bw, bh, u32, zBuf, earthMap, mercuryMap, venusMap, marsMap, jupiterMap, saturnMap, uranusMap, neptuneMap, plutoMap, sunMap } = this;
+    const { bw, bh, u32, zBuf, earthMap, mercuryMap, venusMap, marsMap, jupiterMap, saturnMap, uranusMap, neptuneMap, plutoMap, sunMap, t1StarMap, t1bMap, t1cMap, t1dMap, t1eMap, t1fMap, t1gMap, t1hMap } = this;
     const pal = PALETTE_BY_ID[settings.palette] || PALETTE_BY_ID.earth;
     const activeBody = this.exoProfile ? this.exoProfile.base : state.body;
     const isMercury = activeBody === 'mercury' && Boolean(mercuryMap);
@@ -626,6 +639,14 @@ export class EarthRenderer {
     const isNeptune = activeBody === 'neptune' && Boolean(neptuneMap);
     const isPluto = activeBody === 'pluto' && Boolean(plutoMap);
     const isSun = activeBody === 'sun' && Boolean(sunMap);
+    const isT1Star = activeBody === 't1_star' && Boolean(t1StarMap);
+    const isT1b = activeBody === 't1_b' && Boolean(t1bMap);
+    const isT1c = activeBody === 't1_c' && Boolean(t1cMap);
+    const isT1d = activeBody === 't1_d' && Boolean(t1dMap);
+    const isT1e = activeBody === 't1_e' && Boolean(t1eMap);
+    const isT1f = activeBody === 't1_f' && Boolean(t1fMap);
+    const isT1g = activeBody === 't1_g' && Boolean(t1gMap);
+    const isT1h = activeBody === 't1_h' && Boolean(t1hMap);
 
     // 1. Clear space background & Z-buffer (-99 = far background)
     const bgPacked = packABGR(pal.spaceBg[0], pal.spaceBg[1], pal.spaceBg[2]);
@@ -685,11 +706,11 @@ export class EarthRenderer {
     const cloudThreshold = 0.84 - (settings.cloudCover / 100) * 0.54;
     const cloudScale = 3.2;
 
-    // Sphere bounding circle (Mercury airless; Sun has wide prominence corona; planets have atmosphere limb)
-    const hasAtmos = !isMercury && settings.atmos;
-    const atmosFrac = isSun ? 0.56 : isVenus ? (settings.venusClouds ? 0.075 : 0.04) : isMars ? 0.042 : isJupiter ? 0.052 : isSaturn ? 0.05 : isUranus ? 0.055 : isNeptune ? 0.06 : isPluto ? 0.045 : 0.06;
+    // Sphere bounding circle (Mercury airless; Sun & TRAPPIST-1 have wide corona; planets have atmosphere limb)
+    const hasAtmos = !isMercury && !isT1h && settings.atmos;
+    const atmosFrac = isT1Star ? 0.62 : isSun ? 0.56 : isVenus ? (settings.venusClouds ? 0.075 : 0.04) : isT1b ? 0.055 : isT1c ? 0.048 : isT1d ? 0.052 : isT1e ? 0.064 : isT1f ? 0.055 : isT1g ? 0.045 : isMars ? 0.042 : isJupiter ? 0.052 : isSaturn ? 0.05 : isUranus ? 0.055 : isNeptune ? 0.06 : isPluto ? 0.045 : 0.06;
     const atmosPad = hasAtmos ? Math.max(2, Math.round(R * atmosFrac)) : 0;
-    const atmosColor = isSun ? pal.sunCorona : isVenus ? pal.venusAtmos : isMars ? pal.marsAtmos : isJupiter ? pal.jupAtmos : isSaturn ? pal.satAtmos : isUranus ? pal.uraAtmos : isNeptune ? pal.nepAtmos : isPluto ? pal.pluAtmos : pal.atmos;
+    const atmosColor = isT1Star ? pal.t1StarCorona : isSun ? pal.sunCorona : isT1b ? pal.t1AtmosHot : isT1c ? pal.t1cAtmos : isT1d ? pal.t1dAtmos : isT1e ? pal.t1eAtmos : isT1f ? pal.t1fAtmos : isT1g ? pal.t1fAtmos : isVenus ? pal.venusAtmos : isMars ? pal.marsAtmos : isJupiter ? pal.jupAtmos : isSaturn ? pal.satAtmos : isUranus ? pal.uraAtmos : isNeptune ? pal.nepAtmos : isPluto ? pal.pluAtmos : pal.atmos;
     const solarT = state.time * (0.24 + settings.cloudWind * 0.65);
     const outerR = R + atmosPad;
     const outerRSq = outerR * outerR;
@@ -718,10 +739,10 @@ export class EarthRenderer {
 
         const bayer = BAYER_4X4[py4 + (px & 3)] / 16 - 0.5;
 
-        // Outer Limb: Animated Solar Corona & Prominence Loops (Sun) or Atmospheric Halo (Planets)
+        // Outer Limb: Animated Solar Corona & Prominence Loops (Sun / TRAPPIST-1) or Atmospheric Halo (Planets)
         if (rSq > RSq) {
           if (!hasAtmos) continue;
-          if (isSun) {
+          if (isSun || isT1Star) {
             const rLimb = Math.sqrt(rSq);
             const distNorm = (rLimb - R) / atmosPad;
             const lx = dx / rLimb;
@@ -737,22 +758,20 @@ export class EarthRenderer {
             const ley = ley0;
 
             const loopWave = noise3D(lex * 5.2 + solarT * 0.35, ley * 5.2 - solarT * 0.2, lez * 5.2);
-            const loopHeight = 0.07 + Math.max(0, loopWave - 0.42) * 0.72;
-            const loopBand = Math.exp(-Math.pow((distNorm - loopHeight) / 0.072, 2));
-            const flareMask = clamp((loopWave - 0.56) * 5.5, 0, 1);
+            const loopHeight = (isT1Star ? 0.11 : 0.07) + Math.max(0, loopWave - 0.40) * 0.75;
+            const loopBand = Math.exp(-Math.pow((distNorm - loopHeight) / 0.074, 2));
+            const flareMask = clamp((loopWave - 0.54) * 5.5, 0, 1);
             const prom = loopBand * flareMask;
 
             const plume = fbmCloud3D(lex * 2.8 - distNorm * 0.85 - solarT * 0.22, ley * 2.8 + solarT * 0.14, lez * 2.8, 2);
-            const innerHalo = Math.pow(clamp(1 - distNorm, 0, 1), 1.75);
-            const streamer = Math.pow(clamp(1 - distNorm, 0, 1), 1.1) * clamp((plume - 0.30) * 2.2, 0, 1);
-            const totalGlow = clamp(innerHalo * 0.68 + streamer * 0.58 + prom * 0.95, 0, 1.2);
+            const innerHalo = Math.pow(clamp(1 - distNorm, 0, 1), 1.72);
+            const streamer = Math.pow(clamp(1 - distNorm, 0, 1), 1.1) * clamp((plume - 0.29) * 2.2, 0, 1);
+            const totalGlow = clamp(innerHalo * 0.70 + streamer * 0.60 + prom * (isT1Star ? 1.05 : 0.95), 0, 1.2);
 
             if (totalGlow + bayer * 0.22 > 0.13) {
-              const targetCol = prom > 0.38 || totalGlow > 0.80
-                ? pal.sunBright
-                : totalGlow > 0.44
-                  ? pal.sunCorona
-                  : pal.sunRim;
+              const targetCol = isT1Star
+                ? (prom > 0.36 || totalGlow > 0.82 ? pal.t1StarBright : totalGlow > 0.42 ? pal.t1StarCorona : pal.t1StarRim)
+                : (prom > 0.38 || totalGlow > 0.80 ? pal.sunBright : totalGlow > 0.44 ? pal.sunCorona : pal.sunRim);
               const mix = clamp(totalGlow * 0.9, 0.12, 0.96);
               const [sr, sg, sb] = pal.spaceBg;
               u32[rowOff + px] = packABGR(
@@ -1443,6 +1462,517 @@ export class EarthRenderer {
           if (settings.grid) {
             const gRgb = mixGridColor(r, g, bl, latRad, lonRad, latDeg, pal.gridColor, 0.45, 0.22);
             if (gRgb) [r, g, bl] = gRgb;
+          }
+
+          u32[rowOff + px] = packABGR(r, g, bl);
+          continue;
+        }
+
+        if (isT1Star) {
+          // Ultra-cool M8V Red Dwarf: oversized boiling convection cells, deep starspot groups & blazing crimson flares
+          const u = (lonRad / (Math.PI * 2) + 0.5) * T1_W;
+          const v = (0.5 - latRad / Math.PI) * T1_H;
+          const texX = ((Math.floor(u) % T1_W) + T1_W) % T1_W;
+          const texY = clamp(Math.floor(v), 0, T1_H - 1);
+          const texIdx = texY * T1_W + texX;
+
+          const cell1 = noise3D(ex * 4.4 + solarT * 0.42, ey * 4.4 - solarT * 0.25, ez * 4.4 + solarT * 0.34);
+          const cell2 = noise3D(ex * 10.5 - solarT * 0.68, ey * 10.5 + solarT * 0.52, ez * 10.5);
+          const granule = cell1 * 0.66 + cell2 * 0.34;
+
+          const spotVal = settings.sunSpots ? t1StarMap.spot[texIdx] : 0;
+          const facVal = settings.sunSpots ? t1StarMap.facula[texIdx] : 0;
+
+          let r, g, bl;
+          if (spotVal > 0.64) {
+            [r, g, bl] = pal.t1StarSpot;
+          } else if (spotVal > 0.26) {
+            const pMix = clamp((spotVal - 0.26) / 0.38, 0, 1);
+            r = Math.round(pal.t1StarRim[0] + (pal.t1StarSpot[0] - pal.t1StarRim[0]) * pMix);
+            g = Math.round(pal.t1StarRim[1] + (pal.t1StarSpot[1] - pal.t1StarRim[1]) * pMix);
+            bl = Math.round(pal.t1StarRim[2] + (pal.t1StarSpot[2] - pal.t1StarRim[2]) * pMix);
+          } else {
+            const limbDark = Math.pow(nz, 0.56);
+            const flareBoost = facVal > 0.35 && granule > 0.46 ? facVal * 0.62 : facVal * 0.30;
+            const ditherShift = settings.dither ? bayer * 0.16 : 0;
+            const heat = clamp(limbDark * 0.72 + (granule - 0.45) * 0.62 + flareBoost + ditherShift, 0, 1.18);
+
+            let base;
+            if (heat > 0.84) base = pal.t1StarCore;
+            else if (heat > 0.56) base = pal.t1StarBright;
+            else if (heat > 0.28) base = pal.t1StarRed;
+            else base = pal.t1StarRim;
+
+            r = base[0];
+            g = base[1];
+            bl = base[2];
+          }
+
+          if (settings.grid) {
+            const gRgb = mixGridColor(r, g, bl, latRad, lonRad, latDeg, pal.gridColor, 0.45, 0.22);
+            if (gRgb) [r, g, bl] = gRgb;
+          }
+
+          u32[rowOff + px] = packABGR(r, g, bl);
+          continue;
+        }
+
+        if (isT1b) {
+          // TRAPPIST-1b: Tidally locked magma ocean & fractured dark obsidian crust + glowing nightside lava fissures
+          const u = (lonRad / (Math.PI * 2) + 0.5) * T1_W;
+          const v = (0.5 - latRad / Math.PI) * T1_H;
+          const texX = ((Math.floor(u) % T1_W) + T1_W) % T1_W;
+          const texY = clamp(Math.floor(v), 0, T1_H - 1);
+          const texIdx = texY * T1_W + texX;
+
+          const bElev = t1bMap.elev[texIdx];
+          const bLava = settings.t1Magma ? t1bMap.lava[texIdx] : 0;
+          const lDither = bLava + (settings.dither ? bayer * 0.10 : 0);
+
+          let base;
+          if (lDither > 0.68) base = pal.t1LavaHot;
+          else if (lDither > 0.34) base = pal.t1LavaOrange;
+          else if (bElev > 0.52) base = pal.t1CrustRock;
+          else base = pal.t1CrustDark;
+
+          let r = base[0];
+          let g = base[1];
+          let bl = base[2];
+
+          if (bLava <= 0.34) {
+            const texXL = (texX + T1_W - 1) % T1_W;
+            const texXR = (texX + 1) % T1_W;
+            const texYU = Math.max(0, texY - 1);
+            const texYD = Math.min(T1_H - 1, texY + 1);
+            const dEdX = t1bMap.elev[texY * T1_W + texXR] - t1bMap.elev[texY * T1_W + texXL];
+            const dEdY = t1bMap.elev[texYU * T1_W + texX] - t1bMap.elev[texYD * T1_W + texX];
+            const hLen = Math.hypot(ex, ez) || 1;
+            const slope = -(dEdX * ((sunEx * ez - sunEz * ex) / hLen) * 0.85 + dEdY * sunEy * 0.72);
+            const grain = (texHash(texX, texY) - 0.5) * 16;
+            const shift = settings.lighting ? clamp(slope * 185 + grain, -36, 36) : clamp(grain * 0.6, -12, 12);
+            r = clamp(r + shift, 0, 255);
+            g = clamp(g + shift, 0, 255);
+            bl = clamp(bl + shift, 0, 255);
+          }
+
+          if (settings.atmos && ndotl > -0.25) {
+            const limb = Math.pow(clamp(1 - nz, 0, 1), 1.9) * 0.42;
+            r = Math.round(r + (pal.t1AtmosHot[0] - r) * limb);
+            g = Math.round(g + (pal.t1AtmosHot[1] - g) * limb);
+            bl = Math.round(bl + (pal.t1AtmosHot[2] - bl) * limb);
+          }
+
+          if (settings.grid) {
+            const gRgb = mixGridColor(r, g, bl, latRad, lonRad, latDeg, pal.gridColor, 0.52, 0.28);
+            if (gRgb) [r, g, bl] = gRgb;
+          }
+
+          if (settings.lighting) {
+            const ditherOffset = settings.dither ? bayer * (1.1 / bands) : 0;
+            const litRaw = clamp((ndotl + 0.08) * 1.1, 0, 1);
+            const litQ = clamp(Math.round((litRaw + ditherOffset) * bands) / bands, 0, 1);
+            const glowFloor = lDither > 0.68 ? 0.96 : lDither > 0.34 ? 0.78 : lDither > 0.16 ? 0.42 : 0.03;
+            const surfLit = Math.max(glowFloor, 0.03 + litQ * 0.97);
+            r = Math.round(pal.nightTint[0] + (r - pal.nightTint[0]) * surfLit);
+            g = Math.round(pal.nightTint[1] + (g - pal.nightTint[1]) * surfLit);
+            bl = Math.round(pal.nightTint[2] + (bl - pal.nightTint[2]) * surfLit);
+          }
+
+          u32[rowOff + px] = packABGR(r, g, bl);
+          continue;
+        }
+
+        if (isT1c) {
+          // TRAPPIST-1c: Scorched iron-oxide basalt basins, jagged scarps & yellow sulfur vents
+          const u = (lonRad / (Math.PI * 2) + 0.5) * T1_W;
+          const v = (0.5 - latRad / Math.PI) * T1_H;
+          const texX = ((Math.floor(u) % T1_W) + T1_W) % T1_W;
+          const texY = clamp(Math.floor(v), 0, T1_H - 1);
+          const texIdx = texY * T1_W + texX;
+
+          const cDark = t1cMap.dark[texIdx] + (settings.dither ? bayer * 0.09 : 0);
+          const cRay = settings.mercuryRays ? t1cMap.rays[texIdx] : 0;
+
+          let base;
+          if (cRay > 0.36) base = pal.t1cSulfur;
+          else if (cDark > 0.66) base = pal.t1cDark;
+          else if (cDark > 0.46) base = pal.t1cLow;
+          else if (cDark > 0.25) base = pal.t1cMid;
+          else base = pal.t1cHigh;
+
+          let r = base[0];
+          let g = base[1];
+          let bl = base[2];
+
+          const texXL = (texX + T1_W - 1) % T1_W;
+          const texXR = (texX + 1) % T1_W;
+          const texYU = Math.max(0, texY - 1);
+          const texYD = Math.min(T1_H - 1, texY + 1);
+          const dEdX = t1cMap.elev[texY * T1_W + texXR] - t1cMap.elev[texY * T1_W + texXL];
+          const dEdY = t1cMap.elev[texYU * T1_W + texX] - t1cMap.elev[texYD * T1_W + texX];
+          const hLen = Math.hypot(ex, ez) || 1;
+          const slope = -(dEdX * ((sunEx * ez - sunEz * ex) / hLen) * 0.9 + dEdY * sunEy * 0.75);
+          const grain = (texHash(texX, texY) - 0.5) * 18;
+          const shift = settings.lighting ? clamp(slope * 195 + grain, -42, 42) : clamp(grain * 0.6, -12, 12);
+
+          r = clamp(r + shift, 0, 255);
+          g = clamp(g + shift, 0, 255);
+          bl = clamp(bl + shift, 0, 255);
+
+          const dustAmt = clamp((settings.marsDust || 0) / 100, 0, 1);
+          if (dustAmt > 0.02) {
+            const limb = settings.atmos ? Math.pow(clamp(1 - nz, 0, 1), 1.8) * 0.36 : 0;
+            const dMix = clamp(dustAmt * 0.32 + limb, 0, 0.72);
+            r = Math.round(r + (pal.t1cAtmos[0] - r) * dMix);
+            g = Math.round(g + (pal.t1cAtmos[1] - g) * dMix);
+            bl = Math.round(bl + (pal.t1cAtmos[2] - bl) * dMix);
+          }
+
+          if (settings.grid) {
+            const gRgb = mixGridColor(r, g, bl, latRad, lonRad, latDeg, pal.gridColor, 0.52, 0.28);
+            if (gRgb) [r, g, bl] = gRgb;
+          }
+
+          if (settings.lighting) {
+            const ditherOffset = settings.dither ? bayer * (1.1 / bands) : 0;
+            const litRaw = clamp((ndotl + 0.08) * 1.1, 0, 1);
+            const litQ = clamp(Math.round((litRaw + ditherOffset) * bands) / bands, 0, 1);
+            const surfLit = 0.03 + litQ * 0.97;
+            r = Math.round(pal.nightTint[0] + (r - pal.nightTint[0]) * surfLit);
+            g = Math.round(pal.nightTint[1] + (g - pal.nightTint[1]) * surfLit);
+            bl = Math.round(pal.nightTint[2] + (bl - pal.nightTint[2]) * surfLit);
+          }
+
+          u32[rowOff + px] = packABGR(r, g, bl);
+          continue;
+        }
+
+        if (isT1d) {
+          // TRAPPIST-1d: Scorched desert dayside, twilight meltwater canyons & frozen glacier night hemisphere
+          const u = (lonRad / (Math.PI * 2) + 0.5) * T1_W;
+          const v = (0.5 - latRad / Math.PI) * T1_H;
+          const texX = ((Math.floor(u) % T1_W) + T1_W) % T1_W;
+          const texY = clamp(Math.floor(v), 0, T1_H - 1);
+          const texIdx = texY * T1_W + texX;
+
+          const dZone = t1dMap.zone[texIdx] + (settings.dither ? bayer * 0.12 : 0);
+          let base;
+          if (settings.iceCaps && dZone < -0.34) base = pal.t1dIceFrost;
+          else if (settings.iceCaps && dZone < -0.14) base = pal.t1dIceDeep;
+          else if (dZone < 0.06) base = pal.t1dMelt;
+          else if (dZone < 0.38) base = pal.t1dRock;
+          else base = pal.t1dDesert;
+
+          let r = base[0];
+          let g = base[1];
+          let bl = base[2];
+
+          const texXL = (texX + T1_W - 1) % T1_W;
+          const texXR = (texX + 1) % T1_W;
+          const texYU = Math.max(0, texY - 1);
+          const texYD = Math.min(T1_H - 1, texY + 1);
+          const dEdX = t1dMap.elev[texY * T1_W + texXR] - t1dMap.elev[texY * T1_W + texXL];
+          const dEdY = t1dMap.elev[texYU * T1_W + texX] - t1dMap.elev[texYD * T1_W + texX];
+          const hLen = Math.hypot(ex, ez) || 1;
+          const slope = -(dEdX * ((sunEx * ez - sunEz * ex) / hLen) * 0.85 + dEdY * sunEy * 0.72);
+          const grain = (texHash(texX, texY) - 0.5) * 16;
+          const shift = settings.lighting ? clamp(slope * 175 + grain, -36, 36) : clamp(grain * 0.6, -10, 10);
+          r = clamp(r + shift, 0, 255);
+          g = clamp(g + shift, 0, 255);
+          bl = clamp(bl + shift, 0, 255);
+
+          if (settings.clouds) {
+            const cxRotated = ex * cloudCos + ez * cloudSin;
+            const czRotated = -ex * cloudSin + ez * cloudCos;
+            const rawC = fbmCloud3D(cxRotated * 3.4, ey * 3.4, czRotated * 3.4, 2);
+            const termBand = Math.exp(-Math.pow((dZone - 0.04) / 0.36, 2));
+            if (rawC * termBand + bayer * 0.09 > 0.36) {
+              const cBase = rawC > 0.62 ? pal.cloudLight : pal.cloudDark;
+              [r, g, bl] = cBase;
+            }
+          }
+
+          if (settings.atmos && ndotl > -0.15) {
+            const limb = Math.pow(clamp(1 - nz, 0, 1), 1.9) * 0.40;
+            r = Math.round(r + (pal.t1dAtmos[0] - r) * limb);
+            g = Math.round(g + (pal.t1dAtmos[1] - g) * limb);
+            bl = Math.round(bl + (pal.t1dAtmos[2] - bl) * limb);
+          }
+
+          if (settings.grid) {
+            const gRgb = mixGridColor(r, g, bl, latRad, lonRad, latDeg, pal.gridColor, 0.52, 0.28);
+            if (gRgb) [r, g, bl] = gRgb;
+          }
+
+          if (settings.lighting) {
+            const ditherOffset = settings.dither ? bayer * (1.1 / bands) : 0;
+            const litRaw = clamp((ndotl + 0.08) * 1.1, 0, 1);
+            const litQ = clamp(Math.round((litRaw + ditherOffset) * bands) / bands, 0, 1);
+            const surfLit = 0.04 + litQ * 0.96;
+            r = Math.round(pal.nightTint[0] + (r - pal.nightTint[0]) * surfLit);
+            g = Math.round(pal.nightTint[1] + (g - pal.nightTint[1]) * surfLit);
+            bl = Math.round(pal.nightTint[2] + (bl - pal.nightTint[2]) * surfLit);
+          }
+
+          u32[rowOff + px] = packABGR(r, g, bl);
+          continue;
+        }
+
+        if (isT1e) {
+          // TRAPPIST-1e: Sunlit ocean eyeball, red-dwarf flora islands & thick glacial night hemisphere
+          const u = (lonRad / (Math.PI * 2) + 0.5) * T1_W;
+          const v = (0.5 - latRad / Math.PI) * T1_H;
+          const texX = ((Math.floor(u) % T1_W) + T1_W) % T1_W;
+          const texY = clamp(Math.floor(v), 0, T1_H - 1);
+          const texIdx = texY * T1_W + texX;
+
+          const eVal = t1eMap.elev[texIdx];
+          const isIce = settings.iceCaps && t1eMap.ice[texIdx] === 1;
+          const isLand = t1eMap.land[texIdx] === 1;
+          const isWater = !isIce && (isLand ? (seaShift > 0.04 && eVal < 0.42 + seaShift) : !(seaShift < -0.04 && eVal > 0.22 + seaShift));
+
+          let base;
+          if (isIce) {
+            base = eVal > 0.64 ? pal.t1eFrost : pal.t1eIce;
+          } else if (isWater) {
+            base = eVal > 0.24 ? pal.t1eShallow : pal.t1eOcean;
+          } else {
+            base = eVal < 0.48 ? pal.t1eCoast : pal.t1eFlora;
+          }
+
+          let r = base[0];
+          let g = base[1];
+          let bl = base[2];
+          const grain = (texHash(texX, texY) - 0.5) * 14;
+
+          if (!isWater) {
+            const texXR = (texX + 1) % T1_W;
+            const texYD = Math.min(T1_H - 1, texY + 1);
+            const slope = (eVal - t1eMap.elev[texY * T1_W + texXR]) * 2.5 + (eVal - t1eMap.elev[texYD * T1_W + texX]) * 1.5;
+            const shift = settings.lighting ? clamp(slope * 55 + grain, -28, 28) : clamp(grain * 0.6, -10, 10);
+            r = clamp(r + shift, 0, 255);
+            g = clamp(g + shift, 0, 255);
+            bl = clamp(bl + shift, 0, 255);
+          } else if (settings.lighting && ndotl > 0.68 && (ndotl - 0.68) * 2.8 + bayer * 0.45 > 0.58) {
+            r = Math.min(255, r + 52);
+            g = Math.min(255, g + 44);
+            bl = Math.min(255, bl + 56);
+          }
+
+          if (settings.clouds) {
+            const cxRotated = ex * cloudCos + ez * cloudSin;
+            const czRotated = -ex * cloudSin + ez * cloudCos;
+            const rawC = fbmCloud3D(cxRotated * 3.1, ey * 3.1, czRotated * 3.1, settings.cloudDetail);
+            if (rawC + bayer * 0.09 > 0.60) {
+              const cBase = rawC > 0.74 ? pal.cloudLight : pal.cloudDark;
+              [r, g, bl] = cBase;
+            }
+          }
+
+          if (settings.atmos && ndotl > -0.15) {
+            const limb = Math.pow(clamp(1 - nz, 0, 1), 1.8) * 0.44;
+            r = Math.round(r + (pal.t1eAtmos[0] - r) * limb);
+            g = Math.round(g + (pal.t1eAtmos[1] - g) * limb);
+            bl = Math.round(bl + (pal.t1eAtmos[2] - bl) * limb);
+          }
+
+          if (settings.grid) {
+            const gRgb = mixGridColor(r, g, bl, latRad, lonRad, latDeg, pal.gridColor, 0.52, 0.28);
+            if (gRgb) [r, g, bl] = gRgb;
+          }
+
+          if (settings.lighting) {
+            const ditherOffset = settings.dither ? bayer * (1.1 / bands) : 0;
+            const litRaw = clamp((ndotl + 0.08) * 1.08, 0, 1);
+            const litQ = clamp(Math.round((litRaw + ditherOffset) * bands) / bands, 0, 1);
+            const surfLit = 0.04 + litQ * 0.96;
+            r = Math.round(pal.nightTint[0] + (r - pal.nightTint[0]) * surfLit);
+            g = Math.round(pal.nightTint[1] + (g - pal.nightTint[1]) * surfLit);
+            bl = Math.round(pal.nightTint[2] + (bl - pal.nightTint[2]) * surfLit);
+          }
+
+          u32[rowOff + px] = packABGR(r, g, bl);
+          continue;
+        }
+
+        if (isT1f) {
+          // TRAPPIST-1f: Frozen Sea-Ice Eyeball with cracked sub-stellar turquoise leads & thick white glacier night
+          const u = (lonRad / (Math.PI * 2) + 0.5) * T1_W;
+          const v = (0.5 - latRad / Math.PI) * T1_H;
+          const texX = ((Math.floor(u) % T1_W) + T1_W) % T1_W;
+          const texY = clamp(Math.floor(v), 0, T1_H - 1);
+          const texIdx = texY * T1_W + texX;
+
+          const sVal = t1fMap.iceState[texIdx] + (settings.dither ? bayer * 0.12 : 0);
+          let base;
+          if (sVal < -0.22) base = pal.t1fSea;
+          else if (sVal < 0.14) base = pal.t1fLead;
+          else if (!settings.iceCaps || sVal < 0.48) base = pal.t1fSlate;
+          else base = pal.t1fIce;
+
+          let r = base[0];
+          let g = base[1];
+          let bl = base[2];
+
+          if (sVal >= 0.14) {
+            const texXL = (texX + T1_W - 1) % T1_W;
+            const texXR = (texX + 1) % T1_W;
+            const texYU = Math.max(0, texY - 1);
+            const texYD = Math.min(T1_H - 1, texY + 1);
+            const dEdX = t1fMap.elev[texY * T1_W + texXR] - t1fMap.elev[texY * T1_W + texXL];
+            const dEdY = t1fMap.elev[texYU * T1_W + texX] - t1fMap.elev[texYD * T1_W + texX];
+            const hLen = Math.hypot(ex, ez) || 1;
+            const slope = -(dEdX * ((sunEx * ez - sunEz * ex) / hLen) * 0.85 + dEdY * sunEy * 0.72);
+            const grain = (texHash(texX, texY) - 0.5) * 14;
+            const shift = settings.lighting ? clamp(slope * 165 + grain, -34, 34) : clamp(grain * 0.6, -10, 10);
+            r = clamp(r + shift, 0, 255);
+            g = clamp(g + shift, 0, 255);
+            bl = clamp(bl + shift, 0, 255);
+          }
+
+          if (settings.clouds) {
+            const cxRotated = ex * cloudCos + ez * cloudSin;
+            const czRotated = -ex * cloudSin + ez * cloudCos;
+            const rawC = fbmCloud3D(cxRotated * 3.0, ey * 3.0, czRotated * 3.0, 2);
+            if (rawC + bayer * 0.09 > 0.63) {
+              const cBase = rawC > 0.76 ? pal.cloudLight : pal.cloudDark;
+              [r, g, bl] = cBase;
+            }
+          }
+
+          if (settings.atmos && ndotl > -0.15) {
+            const limb = Math.pow(clamp(1 - nz, 0, 1), 1.8) * 0.42;
+            r = Math.round(r + (pal.t1fAtmos[0] - r) * limb);
+            g = Math.round(g + (pal.t1fAtmos[1] - g) * limb);
+            bl = Math.round(bl + (pal.t1fAtmos[2] - bl) * limb);
+          }
+
+          if (settings.grid) {
+            const gRgb = mixGridColor(r, g, bl, latRad, lonRad, latDeg, pal.gridColor, 0.52, 0.28);
+            if (gRgb) [r, g, bl] = gRgb;
+          }
+
+          if (settings.lighting) {
+            const ditherOffset = settings.dither ? bayer * (1.1 / bands) : 0;
+            const litRaw = clamp((ndotl + 0.08) * 1.1, 0, 1);
+            const litQ = clamp(Math.round((litRaw + ditherOffset) * bands) / bands, 0, 1);
+            const surfLit = 0.04 + litQ * 0.96;
+            r = Math.round(pal.nightTint[0] + (r - pal.nightTint[0]) * surfLit);
+            g = Math.round(pal.nightTint[1] + (g - pal.nightTint[1]) * surfLit);
+            bl = Math.round(pal.nightTint[2] + (bl - pal.nightTint[2]) * surfLit);
+          }
+
+          u32[rowOff + px] = packABGR(r, g, bl);
+          continue;
+        }
+
+        if (isT1g) {
+          // TRAPPIST-1g: Europa-style Cryo-Shell criss-crossed by cryo-tectonic lineae & deep impact basins
+          const u = (lonRad / (Math.PI * 2) + 0.5) * T1_W;
+          const v = (0.5 - latRad / Math.PI) * T1_H;
+          const texX = ((Math.floor(u) % T1_W) + T1_W) % T1_W;
+          const texY = clamp(Math.floor(v), 0, T1_H - 1);
+          const texIdx = texY * T1_W + texX;
+
+          const lVal = settings.plutoFrost ? t1gMap.lineae[texIdx] : 0;
+          const cVal = t1gMap.chaos[texIdx] + (settings.dither ? bayer * 0.12 : 0);
+
+          let base;
+          if (lVal > 0.34) base = pal.t1gLine;
+          else if (cVal < -0.35) base = pal.t1gDeep;
+          else if (cVal < 0.12) base = pal.t1gChaos;
+          else base = pal.t1gIce;
+
+          let r = base[0];
+          let g = base[1];
+          let bl = base[2];
+
+          const texXL = (texX + T1_W - 1) % T1_W;
+          const texXR = (texX + 1) % T1_W;
+          const texYU = Math.max(0, texY - 1);
+          const texYD = Math.min(T1_H - 1, texY + 1);
+          const dEdX = t1gMap.elev[texY * T1_W + texXR] - t1gMap.elev[texY * T1_W + texXL];
+          const dEdY = t1gMap.elev[texYU * T1_W + texX] - t1gMap.elev[texYD * T1_W + texX];
+          const hLen = Math.hypot(ex, ez) || 1;
+          const slope = -(dEdX * ((sunEx * ez - sunEz * ex) / hLen) * 0.85 + dEdY * sunEy * 0.72);
+          const grain = (texHash(texX, texY) - 0.5) * 16;
+          const shift = settings.lighting ? clamp(slope * 180 + grain, -36, 36) : clamp(grain * 0.6, -10, 10);
+          r = clamp(r + shift, 0, 255);
+          g = clamp(g + shift, 0, 255);
+          bl = clamp(bl + shift, 0, 255);
+
+          if (settings.atmos && ndotl > -0.15) {
+            const limb = Math.pow(clamp(1 - nz, 0, 1), 1.9) * 0.38;
+            r = Math.round(r + (pal.t1fAtmos[0] - r) * limb);
+            g = Math.round(g + (pal.t1fAtmos[1] - g) * limb);
+            bl = Math.round(bl + (pal.t1fAtmos[2] - bl) * limb);
+          }
+
+          if (settings.grid) {
+            const gRgb = mixGridColor(r, g, bl, latRad, lonRad, latDeg, pal.gridColor, 0.52, 0.28);
+            if (gRgb) [r, g, bl] = gRgb;
+          }
+
+          if (settings.lighting) {
+            const ditherOffset = settings.dither ? bayer * (1.1 / bands) : 0;
+            const litRaw = clamp((ndotl + 0.08) * 1.1, 0, 1);
+            const litQ = clamp(Math.round((litRaw + ditherOffset) * bands) / bands, 0, 1);
+            const surfLit = 0.04 + litQ * 0.96;
+            r = Math.round(pal.nightTint[0] + (r - pal.nightTint[0]) * surfLit);
+            g = Math.round(pal.nightTint[1] + (g - pal.nightTint[1]) * surfLit);
+            bl = Math.round(pal.nightTint[2] + (bl - pal.nightTint[2]) * surfLit);
+          }
+
+          u32[rowOff + px] = packABGR(r, g, bl);
+          continue;
+        }
+
+        if (isT1h) {
+          // TRAPPIST-1h: Outer icy dwarf snowball world with frost highlands & dense cratered regolith
+          const u = (lonRad / (Math.PI * 2) + 0.5) * T1_W;
+          const v = (0.5 - latRad / Math.PI) * T1_H;
+          const texX = ((Math.floor(u) % T1_W) + T1_W) % T1_W;
+          const texY = clamp(Math.floor(v), 0, T1_H - 1);
+          const texIdx = texY * T1_W + texX;
+
+          const hTone = t1hMap.tone[texIdx] + (settings.dither ? bayer * 0.12 : 0);
+          let base;
+          if (settings.iceCaps && hTone > 0.68) base = pal.t1hFrost;
+          else if (hTone > 0.46) base = pal.t1hMid;
+          else if (hTone > 0.28) base = pal.t1hLow;
+          else base = pal.t1hDark;
+
+          let r = base[0];
+          let g = base[1];
+          let bl = base[2];
+
+          const texXL = (texX + T1_W - 1) % T1_W;
+          const texXR = (texX + 1) % T1_W;
+          const texYU = Math.max(0, texY - 1);
+          const texYD = Math.min(T1_H - 1, texY + 1);
+          const dEdX = t1hMap.elev[texY * T1_W + texXR] - t1hMap.elev[texY * T1_W + texXL];
+          const dEdY = t1hMap.elev[texYU * T1_W + texX] - t1hMap.elev[texYD * T1_W + texX];
+          const hLen = Math.hypot(ex, ez) || 1;
+          const slope = -(dEdX * ((sunEx * ez - sunEz * ex) / hLen) * 0.9 + dEdY * sunEy * 0.75);
+          const grain = (texHash(texX, texY) - 0.5) * 18;
+          const shift = settings.lighting ? clamp(slope * 200 + grain, -42, 42) : clamp(grain * 0.7, -12, 12);
+          r = clamp(r + shift, 0, 255);
+          g = clamp(g + shift, 0, 255);
+          bl = clamp(bl + shift, 0, 255);
+
+          if (settings.grid) {
+            const gRgb = mixGridColor(r, g, bl, latRad, lonRad, latDeg, pal.gridColor, 0.52, 0.28);
+            if (gRgb) [r, g, bl] = gRgb;
+          }
+
+          if (settings.lighting) {
+            const ditherOffset = settings.dither ? bayer * (1.1 / bands) : 0;
+            const litRaw = clamp((ndotl + 0.06) * 1.12, 0, 1);
+            const litQ = clamp(Math.round((litRaw + ditherOffset) * bands) / bands, 0, 1);
+            const surfLit = 0.03 + litQ * 0.97;
+            r = Math.round(pal.nightTint[0] + (r - pal.nightTint[0]) * surfLit);
+            g = Math.round(pal.nightTint[1] + (g - pal.nightTint[1]) * surfLit);
+            bl = Math.round(pal.nightTint[2] + (bl - pal.nightTint[2]) * surfLit);
           }
 
           u32[rowOff + px] = packABGR(r, g, bl);

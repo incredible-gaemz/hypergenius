@@ -10,6 +10,16 @@ import { buildSaturnMap } from './saturnData.js';
 import { SolarSystemView } from './solarSystem.js';
 import { buildSunMap } from './sunData.js';
 import { ALL_BODY_DEFS, STAR_SYSTEMS, SYSTEM_BY_ID } from './systemsData.js';
+import {
+  buildTrappist1bMap,
+  buildTrappist1cMap,
+  buildTrappist1dMap,
+  buildTrappist1eMap,
+  buildTrappist1fMap,
+  buildTrappist1gMap,
+  buildTrappist1hMap,
+  buildTrappistStarMap,
+} from './trappistData.js';
 import { buildUranusMap } from './uranusData.js';
 import { buildVenusMap } from './venusData.js';
 
@@ -37,6 +47,7 @@ const DEFAULT_SETTINGS = {
   neptuneStorms: true,
   plutoFrost: true,
   sunSpots: true,
+  t1Magma: true,
   lighting: true,
   dither: true,
   cityLights: true,
@@ -288,6 +299,8 @@ const saturnRingsBtn = createToggle(earthToggles, 'saturnRings', 'Rings');
 const uranusRingsBtn = createToggle(earthToggles, 'uranusRings', 'Rings');
 const plutoFrostBtn = createToggle(earthToggles, 'plutoFrost', 'Frost');
 const sunSpotsBtn = createToggle(earthToggles, 'sunSpots', 'Spots');
+const t1MagmaBtn = createToggle(earthToggles, 't1Magma', 'Magma');
+const t1CloudsBtn = createToggle(earthToggles, 'clouds', 'Clouds');
 const planetAtmosBtn = createToggle(earthToggles, 'atmos', 'Atmos');
 createToggle(earthToggles, 'grid', 'Grid');
 
@@ -401,39 +414,52 @@ function syncBodyUI() {
   const isNeptune = body === 'neptune';
   const isPluto = body === 'pluto';
   const isSun = body === 'sun';
+  const isT1Star = body === 't1_star';
+  const isT1b = body === 't1_b';
+  const isT1c = body === 't1_c';
+  const isT1d = body === 't1_d';
+  const isT1e = body === 't1_e';
+  const isT1f = body === 't1_f';
+  const isT1g = body === 't1_g';
+  const isT1h = body === 't1_h';
+  const isStar = isSun || isT1Star;
 
   const displayName = (def && def.name) || BODY_LABELS[state.body] || 'Planet';
-  tabEarth.textContent = displayName;
-  tabSky.hidden = !isEarth;
-  tabRow.classList.toggle('two-tabs', !isEarth);
+  tabEarth.textContent = displayName.length > 9 && def && def.label ? def.label : displayName;
+  tabSky.hidden = !(isEarth || isT1e);
+  tabRow.classList.toggle('two-tabs', !(isEarth || isT1e));
 
-  seaRow.hidden = !isEarth;
-  venusWindRow.hidden = !(isVenus || isJupiter || isSaturn || isUranus || isNeptune || isSun);
+  seaRow.hidden = !(isEarth || isT1e);
+  venusWindRow.hidden = !(isVenus || isJupiter || isSaturn || isUranus || isNeptune || isStar);
   const windLabel = venusWindRow.querySelector('label');
-  if (windLabel) windLabel.textContent = isSun ? 'Flare' : (isJupiter || isSaturn || isUranus || isNeptune) ? 'Shear' : 'Wind';
-  marsDustRow.hidden = !isMars;
-  iceBtn.hidden = !(isEarth || isMars);
-  mercuryRaysBtn.hidden = !isMercury;
+  if (windLabel) windLabel.textContent = isStar ? 'Flare' : (isJupiter || isSaturn || isUranus || isNeptune) ? 'Shear' : 'Wind';
+  marsDustRow.hidden = !(isMars || isT1c);
+  iceBtn.hidden = !(isEarth || isMars || isT1d || isT1e || isT1f || isT1h);
+  mercuryRaysBtn.textContent = isT1c ? 'Sulfur' : 'Rays';
+  mercuryRaysBtn.hidden = !(isMercury || isT1c);
   venusCloudsBtn.hidden = !isVenus;
   jupiterStormsBtn.hidden = !isJupiter;
   neptuneStormsBtn.hidden = !isNeptune;
   saturnRingsBtn.hidden = !isSaturn;
   uranusRingsBtn.hidden = !isUranus;
-  plutoFrostBtn.hidden = !isPluto;
-  sunSpotsBtn.hidden = !isSun;
-  planetAtmosBtn.textContent = isSun ? 'Corona' : 'Atmos';
-  planetAtmosBtn.hidden = !(isVenus || isMars || isJupiter || isSaturn || isUranus || isNeptune || isPluto || isSun);
-  earthToggles.classList.toggle('three-toggle', isVenus || isMars || isJupiter || isSaturn || isUranus || isNeptune || isPluto || isSun);
+  plutoFrostBtn.textContent = isT1g ? 'Cracks' : 'Frost';
+  plutoFrostBtn.hidden = !(isPluto || isT1g);
+  sunSpotsBtn.hidden = !isStar;
+  t1MagmaBtn.hidden = !isT1b;
+  t1CloudsBtn.hidden = !(isT1d || isT1e || isT1f);
+  planetAtmosBtn.textContent = isStar ? 'Corona' : 'Atmos';
+  planetAtmosBtn.hidden = !(isVenus || isMars || isJupiter || isSaturn || isUranus || isNeptune || isPluto || isStar || isT1b || isT1c || isT1d || isT1e || isT1f || isT1g);
+  earthToggles.classList.toggle('three-toggle', isVenus || isMars || isJupiter || isSaturn || isUranus || isNeptune || isPluto || isStar || isT1b || isT1c || isT1d || isT1f || isT1g);
 
-  lightBtn.hidden = isSun;
+  lightBtn.hidden = isStar;
   cityBtn.hidden = !isEarth;
   moonBtn.hidden = !(isEarth || isJupiter || isSaturn || isUranus || isNeptune || isPluto);
   moonBtn.textContent = (isJupiter || isSaturn || isUranus || isNeptune || isPluto) ? 'Moons' : 'Moon';
-  sunAngleRow.hidden = isSun;
-  bandsRow.hidden = isSun;
+  sunAngleRow.hidden = isStar;
+  bandsRow.hidden = isStar;
   orbitRow.hidden = !(isEarth || isJupiter || isSaturn || isUranus || isNeptune || isPluto);
 
-  if (!isEarth && tabSky.getAttribute('aria-selected') === 'true') {
+  if (!(isEarth || isT1e) && tabSky.getAttribute('aria-selected') === 'true') {
     tabs[0].btn.click();
   }
   document.title = state.body === 'earth' ? 'PixelEarth' : `PixelEarth - ${displayName}`;
@@ -501,6 +527,61 @@ function applyBodyPreset(bodyId) {
     settings.tilt = 7.2;
     settings.spinSpeed = 0.38;
     settings.zoom = 0.80;
+  } else if (baseId === 't1_star') {
+    state.viewYaw = 0.18;
+    state.viewPitch = 0.12;
+    settings.tilt = 4.0;
+    settings.spinSpeed = 0.45;
+    settings.zoom = 0.78;
+  } else if (baseId === 't1_b') {
+    state.viewYaw = -0.52;
+    state.viewPitch = 0.14;
+    settings.tilt = 1.2;
+    settings.spinSpeed = 0.16;
+    settings.zoom = 1.0;
+    settings.sunAngle = 295;
+  } else if (baseId === 't1_c') {
+    state.viewYaw = 0.42;
+    state.viewPitch = 0.18;
+    settings.tilt = 2.0;
+    settings.spinSpeed = 0.20;
+    settings.zoom = 1.0;
+    settings.sunAngle = 285;
+  } else if (baseId === 't1_d') {
+    state.viewYaw = -0.82;
+    state.viewPitch = 0.14;
+    settings.tilt = 1.5;
+    settings.spinSpeed = 0.16;
+    settings.zoom = 1.0;
+    settings.sunAngle = 288;
+  } else if (baseId === 't1_e') {
+    state.viewYaw = 0.42;
+    state.viewPitch = 0.16;
+    settings.tilt = 1.8;
+    settings.spinSpeed = 0.18;
+    settings.zoom = 1.0;
+    settings.sunAngle = 312;
+  } else if (baseId === 't1_f') {
+    state.viewYaw = 0.35;
+    state.viewPitch = 0.16;
+    settings.tilt = 2.0;
+    settings.spinSpeed = 0.16;
+    settings.zoom = 1.0;
+    settings.sunAngle = 308;
+  } else if (baseId === 't1_g') {
+    state.viewYaw = 0.25;
+    state.viewPitch = 0.18;
+    settings.tilt = 2.4;
+    settings.spinSpeed = 0.24;
+    settings.zoom = 1.0;
+    settings.sunAngle = 265;
+  } else if (baseId === 't1_h') {
+    state.viewYaw = -0.35;
+    state.viewPitch = 0.20;
+    settings.tilt = 3.2;
+    settings.spinSpeed = 0.28;
+    settings.zoom = 0.95;
+    settings.sunAngle = 250;
   } else {
     state.viewYaw = -1.25;
     state.viewPitch = 0.28;
@@ -548,6 +629,22 @@ function switchBody(bodyId) {
     renderer.setPlutoMap(buildPlutoMap());
   } else if (baseId === 'sun' && !renderer.sunMap) {
     renderer.setSunMap(buildSunMap());
+  } else if (baseId === 't1_star' && !renderer.t1StarMap) {
+    renderer.setTrappistMap('t1StarMap', buildTrappistStarMap());
+  } else if (baseId === 't1_b' && !renderer.t1bMap) {
+    renderer.setTrappistMap('t1bMap', buildTrappist1bMap());
+  } else if (baseId === 't1_c' && !renderer.t1cMap) {
+    renderer.setTrappistMap('t1cMap', buildTrappist1cMap());
+  } else if (baseId === 't1_d' && !renderer.t1dMap) {
+    renderer.setTrappistMap('t1dMap', buildTrappist1dMap());
+  } else if (baseId === 't1_e' && !renderer.t1eMap) {
+    renderer.setTrappistMap('t1eMap', buildTrappist1eMap());
+  } else if (baseId === 't1_f' && !renderer.t1fMap) {
+    renderer.setTrappistMap('t1fMap', buildTrappist1fMap());
+  } else if (baseId === 't1_g' && !renderer.t1gMap) {
+    renderer.setTrappistMap('t1gMap', buildTrappist1gMap());
+  } else if (baseId === 't1_h' && !renderer.t1hMap) {
+    renderer.setTrappistMap('t1hMap', buildTrappist1hMap());
   }
 
   renderer.setExoProfile(exo);

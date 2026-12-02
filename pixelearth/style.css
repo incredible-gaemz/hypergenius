@@ -160,14 +160,18 @@ body {
 
 .tab-btn {
   height: 28px;
+  padding: 0 4px;
   background: var(--ui-btn-bg);
   color: var(--ui-muted);
   border: 2px solid var(--ui-border);
   border-radius: 0;
   font-family: 'Silkscreen', monospace;
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 700;
   text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
 }
 
@@ -481,7 +485,7 @@ dialog.system-dialog::backdrop {
 .system-canvas {
   display: block;
   width: 100%;
-  aspect-ratio: 300 / 148;
+  aspect-ratio: 440 / 216;
   background: #05070d;
   border: 2px solid var(--ui-border);
   image-rendering: pixelated;
