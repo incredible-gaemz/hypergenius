@@ -4,7 +4,7 @@ import { PALETTE_BY_ID } from './palettes.js';
 export const SOLAR_BODIES = [
   { id: 'sun', name: 'Sun', unlocked: false, rx: 0.08, ry: 0.50, radius: 18, color: [255, 204, 72], shade: [232, 94, 24] },
   { id: 'mercury', name: 'Mercury', unlocked: true, rx: 0.205, ry: 0.42, radius: 5, color: [176, 170, 162], shade: [82, 78, 76] },
-  { id: 'venus', name: 'Venus', unlocked: false, rx: 0.295, ry: 0.62, radius: 7, color: [224, 184, 114], shade: [134, 96, 52] },
+  { id: 'venus', name: 'Venus', unlocked: true, rx: 0.295, ry: 0.62, radius: 7, color: [242, 212, 134], shade: [164, 114, 58] },
   { id: 'earth', name: 'Earth', unlocked: true, rx: 0.395, ry: 0.38, radius: 7, color: [48, 134, 212], land: [82, 162, 76], shade: [16, 46, 98], hasMoon: true },
   { id: 'mars', name: 'Mars', unlocked: false, rx: 0.495, ry: 0.63, radius: 6, color: [210, 96, 58], shade: [112, 42, 26] },
   { id: 'jupiter', name: 'Jupiter', unlocked: false, rx: 0.615, ry: 0.40, radius: 12, color: [216, 174, 126], band: [176, 114, 74], shade: [108, 72, 48] },
@@ -256,12 +256,12 @@ export class SolarSystemView {
       const dim = b.unlocked ? 1.0 : 0.48;
 
       if (b.id === 'sun') {
-        // Circular animated pixel corona + crisp cardinal flare ticks
+        // Pure circular pixel disk + subtle animated circular corona halo (never a square rect)
         const pulse = Math.sin(this.t * 3.0) > 0 ? 1 : 0;
         const haloR = r + 2 + pulse;
         this.drawPixelCircle(cx, cy, haloR, (x, y, dx, dy, radNorm) => {
           if (radNorm > 0.78 && ((x + y) & 1) === 0) {
-            ctx.fillStyle = `rgb(${Math.round(130 * dim)}, ${Math.round(52 * dim)}, ${Math.round(14 * dim)})`;
+            ctx.fillStyle = `rgb(${Math.round(135 * dim)}, ${Math.round(54 * dim)}, ${Math.round(14 * dim)})`;
             ctx.fillRect(x, y, 1, 1);
           }
         });

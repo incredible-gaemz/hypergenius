@@ -2,7 +2,8 @@ import { buildEarthMap } from './earthData.js';
 import { buildMercuryMap } from './mercuryData.js';
 import { PALETTES, PALETTE_BY_ID } from './palettes.js';
 import { EarthRenderer } from './renderer.js';
-import { SolarSystemView, UNLOCKED_BODIES } from './solarSystem.js';
+import { SolarSystemView } from './solarSystem.js';
+import { buildVenusMap } from './venusData.js';
 
 const STORAGE_KEY = 'pixelearth_settings_v2';
 
@@ -19,6 +20,8 @@ const DEFAULT_SETTINGS = {
   cloudCover: 38,
   cloudWind: 0.9,
   cloudDetail: 3,
+  mercuryRays: true,
+  venusClouds: true,
   lighting: true,
   dither: true,
   cityLights: true,
@@ -250,9 +253,13 @@ createSlider(earthSliders, { key: 'zoom', label: 'Zoom', min: 0.6, max: 2.2, ste
 createSlider(earthSliders, { key: 'spinSpeed', label: 'Spin', min: -2.0, max: 2.0, step: 0.05, format: (v) => v.toFixed(2) });
 createSlider(earthSliders, { key: 'tilt', label: 'Tilt', min: 0, max: 45, step: 0.5, format: (v) => `${v.toFixed(1)}°` });
 const seaRow = createSlider(earthSliders, { key: 'seaLevel', label: 'Sea', min: -20, max: 20, step: 1, format: (v) => (v > 0 ? `+${v}` : String(v)) });
+const venusWindRow = createSlider(earthSliders, { key: 'cloudWind', label: 'Wind', min: 0, max: 3.0, step: 0.1, format: (v) => v.toFixed(1) });
 
 const earthToggles = document.getElementById('earthToggles');
 const iceBtn = createToggle(earthToggles, 'iceCaps', 'Ice');
+const mercuryRaysBtn = createToggle(earthToggles, 'mercuryRays', 'Rays');
+const venusCloudsBtn = createToggle(earthToggles, 'venusClouds', 'Clouds');
+const venusAtmosBtn = createToggle(earthToggles, 'atmos', 'Atmos');
 createToggle(earthToggles, 'grid', 'Grid');
 
 // Tab 2: Clouds & Atmosphere
@@ -281,8 +288,6 @@ createSlider(cosmosSliders, { key: 'shadingBands', label: 'Bands', min: 2, max: 
 createSlider(cosmosSliders, { key: 'starCount', label: 'Stars', min: 0, max: 520, step: 20, format: (v) => String(v) });
 const orbitRow = createSlider(cosmosSliders, { key: 'moonSpeed', label: 'Orbit', min: 0, max: 3.0, step: 0.05, format: (v) => v.toFixed(2) });
 
-const earthOnlyElements = [seaRow, iceBtn, cityBtn, moonBtn, orbitRow];
-
 function syncAllControls() {
   for (const p of PALETTES) {
     const b = swatchButtons.get(p.id);
@@ -304,32 +309,48 @@ btnPlayPause.addEventListener('click', () => {
 const systemDialog = document.getElementById('systemDialog');
 const systemCanvas = document.getElementById('systemCanvas');
 const systemStatus = document.getElementById('systemStatus');
-const systemQuickButtons = document.getElementById('systemQuickButtons');
 const btnCloseSystem = document.getElementById('btnCloseSystem');
-const quickButtonsMap = new Map();
+
+const BODY_LABELS = {
+  earth: 'Earth',
+  mercury: 'Mercury',
+  venus: 'Venus',
+};
 
 function syncBodyUI() {
-  const isEarth = state.body === 'earth';
-  tabEarth.textContent = isEarth ? 'Earth' : 'Mercury';
+  const body = state.body;
+  const isEarth = body === 'earth';
+  const isMercury = body === 'mercury';
+  const isVenus = body === 'venus';
+
+  tabEarth.textContent = BODY_LABELS[body] || 'Planet';
   tabSky.hidden = !isEarth;
   tabRow.classList.toggle('two-tabs', !isEarth);
-  earthToggles.classList.toggle('single-toggle', !isEarth);
-  for (const el of earthOnlyElements) {
-    el.hidden = !isEarth;
-  }
+
+  seaRow.hidden = !isEarth;
+  venusWindRow.hidden = !isVenus;
+  iceBtn.hidden = !isEarth;
+  mercuryRaysBtn.hidden = !isMercury;
+  venusCloudsBtn.hidden = !isVenus;
+  venusAtmosBtn.hidden = !isVenus;
+  earthToggles.classList.toggle('three-toggle', isVenus);
+
+  cityBtn.hidden = !isEarth;
+  moonBtn.hidden = !isEarth;
+  orbitRow.hidden = !isEarth;
+
   if (!isEarth && tabSky.getAttribute('aria-selected') === 'true') {
     tabs[0].btn.click();
   }
-  document.title = isEarth ? 'PixelEarth' : 'PixelEarth - Mercury';
-  for (const [id, btn] of quickButtonsMap.entries()) {
-    btn.setAttribute('aria-pressed', String(id === state.body));
-  }
-  solarView.setState(state.body, settings.palette);
+  document.title = isEarth ? 'PixelEarth' : `PixelEarth - ${BODY_LABELS[body] || body}`;
+  solarView.setState(body, settings.palette);
 }
 
 function switchBody(bodyId) {
   if (bodyId === 'mercury' && !renderer.mercuryMap) {
     renderer.setMercuryMap(buildMercuryMap());
+  } else if (bodyId === 'venus' && !renderer.venusMap) {
+    renderer.setVenusMap(buildVenusMap());
   }
   state.body = bodyId;
   state.velYaw = 0;
@@ -339,10 +360,17 @@ function switchBody(bodyId) {
     state.viewYaw = 0.25;
     state.viewPitch = 0.18;
     settings.tilt = 0;
+    settings.spinSpeed = 0.35;
+  } else if (bodyId === 'venus') {
+    state.viewYaw = 0.35;
+    state.viewPitch = 0.20;
+    settings.tilt = 2.6;
+    settings.spinSpeed = -0.25;
   } else {
     state.viewYaw = -1.25;
     state.viewPitch = 0.28;
     settings.tilt = 23.4;
+    settings.spinSpeed = 0.35;
   }
   syncAllControls();
   syncBodyUI();
@@ -367,17 +395,6 @@ function updateSystemStatus(body, clickedLocked = false) {
 }
 
 const solarView = new SolarSystemView(systemCanvas, switchBody, updateSystemStatus);
-
-for (const body of UNLOCKED_BODIES) {
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'toggle-btn';
-  btn.textContent = body.name;
-  btn.setAttribute('aria-pressed', String(body.id === state.body));
-  btn.addEventListener('click', () => switchBody(body.id));
-  systemQuickButtons.appendChild(btn);
-  quickButtonsMap.set(body.id, btn);
-}
 
 btnSystem.addEventListener('click', () => {
   if (panelOpen) setPanelOpen(false);
@@ -413,8 +430,13 @@ if (!('closedBy' in HTMLDialogElement.prototype)) {
 
 btnReset.addEventListener('click', () => {
   Object.assign(settings, DEFAULT_SETTINGS);
-  state.viewYaw = state.body === 'mercury' ? 0.25 : -1.25;
-  state.viewPitch = state.body === 'mercury' ? 0.18 : 0.28;
+  state.viewYaw = state.body === 'mercury' ? 0.25 : state.body === 'venus' ? 0.35 : -1.25;
+  state.viewPitch = state.body === 'mercury' ? 0.18 : state.body === 'venus' ? 0.20 : 0.28;
+  if (state.body === 'mercury') settings.tilt = 0;
+  else if (state.body === 'venus') {
+    settings.tilt = 2.6;
+    settings.spinSpeed = -0.25;
+  }
   state.earthSpin = 0;
   state.velYaw = 0;
   state.velPitch = 0;

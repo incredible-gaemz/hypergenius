@@ -13,6 +13,7 @@ import {
 } from './earthData.js';
 import { MERCURY_H, MERCURY_W } from './mercuryData.js';
 import { PALETTE_BY_ID } from './palettes.js';
+import { VENUS_H, VENUS_W } from './venusData.js';
 
 // 4x4 Ordered Bayer Dithering Matrix (0..15)
 const BAYER_4X4 = new Float32Array([
@@ -120,13 +121,30 @@ function packABGR(r, g, b) {
   return (0xff000000 | ((b & 255) << 16) | ((g & 255) << 8) | (r & 255)) >>> 0;
 }
 
+function mixGridColor(r, g, bl, latRad, lonRad, latDeg, gridColor, eqMix, lineMix) {
+  const lonDeg = lonRad * 57.2957795;
+  const isEq = Math.abs(latDeg) < 0.65 || Math.abs(lonDeg) < 0.65;
+  const modLat = Math.abs(((latDeg + 180) % 15) - 7.5);
+  const modLon = Math.abs(((lonDeg + 360) % 15) - 7.5);
+  if (isEq || modLat < 0.35 || (Math.abs(latDeg) < 82 && modLon < 0.35 / Math.max(0.25, Math.cos(latRad)))) {
+    const gMix = isEq ? eqMix : lineMix;
+    return [
+      Math.round(r + (gridColor[0] - r) * gMix),
+      Math.round(g + (gridColor[1] - g) * gMix),
+      Math.round(bl + (gridColor[2] - bl) * gMix),
+    ];
+  }
+  return null;
+}
+
 export class EarthRenderer {
-  constructor(canvas, earthMap, mercuryMap = null) {
+  constructor(canvas, earthMap, mercuryMap = null, venusMap = null) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d', { alpha: false });
     this.ctx.imageSmoothingEnabled = false;
     this.earthMap = earthMap;
     this.mercuryMap = mercuryMap;
+    this.venusMap = venusMap;
 
     this.bw = 0;
     this.bh = 0;
@@ -161,6 +179,10 @@ export class EarthRenderer {
 
   setMercuryMap(mercuryMap) {
     this.mercuryMap = mercuryMap;
+  }
+
+  setVenusMap(venusMap) {
+    this.venusMap = venusMap;
   }
 
   ensureBuffer(viewW, viewH, pixelSize) {
@@ -333,9 +355,10 @@ export class EarthRenderer {
 
   render(state, settings, viewW, viewH) {
     this.ensureBuffer(viewW, viewH, settings.pixelSize);
-    const { bw, bh, u32, zBuf, earthMap, mercuryMap } = this;
+    const { bw, bh, u32, zBuf, earthMap, mercuryMap, venusMap } = this;
     const pal = PALETTE_BY_ID[settings.palette] || PALETTE_BY_ID.earth;
     const isMercury = state.body === 'mercury' && Boolean(mercuryMap);
+    const isVenus = state.body === 'venus' && Boolean(venusMap);
 
     // 1. Clear space background & Z-buffer (-99 = far background)
     const bgPacked = packABGR(pal.spaceBg[0], pal.spaceBg[1], pal.spaceBg[2]);
@@ -386,15 +409,20 @@ export class EarthRenderer {
     // 2. Render 3D Parallax Starfield in World Space
     this.drawStars(pal, settings, cosVY, sinVY, cosP, sinP, state.time);
 
-    // Cloud drift trig around Earth Y axis
+    // Cloud drift trig around planet Y axis
     const cloudCos = Math.cos(state.cloudDrift);
     const cloudSin = Math.sin(state.cloudDrift);
+    const vCloudPhase = state.cloudDrift * 1.45;
+    const vCloudCos = Math.cos(vCloudPhase);
+    const vCloudSin = Math.sin(vCloudPhase);
     const cloudThreshold = 0.84 - (settings.cloudCover / 100) * 0.54;
     const cloudScale = 3.2;
 
-    // Sphere bounding circle (Mercury is airless so no atmospheric limb halo)
+    // Sphere bounding circle (Mercury airless; Earth & Venus have atmosphere limb)
     const hasAtmos = !isMercury && settings.atmos;
-    const atmosPad = hasAtmos ? Math.max(2, Math.round(R * 0.06)) : 0;
+    const atmosFrac = isVenus ? (settings.venusClouds ? 0.075 : 0.045) : 0.06;
+    const atmosPad = hasAtmos ? Math.max(2, Math.round(R * atmosFrac)) : 0;
+    const atmosColor = isVenus ? pal.venusAtmos : pal.atmos;
     const outerR = R + atmosPad;
     const outerRSq = outerR * outerR;
     const RSq = R * R;
@@ -422,7 +450,7 @@ export class EarthRenderer {
 
         const bayer = BAYER_4X4[py4 + (px & 3)] / 16 - 0.5;
 
-        // Crisp Atmospheric Limb Halo (Earth only)
+        // Crisp Atmospheric Limb Halo (Earth & Venus)
         if (rSq > RSq) {
           if (!hasAtmos) continue;
           const dist = Math.sqrt(rSq) - R;
@@ -436,7 +464,7 @@ export class EarthRenderer {
           const glow = rimFactor * limbNdotL;
           if (glow + bayer * 0.25 > 0.28) {
             const blend = clamp(glow * 0.72, 0.18, 0.88);
-            const [ar, ag, ab] = pal.atmos;
+            const [ar, ag, ab] = atmosColor;
             const [sr, sg, sb] = pal.spaceBg;
             u32[rowOff + px] = packABGR(
               Math.round(sr + (ar - sr) * blend),
@@ -490,7 +518,7 @@ export class EarthRenderer {
           const mRay = mercuryMap.rays[texIdx];
 
           let base;
-          if (mRay > 0.34) {
+          if (settings.mercuryRays && mRay > 0.34) {
             base = pal.mercRay;
           } else if (mTone > 0.68 || mElev > 0.62) {
             base = pal.mercHigh;
@@ -514,7 +542,6 @@ export class EarthRenderer {
           const dEdX = mercuryMap.elev[texY * MERCURY_W + texXR] - mercuryMap.elev[texY * MERCURY_W + texXL];
           const dEdY = mercuryMap.elev[texYU * MERCURY_W + texX] - mercuryMap.elev[texYD * MERCURY_W + texX];
 
-          // East tangent unit vector in local coords around Y axis: (cosLon, 0, -sinLon) -> normalized approx from (ez, 0, -ex)
           const hLen = Math.hypot(ex, ez) || 1;
           const sunEast = (sunEx * ez - sunEz * ex) / hLen;
           const sunNorth = sunEy;
@@ -527,24 +554,118 @@ export class EarthRenderer {
           bl = clamp(bl + reliefShift, 0, 255);
 
           if (settings.grid) {
-            const lonDeg = lonRad * 57.2957795;
-            const isEq = Math.abs(latDeg) < 0.65 || Math.abs(lonDeg) < 0.65;
-            const modLat = Math.abs(((latDeg + 180) % 15) - 7.5);
-            const modLon = Math.abs(((lonDeg + 360) % 15) - 7.5);
-            if (isEq || modLat < 0.35 || (Math.abs(latDeg) < 82 && modLon < 0.35 / Math.max(0.25, Math.cos(latRad)))) {
-              const gMix = isEq ? 0.52 : 0.28;
-              r = Math.round(r + (pal.gridColor[0] - r) * gMix);
-              g = Math.round(g + (pal.gridColor[1] - g) * gMix);
-              bl = Math.round(bl + (pal.gridColor[2] - bl) * gMix);
-            }
+            const gRgb = mixGridColor(r, g, bl, latRad, lonRad, latDeg, pal.gridColor, 0.52, 0.28);
+            if (gRgb) [r, g, bl] = gRgb;
           }
 
           if (settings.lighting) {
             const ditherOffset = settings.dither ? bayer * (1.1 / bands) : 0;
-            // Airless worlds have sharper, deeper shadow falloff at the terminator
             const litRaw = clamp((ndotl + 0.04) * 1.12, 0, 1);
             const litQ = clamp(Math.round((litRaw + ditherOffset) * bands) / bands, 0, 1);
             const surfLit = 0.02 + litQ * 0.98;
+            r = Math.round(pal.nightTint[0] + (r - pal.nightTint[0]) * surfLit);
+            g = Math.round(pal.nightTint[1] + (g - pal.nightTint[1]) * surfLit);
+            bl = Math.round(pal.nightTint[2] + (bl - pal.nightTint[2]) * surfLit);
+          }
+
+          u32[rowOff + px] = packABGR(r, g, bl);
+          continue;
+        }
+
+        if (isVenus) {
+          let r, g, bl;
+          if (settings.venusClouds) {
+            // Super-rotating sulfuric chevron bands & thick haze
+            const vx = ex * vCloudCos + ez * vCloudSin;
+            const vz = -ex * vCloudSin + ez * vCloudCos;
+            // Chevron shear pulls equatorial cloud bands ahead of poles
+            const chevr = Math.cos(latRad * 2.1) * 0.65;
+            const cShift = Math.cos(chevr);
+            const sShift = Math.sin(chevr);
+            const sx = vx * cShift + vz * sShift;
+            const sz = -vx * sShift + vz * cShift;
+
+            const swirl = fbmCloud3D(sx * 2.3, ey * 4.8, sz * 2.3, 3);
+            const bandSignal = Math.sin(latRad * 9.0 + swirl * 4.5 + Math.atan2(sx, sz) * 1.0) * 0.24 + swirl * 0.82;
+            const dSignal = bandSignal + bayer * 0.11;
+
+            let cCol;
+            if (dSignal > 0.66) cCol = pal.venusCloudLight;
+            else if (dSignal > 0.42) cCol = pal.venusCloudMid;
+            else cCol = pal.venusCloudDark;
+
+            r = cCol[0];
+            g = cCol[1];
+            bl = cCol[2];
+
+            // Atmospheric Rayleigh-like creamy limb veil across thick disk
+            if (settings.atmos) {
+              const limb = Math.pow(clamp(1 - nz, 0, 1), 1.6) * 0.42;
+              r = Math.round(r + (pal.venusAtmos[0] - r) * limb);
+              g = Math.round(g + (pal.venusAtmos[1] - g) * limb);
+              bl = Math.round(bl + (pal.venusAtmos[2] - bl) * limb);
+            }
+          } else {
+            // Magellan radar surface map: Ishtar/Aphrodite highlands, volcanic plains & coronae
+            const u = (lonRad / (Math.PI * 2) + 0.5) * VENUS_W;
+            const v = (0.5 - latRad / Math.PI) * VENUS_H;
+            const texX = ((Math.floor(u) % VENUS_W) + VENUS_W) % VENUS_W;
+            const texY = clamp(Math.floor(v), 0, VENUS_H - 1);
+            const texIdx = texY * VENUS_W + texX;
+
+            const vElev = venusMap.elev[texIdx];
+            const vLava = venusMap.lava[texIdx];
+
+            let base;
+            if (vElev > 0.65) base = pal.venusCrustHigh;
+            else if (vElev > 0.44) base = pal.venusCrustMid;
+            else if (vElev > 0.29) base = pal.venusCrustLow;
+            else base = pal.venusCrustDark;
+
+            r = base[0];
+            g = base[1];
+            bl = base[2];
+
+            const texXL = (texX + VENUS_W - 1) % VENUS_W;
+            const texXR = (texX + 1) % VENUS_W;
+            const texYU = Math.max(0, texY - 1);
+            const texYD = Math.min(VENUS_H - 1, texY + 1);
+            const dEdX = venusMap.elev[texY * VENUS_W + texXR] - venusMap.elev[texY * VENUS_W + texXL];
+            const dEdY = venusMap.elev[texYU * VENUS_W + texX] - venusMap.elev[texYD * VENUS_W + texX];
+
+            const hLen = Math.hypot(ex, ez) || 1;
+            const sunEast = (sunEx * ez - sunEz * ex) / hLen;
+            const sunNorth = sunEy;
+            const slope = -(dEdX * sunEast * 0.85 + dEdY * sunNorth * 0.7);
+            const grain = (texHash(texX, texY) - 0.5) * 14;
+            const shift = settings.lighting ? clamp(slope * 155 + grain, -36, 36) : clamp(grain * 0.6, -10, 10);
+
+            r = clamp(r + shift, 0, 255);
+            g = clamp(g + shift, 0, 255);
+            bl = clamp(bl + shift, 0, 255);
+
+            // Subtle glowing rift magma in deep fractures
+            if (vLava > 0.25 && (!settings.lighting || ndotl < 0.25)) {
+              const riftGlow = clamp((vLava - 0.25) * 1.4, 0, 0.85);
+              if (riftGlow + bayer * 0.16 > 0.22) {
+                r = Math.round(r + (pal.venusLava[0] - r) * riftGlow);
+                g = Math.round(g + (pal.venusLava[1] - g) * riftGlow);
+                bl = Math.round(bl + (pal.venusLava[2] - bl) * riftGlow);
+              }
+            }
+          }
+
+          if (settings.grid) {
+            const gRgb = mixGridColor(r, g, bl, latRad, lonRad, latDeg, pal.gridColor, 0.52, 0.28);
+            if (gRgb) [r, g, bl] = gRgb;
+          }
+
+          if (settings.lighting) {
+            const ditherOffset = settings.dither ? bayer * (1.1 / bands) : 0;
+            const litBias = settings.venusClouds ? 0.14 : 0.06;
+            const litRaw = clamp((ndotl + litBias) * 1.06, 0, 1);
+            const litQ = clamp(Math.round((litRaw + ditherOffset) * bands) / bands, 0, 1);
+            const surfLit = (settings.venusClouds ? 0.06 : 0.04) + litQ * (settings.venusClouds ? 0.94 : 0.96);
             r = Math.round(pal.nightTint[0] + (r - pal.nightTint[0]) * surfLit);
             g = Math.round(pal.nightTint[1] + (g - pal.nightTint[1]) * surfLit);
             bl = Math.round(pal.nightTint[2] + (bl - pal.nightTint[2]) * surfLit);
@@ -596,16 +717,8 @@ export class EarthRenderer {
 
         // Lat/Lon Pixel Grid Lines
         if (settings.grid) {
-          const lonDeg = lonRad * 57.2957795;
-          const isEq = Math.abs(latDeg) < 0.65 || Math.abs(lonDeg) < 0.65;
-          const modLat = Math.abs(((latDeg + 180) % 15) - 7.5);
-          const modLon = Math.abs(((lonDeg + 360) % 15) - 7.5);
-          if (isEq || modLat < 0.35 || (Math.abs(latDeg) < 82 && modLon < 0.35 / Math.max(0.25, Math.cos(latRad)))) {
-            const gMix = isEq ? 0.55 : 0.32;
-            r = Math.round(r + (pal.gridColor[0] - r) * gMix);
-            g = Math.round(g + (pal.gridColor[1] - g) * gMix);
-            bl = Math.round(bl + (pal.gridColor[2] - bl) * gMix);
-          }
+          const gRgb = mixGridColor(r, g, bl, latRad, lonRad, latDeg, pal.gridColor, 0.55, 0.32);
+          if (gRgb) [r, g, bl] = gRgb;
         }
 
         // Ocean sunlit specular glint
@@ -711,7 +824,7 @@ export class EarthRenderer {
     }
 
     // 4. Orbiting 3D Moon (Earth only, transforms fully with World-to-Camera viewYaw & viewPitch!)
-    if (!isMercury && settings.moon) {
+    if (state.body === 'earth' && settings.moon) {
       const orbitDist = 1.65;
       const mAng = state.moonAngle;
       const mxW = Math.cos(mAng) * orbitDist;

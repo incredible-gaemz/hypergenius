@@ -237,8 +237,8 @@ body {
   gap: 6px;
 }
 
-.toggle-grid-2.single-toggle {
-  grid-template-columns: 1fr;
+.toggle-grid-2.three-toggle {
+  grid-template-columns: repeat(3, 1fr);
 }
 
 .toggle-grid-3 {
@@ -452,15 +452,8 @@ dialog.system-dialog::backdrop {
 .system-footer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.system-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  justify-content: flex-start;
+  min-height: 16px;
 }
 
 .system-status {
