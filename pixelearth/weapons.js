@@ -9,7 +9,6 @@ export const WEAPONS = [
   { id: 'meteor', name: 'Meteor', hint: 'Click to drop asteroid', continuous: false },
   { id: 'nuke', name: 'Nuke', hint: 'Click for nuclear blast', continuous: false },
   { id: 'freeze', name: 'Freeze', hint: 'Hold & sweep cryo / shrink star', continuous: true },
-  { id: 'drill', name: 'Drill', hint: 'Click to burrow into core', continuous: false },
 ];
 
 const STAR_BODIES = new Set(['sun', 't1_star', 'k186_star', 'acen_dyson', 'ex_rigel']);
@@ -28,6 +27,14 @@ export function getBodyClass(bodyId) {
   if (bodyId === 'acen_persephone') return 'persephone';
   if (bodyId === 'ex_ghost') return 'ghost';
   return 'terra';
+}
+
+export function getCustomSpinMul(bodyId) {
+  if (bodyId === 'garg_cooper') return 0;
+  if (bodyId === 'acen_ringworld') return 0.7;
+  if (bodyId === 'acen_starworld') return 0.8;
+  if (bodyId === 'ex_cube' || bodyId === 'ex_torus') return 1.0;
+  return null;
 }
 
 function clamp(v, lo, hi) {
@@ -348,36 +355,6 @@ class SmashAudio {
     if (collapse) this.playBoom(1.1, 'vortex');
   }
 
-  playDrillTick() {
-    const ctx = this.ensure();
-    if (!ctx || !this.master || !this.noiseBuf) return;
-    const t = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const og = ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(118 + Math.random() * 24, t);
-    osc.frequency.exponentialRampToValueAtTime(42, t + 0.09);
-    og.gain.setValueAtTime(0.11, t);
-    og.gain.exponentialRampToValueAtTime(0.001, t + 0.10);
-    osc.connect(og).connect(this.master);
-    osc.start(t);
-    osc.stop(t + 0.11);
-
-    const n = ctx.createBufferSource();
-    n.buffer = this.noiseBuf;
-    n.loop = true;
-    const bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.Q.value = 2.8;
-    bp.frequency.setValueAtTime(920 + Math.random() * 450, t);
-    const ng = ctx.createGain();
-    ng.gain.setValueAtTime(0.065, t);
-    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.085);
-    n.connect(bp).connect(ng).connect(this.master);
-    n.start(t);
-    n.stop(t + 0.095);
-  }
-
   playBeam(isFreeze) {
     this.beamStep(isFreeze ? 'freeze' : 'laser');
   }
@@ -392,7 +369,6 @@ export class WeaponsEngine {
     this.projectiles = [];
     this.shockwaves = [];
     this.particles = [];
-    this.drills = [];
     this.activeBeam = null;
     this.shakeAmp = 0;
     this.flashAlpha = 0;
@@ -460,7 +436,6 @@ export class WeaponsEngine {
     this.projectiles = [];
     this.shockwaves = [];
     this.particles = [];
-    this.drills = [];
     this.activeBeam = null;
     this.audio.stopBeam();
     this.shakeAmp = 0;
@@ -472,7 +447,6 @@ export class WeaponsEngine {
     this.projectiles = [];
     this.shockwaves = [];
     this.particles = [];
-    this.drills = [];
     this.activeBeam = null;
     this.audio.stopBeam();
     this.shakeAmp = 0;
@@ -492,12 +466,19 @@ export class WeaponsEngine {
     const tiltRad = (settings.tilt * Math.PI) / 180;
     const cosT = Math.cos(tiltRad), sinT = Math.sin(tiltRad);
 
-    // 1. Check visible orbiting moons front-to-back first so moons can be shot directly!
+    const pHit = renderer.lastPlanetHit;
+    const { bw, bh, zBuf } = renderer;
+    const ixClick = clamp(Math.round(px), 0, bw - 1);
+    const iyClick = clamp(Math.round(py), 0, bh - 1);
+    const zAtClick = zBuf[iyClick * bw + ixClick];
+
+    // 1. Check visible orbiting moons front-to-back first so moons can be shot directly (even when peeking behind planet)!
     for (const m of renderer.lastMoonHits || []) {
       const dxM = px - m.sx;
       const dyM = -(py - m.sy);
       const padR = Math.max(m.r + 1.5, 4.5);
       if (dxM * dxM + dyM * dyM <= padR * padR) {
+        if (pHit && m.z < pHit.z && zAtClick > m.z + 0.08) continue;
         const nx = clamp(dxM / Math.max(2, m.r), -1, 1);
         const ny = clamp(dyM / Math.max(2, m.r), -1, 1);
         const nz = Math.sqrt(Math.max(0.02, 1 - Math.min(1, nx * nx + ny * ny)));
@@ -523,20 +504,49 @@ export class WeaponsEngine {
       }
     }
 
-    // 2. Otherwise check primary host planet / star
-    const pHit = renderer.lastPlanetHit;
+    // 2. Otherwise check primary host planet / star / custom 3D body
     if (!pHit) return null;
 
-    const dx = px - pHit.cx;
-    const dy = -(py - pHit.cy);
+    const customSpin = getCustomSpinMul(state.body);
     const pR = pHit.r;
-    const nx = dx / pR;
-    const ny = dy / pR;
-    const rSq = nx * nx + ny * ny;
-    if (rSq > 1.08) return null;
+    let nx, ny, nz, hitDist = 1.0;
 
-    const nz = Math.sqrt(Math.max(0.02, 1 - Math.min(1, rSq)));
-    const cosS = Math.cos(state.earthSpin), sinS = Math.sin(state.earthSpin);
+    if (customSpin !== null) {
+      const ix0 = clamp(Math.round(px), 0, bw - 1);
+      const iy0 = clamp(Math.round(py), 0, bh - 1);
+      let bestX = ix0, bestY = iy0, bestZ = zBuf[iy0 * bw + ix0];
+      if (bestZ <= -10) {
+        // Tiny 2px radius snapping for thin edges (Ringworld / Cooper solar panels)
+        for (let oy = -2; oy <= 2; oy++) {
+          for (let ox = -2; ox <= 2; ox++) {
+            const sx = clamp(ix0 + ox, 0, bw - 1);
+            const sy = clamp(iy0 + oy, 0, bh - 1);
+            const zv = zBuf[sy * bw + sx];
+            if (zv > bestZ) {
+              bestZ = zv;
+              bestX = sx;
+              bestY = sy;
+            }
+          }
+        }
+      }
+      if (bestZ <= -10) return null;
+      nx = (bestX + 0.5 - pHit.cx) / pR;
+      ny = -(bestY + 0.5 - pHit.cy) / pR;
+      nz = bestZ;
+      hitDist = Math.hypot(nx, ny, nz) || 1.0;
+    } else {
+      const dx = px - pHit.cx;
+      const dy = -(py - pHit.cy);
+      nx = dx / pR;
+      ny = dy / pR;
+      const rSq = nx * nx + ny * ny;
+      if (rSq > 1.08) return null;
+      nz = Math.sqrt(Math.max(0.02, 1 - Math.min(1, rSq)));
+    }
+
+    const effSpin = customSpin !== null ? state.earthSpin * customSpin : state.earthSpin;
+    const cosS = Math.cos(effSpin), sinS = Math.sin(effSpin);
 
     const wy1 = ny * cosP + nz * sinP;
     const wz1 = -ny * sinP + nz * cosP;
@@ -556,6 +566,7 @@ export class WeaponsEngine {
       ex: ex / len,
       ey: ey / len,
       ez: ez / len,
+      hitDist,
       bufX: px,
       bufY: py,
     };
@@ -575,7 +586,9 @@ export class WeaponsEngine {
     } else {
       const tiltRad = (settings.tilt * Math.PI) / 180;
       const cosT = Math.cos(tiltRad), sinT = Math.sin(tiltRad);
-      const cosS = Math.cos(state.earthSpin), sinS = Math.sin(state.earthSpin);
+      const customSpin = getCustomSpinMul(state.body);
+      const effSpin = customSpin !== null ? state.earthSpin * customSpin : state.earthSpin;
+      const cosS = Math.cos(effSpin), sinS = Math.sin(effSpin);
       const wx0 = ex * cosS - ez * sinS;
       wz = ex * sinS + ez * cosS;
       wx = wx0 * cosT + ey * sinT;
@@ -727,7 +740,7 @@ export class WeaponsEngine {
     const hit = this.screenToPlanetHit(clientX, clientY, renderer, state, settings);
     if (!hit) return false;
 
-    const { ex, ey, ez, isMoon, moonIndex, dmgKey } = hit;
+    const { ex, ey, ez, isMoon, moonIndex, dmgKey, hitDist = 1.0 } = hit;
     const bodyId = state.body;
     const bClass = isMoon ? 'terra' : getBodyClass(bodyId);
 
@@ -740,14 +753,14 @@ export class WeaponsEngine {
         this.audio.beamStep(weaponId === 'freeze' ? 'freeze' : 'blackhole');
       } else {
         this.projectiles.push({
-          kind: weaponId === 'drill' ? 'drill' : weaponId,
+          kind: weaponId,
           bodyId,
           dmgKey,
           moonIndex: -1,
           spaghettify: true,
           ex, ey, ez,
           dist: 2.85,
-          speed: weaponId === 'drill' ? 5.6 : 4.8,
+          speed: 4.8,
           seed: Math.random() * 10,
         });
         this.audio.playLaunch(weaponId === 'nuke' ? 'nuke' : 'meteor');
@@ -773,7 +786,7 @@ export class WeaponsEngine {
         this.audio.beamStep('freeze');
         return true;
       }
-      if (weaponId === 'meteor' || weaponId === 'nuke' || weaponId === 'drill') {
+      if (weaponId === 'meteor' || weaponId === 'nuke') {
         // Phasing shock ripples
         this.stampCrater(dmgKey, ex, ey, ez, { rad: 0.28, burnAdd: 0.60, heatAdd: 0.85, crackRad: 0.52 });
         this.shockwaves.push({ ex, ey, ez, moonIndex: -1, radius: 0.06, maxRadius: 0.78, age: 0, life: 0.72, col: [96, 248, 226] });
@@ -788,13 +801,13 @@ export class WeaponsEngine {
       const st = this.getStarState(bodyId, true);
       if (weaponId === 'laser') {
         this.activeBeam = { kind: 'laser', ex, ey, ez, moonIndex: -1, until: performance.now() + 115 };
-        this.applyStarEnergy(bodyId, 0.042, 0.028, ex, ey, ez);
+        this.applyStarEnergy(bodyId, 0.0045, 0.0032, ex, ey, ez);
         this.audio.beamStep('laser');
         return true;
       }
       if (weaponId === 'freeze') {
         this.activeBeam = { kind: 'freeze', ex, ey, ez, moonIndex: -1, until: performance.now() + 115 };
-        this.applyStarEnergy(bodyId, -0.044, -0.028, ex, ey, ez);
+        this.applyStarEnergy(bodyId, -0.005, -0.0035, ex, ey, ez);
         this.audio.beamStep('freeze');
         return true;
       }
@@ -803,20 +816,16 @@ export class WeaponsEngine {
         this.audio.playLaunch(weaponId);
         return true;
       }
-      if (weaponId === 'drill') {
-        if (st.novaState === 'idle') this.triggerSupernova(bodyId, st);
-        return true;
-      }
       return false;
     }
 
     if (!isMoon && bClass === 'machine' && settings.atmos) {
-      this.shieldFlash = Math.min(1.2, this.shieldFlash + (weaponId === 'meteor' || weaponId === 'nuke' || weaponId === 'drill' ? 0.95 : 0.35));
+      this.shieldFlash = Math.min(1.2, this.shieldFlash + (weaponId === 'meteor' || weaponId === 'nuke' ? 0.95 : 0.35));
       this.audio.playShield();
     }
 
     if (weaponId === 'laser') {
-      this.activeBeam = { kind: 'laser', ex, ey, ez, moonIndex, until: performance.now() + 115 };
+      this.activeBeam = { kind: 'laser', ex, ey, ez, hitDist, moonIndex, until: performance.now() + 115 };
       this.stampCrater(dmgKey, ex, ey, ez, {
         rad: isMoon ? 0.14 : 0.088,
         burnAdd: 0.22,
@@ -824,37 +833,31 @@ export class WeaponsEngine {
         heatAdd: 1.0,
         meltFreeze: true,
       });
-      this.spawnSparks(ex, ey, ez, 6, bClass === 'crystal' ? 'crystal' : bClass === 'machine' ? 'spark' : 'fire', moonIndex);
+      this.spawnSparks(ex * hitDist, ey * hitDist, ez * hitDist, 6, bClass === 'crystal' ? 'crystal' : bClass === 'machine' ? 'spark' : 'fire', moonIndex);
       this.shakeAmp = Math.max(this.shakeAmp, 0.008);
       this.audio.beamStep('laser');
       return true;
     }
 
     if (weaponId === 'freeze') {
-      this.activeBeam = { kind: 'freeze', ex, ey, ez, moonIndex, until: performance.now() + 115 };
+      this.activeBeam = { kind: 'freeze', ex, ey, ez, hitDist, moonIndex, until: performance.now() + 115 };
       this.stampCrater(dmgKey, ex, ey, ez, {
         rad: isMoon ? 0.22 : 0.145,
         freezeAdd: 0.62,
       });
-      this.spawnSparks(ex, ey, ez, 6, bClass === 'lava' ? 'steam' : 'ice', moonIndex);
+      this.spawnSparks(ex * hitDist, ey * hitDist, ez * hitDist, 6, bClass === 'lava' ? 'steam' : 'ice', moonIndex);
       this.audio.beamStep('freeze');
       return true;
     }
 
     if (weaponId === 'meteor') {
-      this.projectiles.push({ kind: 'meteor', bodyId, dmgKey, moonIndex, isMoon, ex, ey, ez, dist: 2.95, speed: 4.5, seed: Math.random() * 10 });
+      this.projectiles.push({ kind: 'meteor', bodyId, dmgKey, moonIndex, isMoon, ex, ey, ez, hitDist, dist: 2.95, speed: 4.5, seed: Math.random() * 10 });
       this.audio.playLaunch('meteor');
       return true;
     }
 
     if (weaponId === 'nuke') {
-      this.projectiles.push({ kind: 'nuke', bodyId, dmgKey, moonIndex, isMoon, ex, ey, ez, dist: 2.65, speed: 5.9, seed: Math.random() * 10 });
-      this.audio.playLaunch('nuke');
-      return true;
-    }
-
-    if (weaponId === 'drill') {
-      this.projectiles.push({ kind: 'drill', bodyId, dmgKey, moonIndex, isMoon, ex, ey, ez, dist: 2.75, speed: 5.4, seed: Math.random() * 10 });
+      this.projectiles.push({ kind: 'nuke', bodyId, dmgKey, moonIndex, isMoon, ex, ey, ez, hitDist, dist: 2.65, speed: 5.9, seed: Math.random() * 10 });
       this.audio.playLaunch('nuke');
       return true;
     }
@@ -863,12 +866,12 @@ export class WeaponsEngine {
   }
 
   detonate(proj) {
-    const { kind, bodyId, dmgKey, moonIndex = -1, isMoon = false, ex, ey, ez } = proj;
+    const { kind, bodyId, dmgKey, moonIndex = -1, isMoon = false, ex, ey, ez, hitDist = 1.0 } = proj;
     const bClass = isMoon ? 'terra' : getBodyClass(bodyId);
     const targetKey = dmgKey || bodyId;
 
     if (!isMoon && bClass === 'star') {
-      this.applyStarEnergy(bodyId, kind === 'nuke' ? 0.34 : 0.24, kind === 'nuke' ? 0.22 : 0.16, ex, ey, ez);
+      this.applyStarEnergy(bodyId, kind === 'nuke' ? 0.18 : 0.11, kind === 'nuke' ? 0.11 : 0.07, ex, ey, ez);
       this.shockwaves.push({ ex, ey, ez, moonIndex: -1, radius: 0.06, maxRadius: 0.65, age: 0, life: 0.55, col: [140, 232, 255] });
       this.shakeAmp = Math.max(this.shakeAmp, 0.038);
       this.audio.playBoom(1.15, true);
@@ -893,8 +896,8 @@ export class WeaponsEngine {
         crackRad: isMoon ? 0.68 : 0.48,
         meltFreeze: true,
       });
-      this.shockwaves.push({ ex, ey, ez, moonIndex, radius: 0.05, maxRadius: 0.60, age: 0, life: 0.65, col: shockCol });
-      this.spawnSparks(ex, ey, ez, 38, sparkKind, moonIndex);
+      this.shockwaves.push({ ex, ey, ez, hitDist, moonIndex, radius: 0.05, maxRadius: 0.60, age: 0, life: 0.65, col: shockCol });
+      this.spawnSparks(ex * hitDist, ey * hitDist, ez * hitDist, 38, sparkKind, moonIndex);
       this.shakeAmp = Math.max(this.shakeAmp, 0.044);
       this.flashAlpha = Math.max(this.flashAlpha, 0.25);
       this.audio.playBoom(1.15, sparkKind === 'crystal' ? 'crystal' : 'meteor');
@@ -907,25 +910,12 @@ export class WeaponsEngine {
         crackRad: isMoon ? 0.80 : 0.56,
         meltFreeze: true,
       });
-      this.shockwaves.push({ ex, ey, ez, moonIndex, radius: 0.06, maxRadius: 0.92, age: 0, life: 0.82, col: shockCol });
-      this.shockwaves.push({ ex, ey, ez, moonIndex, radius: 0.02, maxRadius: 0.54, age: 0, life: 0.52, col: [255, 168, 62] });
-      this.spawnSparks(ex, ey, ez, 54, 'nuke', moonIndex);
+      this.shockwaves.push({ ex, ey, ez, hitDist, moonIndex, radius: 0.06, maxRadius: 0.92, age: 0, life: 0.82, col: shockCol });
+      this.shockwaves.push({ ex, ey, ez, hitDist, moonIndex, radius: 0.02, maxRadius: 0.54, age: 0, life: 0.52, col: [255, 168, 62] });
+      this.spawnSparks(ex * hitDist, ey * hitDist, ez * hitDist, 54, 'nuke', moonIndex);
       this.shakeAmp = Math.max(this.shakeAmp, 0.064);
       this.flashAlpha = Math.max(this.flashAlpha, 0.58);
       this.audio.playBoom(1.38, 'nuke');
-    } else if (kind === 'drill') {
-      this.stampCrater(targetKey, ex, ey, ez, {
-        rad: isMoon ? 0.19 : 0.125,
-        burnAdd: 0.65,
-        maxBurn: 1.5,
-        heatAdd: 0.95,
-        meltFreeze: true,
-      });
-      this.drills.push({ bodyId, dmgKey, moonIndex, isMoon, ex, ey, ez, age: 0, life: 3.8, tickAcc: 0, depth: 0.1 });
-      this.shockwaves.push({ ex, ey, ez, moonIndex, radius: 0.03, maxRadius: 0.34, age: 0, life: 0.42, col: [255, 186, 86] });
-      this.spawnSparks(ex, ey, ez, 20, sparkKind, moonIndex);
-      this.shakeAmp = Math.max(this.shakeAmp, 0.026);
-      this.audio.playDrillTick();
     }
   }
 
@@ -987,8 +977,8 @@ export class WeaponsEngine {
     if (st) {
       if (st.novaState === 'collapse') {
         st.novaTimer += d;
-        st.massScale = Math.max(0.18, st.massScale - d * 3.4);
-        if (st.novaTimer >= 0.42) {
+        st.massScale = Math.max(0.18, st.massScale - d * 1.65);
+        if (st.novaTimer >= 0.78) {
           st.novaState = 'remnant';
           st.novaTimer = 0;
           st.massScale = 0.22; // Dense Pulsar / Neutron core
@@ -1055,7 +1045,8 @@ export class WeaponsEngine {
           moonIndex: p.moonIndex,
         });
       }
-      if (p.dist <= (p.spaghettify ? 0.42 : 1.01)) {
+      const targetR = p.spaghettify ? 0.42 : (p.hitDist || 1.0) + 0.01;
+      if (p.dist <= targetR) {
         if (p.spaghettify) {
           this.bhSurge = clamp(this.bhSurge + 0.85, 0, 1.5);
           this.spawnSparks(p.ex * 0.45, p.ey * 0.45, p.ez * 0.45, 28, 'solar', -1);
@@ -1073,63 +1064,6 @@ export class WeaponsEngine {
       const t = s.age / s.life;
       if (t >= 1) this.shockwaves.splice(i, 1);
       else s.radius = s.maxRadius * (1 - Math.pow(1 - t, 2.2));
-    }
-
-    for (let i = this.drills.length - 1; i >= 0; i--) {
-      const dr = this.drills[i];
-      dr.age += d;
-      dr.tickAcc += d;
-      dr.depth = clamp(dr.age / dr.life, 0.08, 1.0);
-      const tKey = dr.dmgKey || dr.bodyId;
-      // Continuous geyser of sparks and hot ejecta blasting up out of the borehole
-      if (Math.random() < 0.82) {
-        const surf = 1.02 - dr.depth * 0.25;
-        this.particles.push({
-          ex: dr.ex * surf,
-          ey: dr.ey * surf,
-          ez: dr.ez * surf,
-          vx: dr.ex * (0.95 + Math.random() * 0.85) + (Math.random() - 0.5) * 0.45,
-          vy: dr.ey * (0.95 + Math.random() * 0.85) + (Math.random() - 0.5) * 0.45,
-          vz: dr.ez * (0.95 + Math.random() * 0.85) + (Math.random() - 0.5) * 0.45,
-          age: 0,
-          life: 0.44,
-          col: Math.random() > 0.4 ? [255, 220, 128] : [255, 112, 34],
-          size: Math.random() > 0.65 ? 2 : 1,
-          moonIndex: dr.moonIndex,
-        });
-      }
-      // Step-by-step slow deep burrowing pulse every ~0.18s
-      if (dr.tickAcc >= 0.18) {
-        dr.tickAcc -= 0.18;
-        this.stampCrater(tKey, dr.ex, dr.ey, dr.ez, {
-          rad: (dr.isMoon ? 0.20 : 0.115) + dr.depth * (dr.isMoon ? 0.12 : 0.075),
-          burnAdd: 0.28,
-          maxBurn: 2.45,
-          heatAdd: 0.95,
-          crackRad: dr.depth > 0.55 ? (dr.isMoon ? 0.54 : 0.36) : 0,
-          meltFreeze: true,
-        });
-        this.shakeAmp = Math.max(this.shakeAmp, 0.015 + dr.depth * 0.015);
-        this.audio.playDrillTick();
-      }
-      // Core Breach Detonation when drill reaches planetary core!
-      if (dr.age >= dr.life) {
-        this.stampCrater(tKey, dr.ex, dr.ey, dr.ez, {
-          rad: dr.isMoon ? 0.44 : 0.28,
-          burnAdd: 1.25,
-          maxBurn: 2.5,
-          heatAdd: 1.0,
-          crackRad: dr.isMoon ? 0.88 : 0.68,
-          meltFreeze: true,
-        });
-        this.shockwaves.push({ ex: dr.ex, ey: dr.ey, ez: dr.ez, moonIndex: dr.moonIndex, radius: 0.04, maxRadius: 0.96, age: 0, life: 0.84, col: [255, 214, 118] });
-        this.shockwaves.push({ ex: dr.ex, ey: dr.ey, ez: dr.ez, moonIndex: dr.moonIndex, radius: 0.02, maxRadius: 0.58, age: 0, life: 0.54, col: [255, 96, 36] });
-        this.spawnSparks(dr.ex, dr.ey, dr.ez, 56, 'nuke', dr.moonIndex);
-        this.audio.playBoom(1.52, 'nuke');
-        this.shakeAmp = Math.max(this.shakeAmp, 0.068);
-        this.flashAlpha = Math.max(this.flashAlpha, 0.52);
-        this.drills.splice(i, 1);
-      }
     }
 
     for (let i = this.particles.length - 1; i >= 0; i--) {
@@ -1260,6 +1194,10 @@ export class WeaponsEngine {
       ? renderer.lastMoonHits.find((h) => h.index === idx) || null
       : null;
 
+    const surfaceZ = (v, mHit) => (mHit
+      ? (mHit.zCenter !== undefined ? mHit.zCenter : mHit.z - (mHit.rUnit || 0.1)) + v.vz * (mHit.rUnit || 0.15)
+      : v.vz);
+
     for (const s of this.shockwaves) {
       const mHit = getMoonHit(s.moonIndex ?? -1);
       const fade = 1 - s.age / s.life;
@@ -1271,52 +1209,40 @@ export class WeaponsEngine {
       const bx = s.ey * tz - s.ez * ty, by = s.ez * tx - s.ex * tz, bz = s.ex * ty - s.ey * tx;
       const cosA = Math.cos(s.radius), sinA = Math.sin(s.radius);
 
+      const sDist = s.hitDist || 1.02;
       for (let k = 0; k < steps; k++) {
         const a = (k / steps) * Math.PI * 2;
         const ca = Math.cos(a) * sinA, sa = Math.sin(a) * sinA;
         const px = s.ex * cosA + tx * ca + bx * sa;
         const py = s.ey * cosA + ty * ca + by * sa;
         const pz = s.ez * cosA + tz * ca + bz * sa;
-        const v = this.localToView(px * 1.02, py * 1.02, pz * 1.02, state, settings, cx, cy, R, mHit);
-        if (v.vz > -0.15) drawDisk(v.sx, v.sy, v.vz + 0.1 + (mHit ? mHit.z : 0), 1.5, s.col, fade * 0.92);
+        const v = this.localToView(px * sDist, py * sDist, pz * sDist, state, settings, cx, cy, R, mHit);
+        if (v.vz > -0.15) drawDisk(v.sx, v.sy, surfaceZ(v, mHit) + 0.06, 1.5, s.col, fade * 0.92);
       }
     }
 
     for (const p of this.projectiles) {
       const mHit = getMoonHit(p.moonIndex ?? -1);
       const v = this.localToView(p.ex * p.dist, p.ey * p.dist, p.ez * p.dist, state, settings, cx, cy, R, mHit);
-      const isDrill = p.kind === 'drill';
       const isNuke = p.kind === 'nuke';
-      const col = isDrill ? [182, 248, 255] : isNuke ? [255, 252, 236] : [255, 206, 108];
-      const halo = isDrill ? [64, 198, 255] : isNuke ? [255, 118, 48] : [238, 72, 24];
-      const zP = v.vz + 0.5 + (mHit ? mHit.z : 0);
+      const col = isNuke ? [255, 252, 236] : [255, 206, 108];
+      const halo = isNuke ? [255, 118, 48] : [238, 72, 24];
+      const zP = surfaceZ(v, mHit) + 0.14;
       drawDisk(v.sx, v.sy, zP, p.kind === 'meteor' ? 5.2 : 3.8, halo, 0.72);
       drawDisk(v.sx, v.sy, zP + 0.05, p.kind === 'meteor' ? 2.8 : 2.1, col, 1.0);
-    }
-
-    for (const dr of this.drills) {
-      const mHit = getMoonHit(dr.moonIndex ?? -1);
-      const depthDist = 1.03 - dr.depth * 0.44;
-      const v = this.localToView(dr.ex * depthDist, dr.ey * depthDist, dr.ez * depthDist, state, settings, cx, cy, R, mHit);
-      if (v.vz < -0.15) continue;
-      const zOff = (mHit ? mHit.z : 0) + v.vz;
-      const baseR = mHit ? mHit.r : R;
-      const pulse = 0.8 + 0.2 * Math.sin(dr.age * 28);
-      const rPod = Math.max(2.6, baseR * 0.055 * (1 - dr.depth * 0.35));
-      drawDisk(v.sx, v.sy, zOff + 0.45, rPod * 1.9 * pulse, [255, 112, 32], 0.75);
-      drawDisk(v.sx, v.sy, zOff + 0.50, rPod, [255, 244, 178], 1.0);
-      drawDisk(v.sx, v.sy, zOff + 0.52, Math.max(1.2, rPod * 0.48), [128, 248, 255], 1.0);
     }
 
     if (this.activeBeam) {
       const b = this.activeBeam;
       const mHit = getMoonHit(b.moonIndex ?? -1);
-      const v = this.localToView(b.ex, b.ey, b.ez, state, settings, cx, cy, R, mHit);
+      const bD = b.hitDist || 1.0;
+      const v = this.localToView(b.ex * bD, b.ey * bD, b.ez * bD, state, settings, cx, cy, R, mHit);
       const startX = -12, startY = Math.round(bh * 0.16);
       const endX = v.sx, endY = v.sy;
       const dx = endX - startX, dy = endY - startY;
       const isGhostPhase = Boolean(b.phaseThrough);
       const isBH = b.bodyClass === 'blackhole';
+      const beamZ = mHit ? surfaceZ(v, mHit) + 0.14 : 5.0;
 
       const outerCol = isGhostPhase
         ? [72, 248, 224]
@@ -1348,20 +1274,21 @@ export class WeaponsEngine {
           const bx = startX + dx * t;
           const by = startY + dy * t;
           const alphaScale = t > 1.0 ? 0.52 : 0.38;
-          drawDisk(bx, by, t > 1.0 ? -1.5 : 5, 3.8, outerCol, alphaScale);
-          drawDisk(bx, by, t > 1.0 ? -1.4 : 5.1, 2.1, midCol, t > 1.0 ? 0.72 : 0.90);
-          drawDisk(bx, by, t > 1.0 ? -1.3 : 5.2, 0.95, coreCol, t > 1.0 ? 0.80 : 1.0);
+          const bZ = t > 1.0 ? -1.5 : beamZ;
+          drawDisk(bx, by, bZ, 3.8, outerCol, alphaScale);
+          drawDisk(bx, by, bZ + 0.04, 2.1, midCol, t > 1.0 ? 0.72 : 0.90);
+          drawDisk(bx, by, bZ + 0.08, 0.95, coreCol, t > 1.0 ? 0.80 : 1.0);
           if (b.kind === 'freeze' && s % 6 === 0) {
             const perpLen = Math.hypot(dx, dy) || 1;
             const nx = -dy / perpLen, ny = dx / perpLen;
             const sw = Math.sin(t * 26 + state.time * 16) * 4.5;
-            drawDisk(bx + nx * sw, by + ny * sw, 5.3, 1.3, [215, 248, 255], 0.85);
+            drawDisk(bx + nx * sw, by + ny * sw, bZ + 0.10, 1.3, [215, 248, 255], 0.85);
           }
         }
         // Impact corona + star flare spikes
-        drawDisk(endX, endY, 5.4, 7.2, outerCol, 0.38);
-        drawDisk(endX, endY, 5.5, 4.4, midCol, 0.78);
-        drawDisk(endX, endY, 5.8, 2.2, coreCol, 1.0);
+        drawDisk(endX, endY, beamZ + 0.12, 7.2, outerCol, 0.38);
+        drawDisk(endX, endY, beamZ + 0.14, 4.4, midCol, 0.78);
+        drawDisk(endX, endY, beamZ + 0.16, 2.2, coreCol, 1.0);
         if (isGhostPhase) {
           const exitX = startX + dx * 1.65, exitY = startY + dy * 1.65;
           drawDisk(exitX, exitY, -1.2, 4.2, outerCol, 0.55);
@@ -1373,7 +1300,7 @@ export class WeaponsEngine {
       const mHit = getMoonHit(pt.moonIndex ?? -1);
       const fade = 1 - pt.age / pt.life;
       const v = this.localToView(pt.ex, pt.ey, pt.ez, state, settings, cx, cy, R, mHit);
-      drawDisk(v.sx, v.sy, v.vz + 0.25 + (mHit ? mHit.z : 0), pt.size, pt.col, clamp(fade * 1.2, 0.1, 1.0));
+      drawDisk(v.sx, v.sy, surfaceZ(v, mHit) + 0.10, pt.size, pt.col, clamp(fade * 1.2, 0.1, 1.0));
     }
 
     if (this.flashAlpha > 0.02) {

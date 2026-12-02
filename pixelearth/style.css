@@ -152,9 +152,7 @@ body {
 }
 
 .weapon-btn {
-  display: flex;
-  align-items: center;
-  gap: 9px;
+  display: block;
   width: 100%;
   padding: 6px 8px;
   background: var(--ui-btn-bg);
@@ -177,13 +175,6 @@ body {
   background: var(--ui-accent);
   border-color: var(--ui-accent);
   color: var(--ui-accent-text);
-}
-
-.weapon-icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  image-rendering: pixelated;
 }
 
 .weapons-footer {

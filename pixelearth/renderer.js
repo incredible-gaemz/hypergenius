@@ -25,7 +25,7 @@ import { SUN_H, SUN_W } from './sunData.js';
 import { T1_H, T1_W } from './trappistData.js';
 import { URANUS_H, URANUS_W } from './uranusData.js';
 import { VENUS_H, VENUS_W } from './venusData.js';
-import { DMG_H, DMG_W, getBodyClass } from './weapons.js';
+import { DMG_H, DMG_W, getBodyClass, getCustomSpinMul } from './weapons.js';
 
 // Randomized 3D orbital planes (inclination + ascending node longitude) for Jupiter & Saturn moons
 const GALILEAN_MOONS = [
@@ -1714,10 +1714,10 @@ export class EarthRenderer {
     }
   }
 
-  applyPlanetDamagePass(dmg, bClass, shieldFlash, pal, settings, pCx, pCy, pR, pFz, pDepthScale, cosVY, sinVY, cosP, sinP, cosT, sinT, cosS, sinS, sunEx, sunEy, sunEz, isMoon = false) {
+  applyPlanetDamagePass(dmg, bClass, shieldFlash, pal, settings, pCx, pCy, pR, pFz, pDepthScale, cosVY, sinVY, cosP, sinP, cosT, sinT, cosS, sinS, sunEx, sunEy, sunEz, isMoon = false, isCustom = false) {
     const { bw, bh, u32, zBuf } = this;
     const { burn, heat, freeze, crack } = dmg;
-    const rPx = Math.ceil(pR + 2);
+    const rPx = isCustom ? Math.ceil(pR * 1.28) : Math.ceil(pR + 2);
     const minX = Math.max(0, Math.floor(pCx - rPx));
     const maxX = Math.min(bw - 1, Math.ceil(pCx + rPx));
     const minY = Math.max(0, Math.floor(pCy - rPx));
@@ -1736,24 +1736,33 @@ export class EarthRenderer {
       for (let px = minX; px <= maxX; px++) {
         const dx = px + 0.5 - pCx;
         const rSq = dx * dx + dySq;
-        if (rSq > pRSq) continue;
-        // Skip foreground moons or rings sitting clearly in front of the surface
-        if (zBuf[rowOff + px] > pFz + pDepthScale + 0.08) continue;
-        if (zBuf[rowOff + px] < pFz - 0.1) continue;
+        const zVal = zBuf[rowOff + px];
+        if (isCustom) {
+          if (zVal <= -10) continue;
+        } else {
+          if (rSq > pRSq) continue;
+          // Skip foreground moons or rings sitting clearly in front of the surface
+          if (zVal > pFz + pDepthScale + 0.08) continue;
+          if (zVal < pFz - 0.1) continue;
+        }
 
         const nx = dx / pR;
         const ny = dy / pR;
         const rNormSq = rSq / pRSq;
-        const nz = Math.sqrt(Math.max(0, 1 - rNormSq));
+        const nz = isCustom ? zVal / Math.max(0.1, pDepthScale) : Math.sqrt(Math.max(0, 1 - rNormSq));
         const wy1 = ny * cosP + nz * sinP;
         const wz1 = -ny * sinP + nz * cosP;
         const wx = nx * cosVY + wz1 * sinVY;
         const wz = -nx * sinVY + wz1 * cosVY;
         const wy = wy1;
         const ex0 = wx * cosT - wy * sinT;
-        const ey = wx * sinT + wy * cosT;
-        const ex = ex0 * cosS + wz * sinS;
-        const ez = -ex0 * sinS + wz * cosS;
+        const eyRaw = wx * sinT + wy * cosT;
+        const exRaw = ex0 * cosS + wz * sinS;
+        const ezRaw = -ex0 * sinS + wz * cosS;
+        const vLen = isCustom ? (Math.hypot(exRaw, eyRaw, ezRaw) || 1) : 1;
+        const ex = exRaw / vLen;
+        const ey = eyRaw / vLen;
+        const ez = ezRaw / vLen;
 
         const latRad = Math.asin(clamp(ey, -1, 1));
         const lonRad = Math.atan2(ex, ez);
@@ -1793,12 +1802,17 @@ export class EarthRenderer {
         const rNorm = Math.sqrt(rNormSq);
         const carveDepth = Math.min(0.42, Math.max(0, bVal - 0.34) * 0.19 + cVal * 0.025);
         const carveCut = 1.0 - carveDepth;
-        if (!isFluid && bVal > 0.42 && rNorm > carveCut) {
+        const holeCarve = isCustom
+          ? (!isFluid && bVal > 1.25)
+          : (!isFluid && bVal > 0.42 && rNorm > carveCut);
+        if (holeCarve) {
           u32[rowOff + px] = packABGR(pal.spaceBg[0], pal.spaceBg[1], pal.spaceBg[2]);
           zBuf[rowOff + px] = -99;
           continue;
         }
-        const limbLip = !isFluid && bVal > 0.42 && rNorm > carveCut - 0.035;
+        const limbLip = isCustom
+          ? (!isFluid && bVal > 1.05)
+          : (!isFluid && bVal > 0.42 && rNorm > carveCut - 0.035);
 
         const bayer = settings.dither ? BAYER_4X4[py4 + (px & 3)] / 16 - 0.5 : 0;
         const cur = u32[rowOff + px];
@@ -2339,7 +2353,7 @@ export class EarthRenderer {
           }
 
           const dist = Math.sqrt(rSq) - pR;
-          const rimFactor = 1 - dist / atmosPad;
+          let effRim = 1 - dist / atmosPad;
           const limbx = dx / pR;
           const limby = dy / pR;
           let limbNdotL = settings.lighting
@@ -2353,30 +2367,41 @@ export class EarthRenderer {
             const rLimb = Math.sqrt(rSq);
             const lx = dx / rLimb;
             const ly = dy / rLimb;
-            const lwy = ly * cosP;
-            const lwz1 = -ly * sinP;
-            const lwx = lx * cosVY + lwz1 * sinVY;
-            const lwz = -lx * sinVY + lwz1 * cosVY;
-            const lex0 = lwx * cosT - lwy * sinT;
-            const ley = lwx * sinT + lwy * cosT;
-            const lex = lex0 * cosS + lwz * sinS;
-            const lez = -lex0 * sinS + lwz * cosS;
-            const lLat = Math.asin(clamp(ley, -1, 1));
-            const lLon = Math.atan2(lex, lez);
-            const dX = ((Math.floor((lLon / (Math.PI * 2) + 0.5) * DMG_W) % DMG_W) + DMG_W) % DMG_W;
-            const dY = clamp(Math.floor((0.5 - lLat / Math.PI) * DMG_H), 0, DMG_H - 1);
-            const dI = dY * DMG_W + dX;
-            const bLoc = activeDmg.burn[dI];
-            const hLoc = activeDmg.heat[dI];
-            const fLoc = activeDmg.freeze[dI];
+            const sampleLimbDmg = (nxS, nyS, nzS) => {
+              const swy = nyS * cosP + nzS * sinP;
+              const swz1 = -nyS * sinP + nzS * cosP;
+              const swx = nxS * cosVY + swz1 * sinVY;
+              const swz = -nxS * sinVY + swz1 * cosVY;
+              const sex0 = swx * cosT - swy * sinT;
+              const sey = swx * sinT + swy * cosT;
+              const sex = sex0 * cosS + swz * sinS;
+              const sez = -sex0 * sinS + swz * cosS;
+              const sLat = Math.asin(clamp(sey, -1, 1));
+              const sLon = Math.atan2(sex, sez);
+              const sdX = ((Math.floor((sLon / (Math.PI * 2) + 0.5) * DMG_W) % DMG_W) + DMG_W) % DMG_W;
+              const sdY = clamp(Math.floor((0.5 - sLat / Math.PI) * DMG_H), 0, DMG_H - 1);
+              return [sdY * DMG_W + sdX, sex, sey, sez];
+            };
+
+            const [dI0, lex, ley, lez] = sampleLimbDmg(lx, ly, 0);
+            const [dIFwd] = sampleLimbDmg(lx * 0.92, ly * 0.92, 0.39);
+            const bLoc = Math.max(activeDmg.burn[dI0], activeDmg.burn[dIFwd]);
+            const hLoc = Math.max(activeDmg.heat[dI0], activeDmg.heat[dIFwd]);
+            const fLoc = Math.max(activeDmg.freeze[dI0], activeDmg.freeze[dIFwd]);
+            const cLoc = Math.max(activeDmg.crack[dI0], activeDmg.crack[dIFwd]);
+
+            if (activeBodyClass !== 'gas' && activeBodyClass !== 'ghost' && (bLoc > 0.22 || cLoc > 0.28)) {
+              // Stripped vacuum gap: no floating atmosphere arc over blasted/carved solid horizon!
+              continue;
+            }
+            if (bLoc > 0.08 && activeBodyClass !== 'gas' && activeBodyClass !== 'ghost') {
+              effRim *= clamp(1 - (bLoc - 0.08) / 0.14, 0, 1);
+            }
 
             if (fLoc > 0.14 && fLoc > bLoc * 0.8) {
               pxAtmosCol = mixRgb(pxAtmosCol, [202, 246, 255], clamp(fLoc * 1.1, 0, 0.92));
               plumeBoost = fLoc * 0.25;
-            } else if (bLoc > 0.62 && hLoc < 0.12 && activeBodyClass !== 'gas' && activeBodyClass !== 'ghost' && rimFactor < 0.74) {
-              // Atmospheric blow-off: dead craters punch dark gaps straight through upper sky halo!
-              continue;
-            } else if (hLoc > 0.12 || bLoc > 0.16) {
+            } else if (hLoc > 0.12 || bLoc > 0.12) {
               const hotCol = activeBodyClass === 'machine'
                 ? [116, 244, 255]
                 : activeBodyClass === 'crystal'
@@ -2387,14 +2412,17 @@ export class EarthRenderer {
                       ? [112, 255, 224]
                       : hLoc > 0.34 ? [255, 198, 92] : [238, 86, 36];
               const plumeWave = noise3D(lex * 7.2 - solarT * 0.5, ley * 7.2, lez * 7.2);
-              const plumeIntensity = clamp(hLoc * 0.95 + bLoc * 0.45 + (plumeWave - 0.4) * 0.35, 0, 1);
+              const plumeIntensity = clamp(hLoc * 0.95 + bLoc * 0.55 + (plumeWave - 0.4) * 0.35, 0, 1);
               pxAtmosCol = mixRgb(pxAtmosCol, hotCol, plumeIntensity);
               plumeBoost = hLoc * 0.78 + Math.min(1.0, bLoc) * 0.24;
             }
           }
 
           limbNdotL = clamp(limbNdotL + plumeBoost, 0.08, 1.25);
-          const glow = rimFactor * limbNdotL;
+          const dmgAtten = (activeDmg && activeDmg.hasAny && globalFreeze <= globalBurn)
+            ? clamp(1 - dmgFrac * 1.15 + globalHeat * 0.30, 0.05, 1.0)
+            : 1.0;
+          const glow = effRim * limbNdotL * dmgAtten;
           if (glow + bayer * 0.25 > 0.28) {
             const blend = clamp(glow * 0.72, 0.18, 0.90);
             const [ar, ag, ab] = pxAtmosCol;
@@ -2404,7 +2432,7 @@ export class EarthRenderer {
               Math.round(sg + (ag - sg) * blend),
               Math.round(sb + (ab - sb) * blend)
             );
-            zBuf[rowOff + px] = pFz; // Atmosphere sits at limb plane
+            zBuf[rowOff + px] = -9.5; // Keep outer sky translucent so moons behind rim remain visible
           }
           continue;
         }
@@ -4167,6 +4195,8 @@ export class EarthRenderer {
             sy: mSy,
             r: mPxR,
             z: mfz + mRUnit,
+            zCenter: mfz,
+            rUnit: mRUnit,
             cosM,
             sinM,
           });
@@ -4187,10 +4217,16 @@ export class EarthRenderer {
 
     // 3d. Persistent 3D Planet Destruction Cratering / Magma / Cryo Glaze + Live Weapon Effects
     if (pVisible && activeDmg && activeDmg.hasAny && !isBlackHole && !starCfg) {
+      const customSpin = getCustomSpinMul(state.body);
+      const isCustomDmg = customSpin !== null;
+      const effSpin = isCustomDmg ? state.earthSpin * customSpin : state.earthSpin;
+      const cSD = Math.cos(effSpin), sSD = Math.sin(effSpin);
+      const sEx = sx0 * cSD + sunWz * sSD;
+      const sEz = -sx0 * sSD + sunWz * cSD;
       this.applyPlanetDamagePass(
         activeDmg, activeBodyClass, weapons ? weapons.shieldFlash : 0,
         pal, settings, pCx, pCy, pR, pFz, pDepthScale,
-        cosVY, sinVY, cosP, sinP, cosT, sinT, cosS, sinS, sunEx, sunEy, sunEz, false
+        cosVY, sinVY, cosP, sinP, cosT, sinT, cSD, sSD, sEx, sy0, sEz, false, isCustomDmg
       );
     }
     if (weapons) {

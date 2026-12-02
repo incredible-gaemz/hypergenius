@@ -219,15 +219,6 @@ const btnSfx = document.getElementById('btnSfx');
 let weaponsOpen = false;
 let activeWeapon = 'orbit';
 
-const WEAPON_SVGS = {
-  orbit: `<svg class="weapon-icon" viewBox="0 0 8 8" fill="none"><rect x="2" y="2" width="4" height="4" fill="currentColor"/><rect x="0" y="3" width="1" height="2" fill="currentColor"/><rect x="7" y="3" width="1" height="2" fill="currentColor"/><rect x="3" y="0" width="2" height="1" fill="currentColor"/><rect x="3" y="7" width="2" height="1" fill="currentColor"/></svg>`,
-  laser: `<svg class="weapon-icon" viewBox="0 0 8 8" fill="none"><rect x="0" y="1" width="2" height="2" fill="currentColor"/><rect x="2" y="2" width="2" height="2" fill="currentColor"/><rect x="4" y="4" width="2" height="2" fill="currentColor"/><rect x="5" y="5" width="3" height="3" fill="#ff5e3a"/></svg>`,
-  meteor: `<svg class="weapon-icon" viewBox="0 0 8 8" fill="none"><rect x="1" y="1" width="2" height="1" fill="#fb923c"/><rect x="2" y="2" width="2" height="2" fill="#facc15"/><rect x="3" y="3" width="4" height="4" fill="currentColor"/><rect x="4" y="4" width="2" height="2" fill="#f97316"/></svg>`,
-  nuke: `<svg class="weapon-icon" viewBox="0 0 8 8" fill="none"><rect x="1" y="1" width="6" height="2" fill="#facc15"/><rect x="2" y="0" width="4" height="1" fill="currentColor"/><rect x="3" y="3" width="2" height="4" fill="currentColor"/><rect x="2" y="6" width="4" height="2" fill="#fb923c"/></svg>`,
-  freeze: `<svg class="weapon-icon" viewBox="0 0 8 8" fill="none"><rect x="3" y="0" width="2" height="8" fill="#7dd3fc"/><rect x="0" y="3" width="8" height="2" fill="#7dd3fc"/><rect x="2" y="2" width="4" height="4" fill="currentColor"/></svg>`,
-  vortex: `<svg class="weapon-icon" viewBox="0 0 8 8" fill="none"><rect x="1" y="1" width="6" height="6" fill="#2dd4bf"/><rect x="2" y="2" width="4" height="4" fill="#a855f7"/><rect x="3" y="3" width="2" height="2" fill="#05070d"/></svg>`,
-};
-
 function syncIntegrityUI(pct = weapons.getIntactPct(state.body)) {
   integrityPctEl.textContent = `${pct}%`;
   integrityFillEl.style.width = `${pct}%`;
@@ -257,7 +248,7 @@ for (const w of WEAPONS) {
   btn.dataset.weapon = w.id;
   btn.title = w.hint;
   btn.setAttribute('aria-pressed', String(w.id === activeWeapon));
-  btn.innerHTML = `${WEAPON_SVGS[w.id] || ''}<span>${w.name}</span>`;
+  btn.textContent = w.name;
   btn.addEventListener('click', () => {
     selectWeapon(w.id);
   });
