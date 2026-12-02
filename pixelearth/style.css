@@ -439,6 +439,45 @@ dialog.system-dialog::backdrop {
   color: var(--ui-text);
 }
 
+.system-tabs {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 5px;
+}
+
+.sys-tab-btn {
+  height: 24px;
+  padding: 0 4px;
+  background: var(--ui-btn-bg);
+  color: var(--ui-muted);
+  border: 2px solid var(--ui-border);
+  border-radius: 0;
+  font-family: 'Silkscreen', monospace;
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.sys-tab-btn:hover {
+  color: var(--ui-text);
+  border-color: var(--ui-text);
+}
+
+.sys-tab-btn[aria-selected="true"] {
+  background: var(--ui-accent);
+  border-color: var(--ui-accent);
+  color: var(--ui-accent-text);
+}
+
+.sys-tab-btn:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+
 .system-canvas {
   display: block;
   width: 100%;

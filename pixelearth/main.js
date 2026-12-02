@@ -9,6 +9,7 @@ import { EarthRenderer } from './renderer.js';
 import { buildSaturnMap } from './saturnData.js';
 import { SolarSystemView } from './solarSystem.js';
 import { buildSunMap } from './sunData.js';
+import { ALL_BODY_DEFS, STAR_SYSTEMS, SYSTEM_BY_ID } from './systemsData.js';
 import { buildUranusMap } from './uranusData.js';
 import { buildVenusMap } from './venusData.js';
 
@@ -141,7 +142,9 @@ for (const t of tabs) {
 
 function applyPaletteUI() {
   const pal = PALETTE_BY_ID[settings.palette] || PALETTES[0];
-  const themed = getPaletteForBody(pal, state.body);
+  const def = ALL_BODY_DEFS[state.body];
+  const baseBody = (def && def.exo) ? def.exo.base : state.body;
+  const themed = getPaletteForBody(pal, baseBody);
   const root = document.documentElement;
   root.style.setProperty('--ui-bg', themed.ui.bg);
   root.style.setProperty('--ui-border', themed.ui.border);
@@ -161,8 +164,10 @@ const swatchButtons = new Map();
 function renderPaletteGrid() {
   paletteGrid.innerHTML = '';
   swatchButtons.clear();
+  const def = ALL_BODY_DEFS[state.body];
+  const baseBody = (def && def.exo) ? def.exo.base : state.body;
   for (const p of PALETTES) {
-    const themed = getPaletteForBody(p, state.body);
+    const themed = getPaletteForBody(p, baseBody);
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'swatch-btn';
@@ -331,6 +336,8 @@ btnPlayPause.addEventListener('click', () => {
 });
 
 const systemDialog = document.getElementById('systemDialog');
+const systemTitle = document.getElementById('systemTitle');
+const systemTabsEl = document.getElementById('systemTabs');
 const systemCanvas = document.getElementById('systemCanvas');
 const systemStatus = document.getElementById('systemStatus');
 const btnCloseSystem = document.getElementById('btnCloseSystem');
@@ -348,8 +355,42 @@ const BODY_LABELS = {
   sun: 'Sun',
 };
 
+let activeSystemId = 'sol';
+const sysTabButtons = new Map();
+
+function selectSystemTab(systemId) {
+  const sys = SYSTEM_BY_ID[systemId] || STAR_SYSTEMS[0];
+  activeSystemId = sys.id;
+  systemTitle.textContent = sys.title;
+  for (const [id, btn] of sysTabButtons) {
+    btn.setAttribute('aria-selected', String(id === sys.id));
+  }
+  solarView.setSystem(sys.id);
+  updateSystemStatus(null);
+}
+
+for (const sys of STAR_SYSTEMS) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'sys-tab-btn';
+  btn.setAttribute('role', 'tab');
+  btn.setAttribute('aria-selected', String(sys.id === 'sol'));
+  btn.textContent = sys.label;
+  btn.addEventListener('click', () => {
+    selectSystemTab(sys.id);
+  });
+  systemTabsEl.appendChild(btn);
+  sysTabButtons.set(sys.id, btn);
+}
+
+function getEffectiveBody(bodyId) {
+  const def = ALL_BODY_DEFS[bodyId];
+  return (def && def.exo) ? def.exo.base : bodyId;
+}
+
 function syncBodyUI() {
-  const body = state.body;
+  const def = ALL_BODY_DEFS[state.body];
+  const body = getEffectiveBody(state.body);
   const isEarth = body === 'earth';
   const isMercury = body === 'mercury';
   const isVenus = body === 'venus';
@@ -361,7 +402,8 @@ function syncBodyUI() {
   const isPluto = body === 'pluto';
   const isSun = body === 'sun';
 
-  tabEarth.textContent = BODY_LABELS[body] || 'Planet';
+  const displayName = (def && def.name) || BODY_LABELS[state.body] || 'Planet';
+  tabEarth.textContent = displayName;
   tabSky.hidden = !isEarth;
   tabRow.classList.toggle('two-tabs', !isEarth);
 
@@ -394,85 +436,66 @@ function syncBodyUI() {
   if (!isEarth && tabSky.getAttribute('aria-selected') === 'true') {
     tabs[0].btn.click();
   }
-  document.title = isEarth ? 'PixelEarth' : `PixelEarth - ${BODY_LABELS[body] || body}`;
+  document.title = state.body === 'earth' ? 'PixelEarth' : `PixelEarth - ${displayName}`;
   renderPaletteGrid();
   applyPaletteUI();
-  solarView.setState(body, settings.palette);
+  solarView.setState(state.body, settings.palette, (def && def.systemId) || activeSystemId);
 }
 
-function switchBody(bodyId) {
-  if (bodyId === 'mercury' && !renderer.mercuryMap) {
-    renderer.setMercuryMap(buildMercuryMap());
-  } else if (bodyId === 'venus' && !renderer.venusMap) {
-    renderer.setVenusMap(buildVenusMap());
-  } else if (bodyId === 'mars' && !renderer.marsMap) {
-    renderer.setMarsMap(buildMarsMap());
-  } else if (bodyId === 'jupiter' && !renderer.jupiterMap) {
-    renderer.setJupiterMap(buildJupiterMap());
-  } else if (bodyId === 'saturn' && !renderer.saturnMap) {
-    renderer.setSaturnMap(buildSaturnMap());
-  } else if (bodyId === 'uranus' && !renderer.uranusMap) {
-    renderer.setUranusMap(buildUranusMap());
-  } else if (bodyId === 'neptune' && !renderer.neptuneMap) {
-    renderer.setNeptuneMap(buildNeptuneMap());
-  } else if (bodyId === 'pluto' && !renderer.plutoMap) {
-    renderer.setPlutoMap(buildPlutoMap());
-  } else if (bodyId === 'sun' && !renderer.sunMap) {
-    renderer.setSunMap(buildSunMap());
-  }
-  state.body = bodyId;
-  state.velYaw = 0;
-  state.velPitch = 0;
-  state.earthSpin = 0;
-  if (bodyId === 'mercury') {
+function applyBodyPreset(bodyId) {
+  const def = ALL_BODY_DEFS[bodyId];
+  const exo = def && def.exo ? def.exo : null;
+  const baseId = exo ? exo.base : bodyId;
+
+  if (baseId === 'mercury') {
     state.viewYaw = 0.25;
     state.viewPitch = 0.18;
     settings.tilt = 0;
     settings.spinSpeed = 0.35;
     settings.zoom = 1.0;
-  } else if (bodyId === 'venus') {
+  } else if (baseId === 'venus') {
     state.viewYaw = 0.35;
     state.viewPitch = 0.20;
     settings.tilt = 2.6;
     settings.spinSpeed = -0.25;
     settings.zoom = 1.0;
-  } else if (bodyId === 'mars') {
+  } else if (baseId === 'mars') {
     state.viewYaw = 1.05;
     state.viewPitch = 0.22;
     settings.tilt = 25.2;
     settings.spinSpeed = 0.34;
     settings.zoom = 1.0;
-  } else if (bodyId === 'jupiter') {
+  } else if (baseId === 'jupiter') {
     state.viewYaw = -0.55;
     state.viewPitch = 0.16;
     settings.tilt = 3.1;
     settings.spinSpeed = 0.75;
     settings.zoom = 0.78;
-  } else if (bodyId === 'saturn') {
+  } else if (baseId === 'saturn') {
     state.viewYaw = 0.32;
     state.viewPitch = 0.32;
     settings.tilt = 26.7;
     settings.spinSpeed = 0.68;
     settings.zoom = 0.65;
-  } else if (bodyId === 'uranus') {
+  } else if (baseId === 'uranus') {
     state.viewYaw = 0.65;
     state.viewPitch = 0.20;
     settings.tilt = 97.8;
     settings.spinSpeed = -0.45;
     settings.zoom = 0.68;
-  } else if (bodyId === 'neptune') {
+  } else if (baseId === 'neptune') {
     state.viewYaw = -0.42;
     state.viewPitch = 0.22;
     settings.tilt = 28.3;
     settings.spinSpeed = 0.62;
     settings.zoom = 0.85;
-  } else if (bodyId === 'pluto') {
+  } else if (baseId === 'pluto') {
     state.viewYaw = -0.25;
     state.viewPitch = 0.22;
     settings.tilt = 24.5;
     settings.spinSpeed = -0.32;
     settings.zoom = 0.90;
-  } else if (bodyId === 'sun') {
+  } else if (baseId === 'sun') {
     state.viewYaw = 0.25;
     state.viewPitch = 0.15;
     settings.tilt = 7.2;
@@ -485,6 +508,55 @@ function switchBody(bodyId) {
     settings.spinSpeed = 0.35;
     settings.zoom = 1.0;
   }
+
+  if (exo) {
+    if (exo.zoom !== undefined) settings.zoom = exo.zoom;
+    if (exo.spin !== undefined) settings.spinSpeed = exo.spin;
+    if (exo.venusClouds !== undefined) settings.venusClouds = exo.venusClouds;
+    if (exo.marsDust !== undefined) settings.marsDust = exo.marsDust;
+    if (exo.jupiterStorms !== undefined) settings.jupiterStorms = exo.jupiterStorms;
+    if (exo.saturnRings !== undefined) settings.saturnRings = exo.saturnRings;
+    if (exo.plutoFrost !== undefined) settings.plutoFrost = exo.plutoFrost;
+    if (exo.mercuryRays !== undefined) settings.mercuryRays = exo.mercuryRays;
+    if (exo.seaLevel !== undefined) settings.seaLevel = exo.seaLevel;
+    if (exo.clouds !== undefined) settings.clouds = exo.clouds;
+    if (exo.iceCaps !== undefined) settings.iceCaps = exo.iceCaps;
+    if (baseId === 'earth') settings.cityLights = false;
+  }
+}
+
+function switchBody(bodyId) {
+  const def = ALL_BODY_DEFS[bodyId];
+  const exo = def && def.exo ? def.exo : null;
+  const baseId = exo ? exo.base : bodyId;
+
+  if (baseId === 'mercury' && !renderer.mercuryMap) {
+    renderer.setMercuryMap(buildMercuryMap());
+  } else if (baseId === 'venus' && !renderer.venusMap) {
+    renderer.setVenusMap(buildVenusMap());
+  } else if (baseId === 'mars' && !renderer.marsMap) {
+    renderer.setMarsMap(buildMarsMap());
+  } else if (baseId === 'jupiter' && !renderer.jupiterMap) {
+    renderer.setJupiterMap(buildJupiterMap());
+  } else if (baseId === 'saturn' && !renderer.saturnMap) {
+    renderer.setSaturnMap(buildSaturnMap());
+  } else if (baseId === 'uranus' && !renderer.uranusMap) {
+    renderer.setUranusMap(buildUranusMap());
+  } else if (baseId === 'neptune' && !renderer.neptuneMap) {
+    renderer.setNeptuneMap(buildNeptuneMap());
+  } else if (baseId === 'pluto' && !renderer.plutoMap) {
+    renderer.setPlutoMap(buildPlutoMap());
+  } else if (baseId === 'sun' && !renderer.sunMap) {
+    renderer.setSunMap(buildSunMap());
+  }
+
+  renderer.setExoProfile(exo);
+  state.body = bodyId;
+  activeSystemId = (def && def.systemId) || 'sol';
+  state.velYaw = 0;
+  state.velPitch = 0;
+  state.earthSpin = 0;
+  applyBodyPreset(bodyId);
   syncAllControls();
   syncBodyUI();
   if (systemDialog.open) systemDialog.close();
@@ -499,7 +571,7 @@ function updateSystemStatus(body, clickedLocked = false) {
     return;
   }
   if (body.unlocked) {
-    systemStatus.textContent = `${body.name} - Open`;
+    systemStatus.textContent = body.tag ? `${body.name} - ${body.tag}` : `${body.name} - Open`;
     systemStatus.classList.add('ready');
   } else {
     systemStatus.textContent = clickedLocked ? `${body.name} - Not built yet` : `${body.name} - Locked`;
@@ -511,8 +583,10 @@ const solarView = new SolarSystemView(systemCanvas, switchBody, updateSystemStat
 
 btnSystem.addEventListener('click', () => {
   if (panelOpen) setPanelOpen(false);
-  solarView.setState(state.body, settings.palette);
-  updateSystemStatus(null);
+  const def = ALL_BODY_DEFS[state.body];
+  const sysId = (def && def.systemId) || activeSystemId || 'sol';
+  selectSystemTab(sysId);
+  solarView.setState(state.body, settings.palette, sysId);
   systemDialog.showModal();
   solarView.start();
 });
@@ -543,40 +617,7 @@ if (!('closedBy' in HTMLDialogElement.prototype)) {
 
 btnReset.addEventListener('click', () => {
   Object.assign(settings, DEFAULT_SETTINGS);
-  state.viewYaw = state.body === 'mercury' ? 0.25 : state.body === 'venus' ? 0.35 : state.body === 'mars' ? 1.05 : state.body === 'jupiter' ? -0.55 : state.body === 'saturn' ? 0.32 : state.body === 'uranus' ? 0.65 : state.body === 'neptune' ? -0.42 : state.body === 'pluto' ? -0.25 : state.body === 'sun' ? 0.25 : -1.25;
-  state.viewPitch = state.body === 'mercury' ? 0.18 : state.body === 'venus' ? 0.20 : state.body === 'mars' ? 0.22 : state.body === 'jupiter' ? 0.16 : state.body === 'saturn' ? 0.32 : state.body === 'uranus' ? 0.20 : state.body === 'neptune' ? 0.22 : state.body === 'pluto' ? 0.22 : state.body === 'sun' ? 0.15 : 0.28;
-  if (state.body === 'mercury') settings.tilt = 0;
-  else if (state.body === 'venus') {
-    settings.tilt = 2.6;
-    settings.spinSpeed = -0.25;
-  } else if (state.body === 'mars') {
-    settings.tilt = 25.2;
-    settings.spinSpeed = 0.34;
-  } else if (state.body === 'jupiter') {
-    settings.tilt = 3.1;
-    settings.spinSpeed = 0.75;
-    settings.zoom = 0.78;
-  } else if (state.body === 'saturn') {
-    settings.tilt = 26.7;
-    settings.spinSpeed = 0.68;
-    settings.zoom = 0.65;
-  } else if (state.body === 'uranus') {
-    settings.tilt = 97.8;
-    settings.spinSpeed = -0.45;
-    settings.zoom = 0.68;
-  } else if (state.body === 'neptune') {
-    settings.tilt = 28.3;
-    settings.spinSpeed = 0.62;
-    settings.zoom = 0.85;
-  } else if (state.body === 'pluto') {
-    settings.tilt = 24.5;
-    settings.spinSpeed = -0.32;
-    settings.zoom = 0.90;
-  } else if (state.body === 'sun') {
-    settings.tilt = 7.2;
-    settings.spinSpeed = 0.38;
-    settings.zoom = 0.80;
-  }
+  applyBodyPreset(state.body);
   state.earthSpin = 0;
   state.velYaw = 0;
   state.velPitch = 0;

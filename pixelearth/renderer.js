@@ -216,6 +216,7 @@ export class EarthRenderer {
     this.neptuneMap = neptuneMap;
     this.plutoMap = plutoMap;
     this.sunMap = sunMap;
+    this.exoProfile = null;
 
     this.bw = 0;
     this.bh = 0;
@@ -282,6 +283,10 @@ export class EarthRenderer {
 
   setSunMap(sunMap) {
     this.sunMap = sunMap;
+  }
+
+  setExoProfile(profile) {
+    this.exoProfile = profile || null;
   }
 
   ensureBuffer(viewW, viewH, pixelSize) {
@@ -611,15 +616,16 @@ export class EarthRenderer {
     this.ensureBuffer(viewW, viewH, settings.pixelSize);
     const { bw, bh, u32, zBuf, earthMap, mercuryMap, venusMap, marsMap, jupiterMap, saturnMap, uranusMap, neptuneMap, plutoMap, sunMap } = this;
     const pal = PALETTE_BY_ID[settings.palette] || PALETTE_BY_ID.earth;
-    const isMercury = state.body === 'mercury' && Boolean(mercuryMap);
-    const isVenus = state.body === 'venus' && Boolean(venusMap);
-    const isMars = state.body === 'mars' && Boolean(marsMap);
-    const isJupiter = state.body === 'jupiter' && Boolean(jupiterMap);
-    const isSaturn = state.body === 'saturn' && Boolean(saturnMap);
-    const isUranus = state.body === 'uranus' && Boolean(uranusMap);
-    const isNeptune = state.body === 'neptune' && Boolean(neptuneMap);
-    const isPluto = state.body === 'pluto' && Boolean(plutoMap);
-    const isSun = state.body === 'sun' && Boolean(sunMap);
+    const activeBody = this.exoProfile ? this.exoProfile.base : state.body;
+    const isMercury = activeBody === 'mercury' && Boolean(mercuryMap);
+    const isVenus = activeBody === 'venus' && Boolean(venusMap);
+    const isMars = activeBody === 'mars' && Boolean(marsMap);
+    const isJupiter = activeBody === 'jupiter' && Boolean(jupiterMap);
+    const isSaturn = activeBody === 'saturn' && Boolean(saturnMap);
+    const isUranus = activeBody === 'uranus' && Boolean(uranusMap);
+    const isNeptune = activeBody === 'neptune' && Boolean(neptuneMap);
+    const isPluto = activeBody === 'pluto' && Boolean(plutoMap);
+    const isSun = activeBody === 'sun' && Boolean(sunMap);
 
     // 1. Clear space background & Z-buffer (-99 = far background)
     const bgPacked = packABGR(pal.spaceBg[0], pal.spaceBg[1], pal.spaceBg[2]);
@@ -754,6 +760,7 @@ export class EarthRenderer {
                 Math.round(sg + (targetCol[1] - sg) * mix),
                 Math.round(sb + (targetCol[2] - sb) * mix)
               );
+              zBuf[rowOff + px] = 0;
             }
             continue;
           }
@@ -1596,9 +1603,9 @@ export class EarthRenderer {
     }
 
     // 4. Orbiting 3D Moons (Earth + Jupiter + Saturn + Uranus + Neptune + Pluto/Charon in 3D space!)
-    if (settings.moon && (state.body === 'earth' || isJupiter || isSaturn || isUranus || isNeptune || isPluto)) {
+    if (settings.moon && (activeBody === 'earth' || isJupiter || isSaturn || isUranus || isNeptune || isPluto)) {
       const camDist = 4.6;
-      const moons = state.body === 'earth'
+      const moons = activeBody === 'earth'
         ? [{ dist: 1.65, speed: 1.0, phase: 0, incl: 0.18, rFrac: 0.18, light: pal.moonLight, dark: pal.moonDark, seed: 4.2, flatY: true }]
         : isJupiter
           ? GALILEAN_MOONS
@@ -1648,6 +1655,23 @@ export class EarthRenderer {
           eclipsed,
         };
         this.drawMoon(pal, settings, [sunVx, sunVy, sunVz], moonView, moonPxR, style);
+      }
+    }
+
+    if (this.exoProfile && this.exoProfile.tint) {
+      const [tr, tg, tb] = this.exoProfile.tint;
+      const mix = isSun ? 0.56 : 0.34;
+      for (let i = 0; i < u32.length; i++) {
+        if (zBuf[i] <= -10) continue;
+        const c = u32[i];
+        const r = c & 255;
+        const g = (c >>> 8) & 255;
+        const b = (c >>> 16) & 255;
+        u32[i] = packABGR(
+          Math.round(r * (1 - mix) + (r * tr / 255) * mix * 1.45),
+          Math.round(g * (1 - mix) + (g * tg / 255) * mix * 1.45),
+          Math.round(b * (1 - mix) + (b * tb / 255) * mix * 1.45)
+        );
       }
     }
 
