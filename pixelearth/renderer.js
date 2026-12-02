@@ -11,9 +11,58 @@ import {
   MAP_H,
   MAP_W,
 } from './earthData.js';
+import { JUPITER_H, JUPITER_W } from './jupiterData.js';
+import { MARS_H, MARS_W } from './marsData.js';
 import { MERCURY_H, MERCURY_W } from './mercuryData.js';
 import { PALETTE_BY_ID } from './palettes.js';
+import { SATURN_H, SATURN_W } from './saturnData.js';
+import { URANUS_H, URANUS_W } from './uranusData.js';
 import { VENUS_H, VENUS_W } from './venusData.js';
+
+// Randomized 3D orbital planes (inclination + ascending node longitude) for Jupiter & Saturn moons
+const GALILEAN_MOONS = [
+  { dist: 1.52, speed: 1.65, phase: 0.4, incl: 0.34, node: 0.45, rFrac: 0.085, light: [242, 206, 86], dark: [186, 88, 34], seed: 1.4 },
+  { dist: 1.82, speed: 1.15, phase: 2.3, incl: -0.46, node: 1.95, rFrac: 0.075, light: [238, 240, 246], dark: [176, 152, 134], seed: 2.8 },
+  { dist: 2.16, speed: 0.72, phase: 4.1, incl: 0.56, node: 3.70, rFrac: 0.115, light: [186, 178, 168], dark: [110, 102, 94], seed: 4.1 },
+  { dist: 2.50, speed: 0.44, phase: 5.7, incl: -0.66, node: 5.15, rFrac: 0.102, light: [148, 140, 132], dark: [78, 72, 68], seed: 6.3 },
+];
+
+const SATURN_MOONS = [
+  { dist: 2.48, speed: 1.72, phase: 0.9, incl: 0.24, node: 0.55, rFrac: 0.058, light: [246, 250, 255], dark: [182, 198, 216], seed: 1.9 },
+  { dist: 2.66, speed: 1.24, phase: 2.8, incl: -0.32, node: 1.85, rFrac: 0.068, light: [228, 228, 224], dark: [148, 146, 142], seed: 3.1 },
+  { dist: 2.88, speed: 0.92, phase: 4.6, incl: 0.40, node: 3.25, rFrac: 0.074, light: [220, 216, 210], dark: [132, 128, 122], seed: 4.5 },
+  { dist: 3.10, speed: 0.68, phase: 1.5, incl: -0.48, node: 4.75, rFrac: 0.088, light: [204, 198, 190], dark: [122, 116, 110], seed: 5.8 },
+  { dist: 3.40, speed: 0.42, phase: 0.3, incl: 0.30, node: 2.45, rFrac: 0.135, light: [238, 174, 78], dark: [168, 102, 34], seed: 7.2 },
+  { dist: 3.74, speed: 0.26, phase: 3.9, incl: 0.68, node: 5.45, rFrac: 0.084, light: [216, 212, 204], dark: [82, 74, 68], seed: 8.9 },
+];
+
+const URANUS_MOONS = [
+  { dist: 2.02, speed: 1.85, phase: 0.4, incl: 0.18, node: 0.50, rFrac: 0.050, light: [204, 214, 224], dark: [122, 134, 148], seed: 1.2, followTilt: true },
+  { dist: 2.26, speed: 1.35, phase: 1.9, incl: -0.24, node: 1.80, rFrac: 0.070, light: [228, 240, 246], dark: [148, 166, 178], seed: 2.4, followTilt: true },
+  { dist: 2.52, speed: 0.96, phase: 3.4, incl: 0.30, node: 3.10, rFrac: 0.070, light: [142, 152, 164], dark: [78, 86, 98], seed: 3.9, followTilt: true },
+  { dist: 2.84, speed: 0.64, phase: 5.0, incl: -0.36, node: 4.50, rFrac: 0.092, light: [212, 222, 230], dark: [126, 136, 148], seed: 5.3, followTilt: true },
+  { dist: 3.14, speed: 0.44, phase: 0.9, incl: 0.44, node: 5.70, rFrac: 0.088, light: [192, 198, 206], dark: [108, 114, 124], seed: 6.8, followTilt: true },
+];
+
+function moonWorldPos(m, mAng, cosT, sinT) {
+  const c = Math.cos(mAng) * m.dist;
+  const s = Math.sin(mAng) * m.dist;
+  if (m.flatY) {
+    return [c, s * m.incl, s];
+  }
+  const y0 = s * Math.sin(m.incl);
+  const z0 = s * Math.cos(m.incl);
+  const cn = Math.cos(m.node || 0);
+  const sn = Math.sin(m.node || 0);
+  const mx = c * cn - z0 * sn;
+  const my = y0;
+  const mz = c * sn + z0 * cn;
+  if (!m.followTilt) {
+    return [mx, my, mz];
+  }
+  // Inverse of World->Local tilt (ex0 = wx*cosT - wy*sinT, ey0 = wx*sinT + wy*cosT) rotates tilted equatorial orbits into World Space
+  return [mx * cosT + my * sinT, -mx * sinT + my * cosT, mz];
+}
 
 // 4x4 Ordered Bayer Dithering Matrix (0..15)
 const BAYER_4X4 = new Float32Array([
@@ -138,13 +187,17 @@ function mixGridColor(r, g, bl, latRad, lonRad, latDeg, gridColor, eqMix, lineMi
 }
 
 export class EarthRenderer {
-  constructor(canvas, earthMap, mercuryMap = null, venusMap = null) {
+  constructor(canvas, earthMap, mercuryMap = null, venusMap = null, marsMap = null, jupiterMap = null, saturnMap = null, uranusMap = null) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d', { alpha: false });
     this.ctx.imageSmoothingEnabled = false;
     this.earthMap = earthMap;
     this.mercuryMap = mercuryMap;
     this.venusMap = venusMap;
+    this.marsMap = marsMap;
+    this.jupiterMap = jupiterMap;
+    this.saturnMap = saturnMap;
+    this.uranusMap = uranusMap;
 
     this.bw = 0;
     this.bh = 0;
@@ -183,6 +236,22 @@ export class EarthRenderer {
 
   setVenusMap(venusMap) {
     this.venusMap = venusMap;
+  }
+
+  setMarsMap(marsMap) {
+    this.marsMap = marsMap;
+  }
+
+  setJupiterMap(jupiterMap) {
+    this.jupiterMap = jupiterMap;
+  }
+
+  setSaturnMap(saturnMap) {
+    this.saturnMap = saturnMap;
+  }
+
+  setUranusMap(uranusMap) {
+    this.uranusMap = uranusMap;
   }
 
   ensureBuffer(viewW, viewH, pixelSize) {
@@ -296,7 +365,7 @@ export class EarthRenderer {
     }
   }
 
-  drawMoon(pal, settings, sunView, moonView, moonR) {
+  drawMoon(pal, settings, sunView, moonView, moonR, style = null) {
     const { bw, bh, u32, zBuf } = this;
     const mCx = Math.round(moonView.sx);
     const mCy = Math.round(moonView.sy);
@@ -307,11 +376,13 @@ export class EarthRenderer {
     const maxY = Math.min(bh - 1, mCy + moonR);
     if (minX > maxX || minY > maxY) return;
 
-    const [lr, lg, lb] = pal.moonLight;
-    const [dr, dg, db] = pal.moonDark;
+    const [lr, lg, lb] = (style && style.light) || pal.moonLight;
+    const [dr, dg, db] = (style && style.dark) || pal.moonDark;
     const [nr, ng, nb] = pal.nightTint;
     const [sunVx, sunVy, sunVz] = sunView;
     const moonRUnit = moonView.rUnit;
+    const seedOff = (style && style.seed) || 4.2;
+    const eclipseDim = style && style.eclipsed ? 0.14 : 1.0;
 
     for (let py = minY; py <= maxY; py++) {
       const ny = -(py + 0.5 - mCy) / moonR;
@@ -326,22 +397,21 @@ export class EarthRenderer {
         const nz = Math.sqrt(1 - rSq);
         const pixelDepth = moonView.zUnit + nz * moonRUnit;
 
-        // Exact Z-buffer test against Earth sphere & atmosphere depth
+        // Exact Z-buffer test against planet sphere & atmosphere depth
         if (pixelDepth <= zBuf[rowOff + px]) continue;
 
-        // Deterministic tidally-locked pixel crater pattern
-        const craterNoise = noise3D(nx * 4.1 + 4.2, ny * 4.1 - 2.1, nz * 4.1 + 9.4);
-        const rimDetail = noise3D(nx * 9.5 + 1.1, ny * 9.5 + 3.4, nz * 9.5);
+        const craterNoise = noise3D(nx * 4.1 + seedOff, ny * 4.1 - 2.1, nz * 4.1 + 9.4);
+        const rimDetail = noise3D(nx * 9.5 + 1.1, ny * 9.5 + seedOff, nz * 9.5);
         const baseColor = craterNoise > 0.53 ? [dr, dg, db] : [lr, lg, lb];
         const toneShift = (rimDetail - 0.5) * 18;
 
-        let shade = 1.0;
+        let shade = eclipseDim;
         if (settings.lighting) {
           const ndotl = nx * sunVx + ny * sunVy + nz * sunVz;
           const dither = settings.dither ? (BAYER_4X4[py4 + (px & 3)] / 16 - 0.5) * 0.14 : 0;
           const lit = clamp((ndotl + 0.1) * 1.12 + dither, 0, 1);
           const steps = Math.max(2, settings.shadingBands - 1);
-          shade = Math.round(lit * steps) / steps;
+          shade = (Math.round(lit * steps) / steps) * eclipseDim;
         }
 
         const r = Math.round(nr + (clamp(baseColor[0] + toneShift, 0, 255) - nr) * shade);
@@ -353,12 +423,144 @@ export class EarthRenderer {
     }
   }
 
+  drawPlanetaryRings(pal, settings, isUranus, R, cx, cy, cosVY, sinVY, cosP, sinP, cosT, sinT, sunWx, sunWy, sunWz) {
+    if (!isUranus && !settings.saturnRings) return;
+    if (isUranus && !settings.uranusRings) return;
+    const { bw, bh, u32, zBuf } = this;
+
+    // North Pole (0, 1, 0) in World Space is (sinT, cosT, 0); transform to View Space
+    const rnx = sinT * cosVY;
+    const rnz1 = sinT * sinVY;
+    const rny = cosT * cosP - rnz1 * sinP;
+    const rnz = cosT * sinP + rnz1 * cosP;
+
+    const minRing = isUranus ? 1.46 : 1.24;
+    const maxRing = isUranus ? 1.98 : 2.38;
+    const outerPx = Math.ceil(R * (maxRing + 0.04));
+    const minX = Math.max(0, Math.floor(cx - outerPx));
+    const maxX = Math.min(bw - 1, Math.ceil(cx + outerPx));
+    const minY = Math.max(0, Math.floor(cy - outerPx));
+    const maxY = Math.min(bh - 1, Math.ceil(cy + outerPx));
+    const nearEdgeOn = Math.abs(rnz) < 0.025;
+    const bands = Math.max(2, settings.shadingBands);
+
+    for (let py = minY; py <= maxY; py++) {
+      const sy = -(py + 0.5 - cy) / R;
+      const py4 = (py & 3) * 4;
+      const rowOff = py * bw;
+
+      for (let px = minX; px <= maxX; px++) {
+        const sx = (px + 0.5 - cx) / R;
+        const planeProj = rnx * sx + rny * sy;
+
+        let zRing;
+        if (nearEdgeOn) {
+          if (Math.abs(planeProj) > 0.03) continue;
+          zRing = 0;
+        } else {
+          zRing = -planeProj / rnz;
+        }
+
+        const rSq = sx * sx + sy * sy + zRing * zRing;
+        if (rSq < minRing * minRing || rSq > maxRing * maxRing) continue;
+
+        // Z-buffer occlusion against planet sphere
+        if (zRing <= zBuf[rowOff + px]) continue;
+
+        const rDist = Math.sqrt(rSq);
+        const bayer = BAYER_4X4[py4 + (px & 3)] / 16 - 0.5;
+
+        let ringCol, alpha;
+        if (isUranus) {
+          // Thin sharp slate/cyan Uranian ringlets + bright Epsilon outer ring
+          if (rDist > 1.88 && rDist < 1.97) {
+            ringCol = pal.uraRingBright;
+            alpha = 0.78;
+          } else if ((rDist > 1.70 && rDist < 1.75) || (rDist > 1.56 && rDist < 1.60) || (rDist > 1.47 && rDist < 1.50)) {
+            ringCol = pal.uraRingDark;
+            alpha = 0.46;
+          } else {
+            continue;
+          }
+        } else {
+          const ripple = Math.sin(rDist * 92) * 0.5 + 0.5;
+          if (rDist < 1.50) {
+            ringCol = pal.satRingCrepe;
+            alpha = 0.42 + ripple * 0.14;
+          } else if (rDist < 1.93) {
+            ringCol = ripple > 0.35 ? pal.satRingBright : pal.satRingMid;
+            alpha = 0.90 + ripple * 0.08;
+          } else if (rDist < 2.02) {
+            continue;
+          } else if (rDist < 2.32) {
+            if (rDist > 2.222 && rDist < 2.246) {
+              ringCol = pal.satRingCrepe;
+              alpha = 0.18;
+            } else {
+              ringCol = ripple > 0.65 ? pal.satRingBright : pal.satRingMid;
+              alpha = 0.76 + ripple * 0.1;
+            }
+          } else if (rDist > 2.35 && rDist < 2.38) {
+            ringCol = pal.satRingBright;
+            alpha = 0.58;
+          } else {
+            continue;
+          }
+        }
+
+        if (alpha + bayer * 0.18 < 0.22) continue;
+
+        let shadowMul = 1.0;
+        if (settings.lighting) {
+          const wy1 = sy * cosP + zRing * sinP;
+          const wz1 = -sy * sinP + zRing * cosP;
+          const wx = sx * cosVY + wz1 * sinVY;
+          const wz = -sx * sinVY + wz1 * cosVY;
+          const wy = wy1;
+
+          const sunDot = wx * sunWx + wy * sunWy + wz * sunWz;
+          if (sunDot < 0) {
+            const perpSq = rSq - sunDot * sunDot;
+            if (perpSq < 0.96) {
+              shadowMul = 0.12;
+            }
+          }
+          const tiltLight = clamp(Math.abs(sunWx * sinT + sunWy * cosT) * 0.55 + 0.68, 0.55, 1.0);
+          const litQ = Math.round(clamp(tiltLight * shadowMul + bayer * 0.08, 0, 1) * bands) / bands;
+          shadowMul = 0.08 + litQ * 0.92;
+        }
+
+        const rr = Math.round(pal.nightTint[0] + (ringCol[0] - pal.nightTint[0]) * shadowMul);
+        const rg = Math.round(pal.nightTint[1] + (ringCol[1] - pal.nightTint[1]) * shadowMul);
+        const rb = Math.round(pal.nightTint[2] + (ringCol[2] - pal.nightTint[2]) * shadowMul);
+
+        const bg = u32[rowOff + px];
+        const bgR = bg & 255;
+        const bgG = (bg >>> 8) & 255;
+        const bgB = (bg >>> 16) & 255;
+
+        u32[rowOff + px] = packABGR(
+          Math.round(bgR + (rr - bgR) * alpha),
+          Math.round(bgG + (rg - bgG) * alpha),
+          Math.round(bgB + (rb - bgB) * alpha)
+        );
+        if (alpha > 0.35) {
+          zBuf[rowOff + px] = zRing;
+        }
+      }
+    }
+  }
+
   render(state, settings, viewW, viewH) {
     this.ensureBuffer(viewW, viewH, settings.pixelSize);
-    const { bw, bh, u32, zBuf, earthMap, mercuryMap, venusMap } = this;
+    const { bw, bh, u32, zBuf, earthMap, mercuryMap, venusMap, marsMap, jupiterMap, saturnMap, uranusMap } = this;
     const pal = PALETTE_BY_ID[settings.palette] || PALETTE_BY_ID.earth;
     const isMercury = state.body === 'mercury' && Boolean(mercuryMap);
     const isVenus = state.body === 'venus' && Boolean(venusMap);
+    const isMars = state.body === 'mars' && Boolean(marsMap);
+    const isJupiter = state.body === 'jupiter' && Boolean(jupiterMap);
+    const isSaturn = state.body === 'saturn' && Boolean(saturnMap);
+    const isUranus = state.body === 'uranus' && Boolean(uranusMap);
 
     // 1. Clear space background & Z-buffer (-99 = far background)
     const bgPacked = packABGR(pal.spaceBg[0], pal.spaceBg[1], pal.spaceBg[2]);
@@ -418,11 +620,11 @@ export class EarthRenderer {
     const cloudThreshold = 0.84 - (settings.cloudCover / 100) * 0.54;
     const cloudScale = 3.2;
 
-    // Sphere bounding circle (Mercury airless; Earth & Venus have atmosphere limb)
+    // Sphere bounding circle (Mercury airless; Earth, Venus, Mars, Jupiter, Saturn, Uranus have atmosphere limb)
     const hasAtmos = !isMercury && settings.atmos;
-    const atmosFrac = isVenus ? (settings.venusClouds ? 0.075 : 0.045) : 0.06;
+    const atmosFrac = isVenus ? (settings.venusClouds ? 0.075 : 0.04) : isMars ? 0.042 : isJupiter ? 0.052 : isSaturn ? 0.05 : isUranus ? 0.055 : 0.06;
     const atmosPad = hasAtmos ? Math.max(2, Math.round(R * atmosFrac)) : 0;
-    const atmosColor = isVenus ? pal.venusAtmos : pal.atmos;
+    const atmosColor = isVenus ? pal.venusAtmos : isMars ? pal.marsAtmos : isJupiter ? pal.jupAtmos : isSaturn ? pal.satAtmos : isUranus ? pal.uraAtmos : pal.atmos;
     const outerR = R + atmosPad;
     const outerRSq = outerR * outerR;
     const RSq = R * R;
@@ -606,7 +808,7 @@ export class EarthRenderer {
               bl = Math.round(bl + (pal.venusAtmos[2] - bl) * limb);
             }
           } else {
-            // Magellan radar surface map: Ishtar/Aphrodite highlands, volcanic plains & coronae
+            // Magellan SAR radar mosaic: glowing golden-amber fracture filigree, bright highlands & dark plains
             const u = (lonRad / (Math.PI * 2) + 0.5) * VENUS_W;
             const v = (0.5 - latRad / Math.PI) * VENUS_H;
             const texX = ((Math.floor(u) % VENUS_W) + VENUS_W) % VENUS_W;
@@ -617,14 +819,24 @@ export class EarthRenderer {
             const vLava = venusMap.lava[texIdx];
 
             let base;
-            if (vElev > 0.65) base = pal.venusCrustHigh;
-            else if (vElev > 0.44) base = pal.venusCrustMid;
-            else if (vElev > 0.29) base = pal.venusCrustLow;
+            const eDither = vElev + (settings.dither ? bayer * 0.08 : 0);
+            if (vLava > 0.52) base = pal.venusLava;
+            else if (vLava > 0.32 || eDither > 0.68) base = pal.venusCrustHigh;
+            else if (eDither > 0.45) base = pal.venusCrustMid;
+            else if (eDither > 0.26) base = pal.venusCrustLow;
             else base = pal.venusCrustDark;
 
             r = base[0];
             g = base[1];
             bl = base[2];
+
+            // Blend luminous radar filament veins continuously for Magellan mosaic filigree
+            if (vLava > 0.16) {
+              const fil = clamp((vLava - 0.16) * 1.15, 0, 0.85);
+              r = Math.round(r + (pal.venusLava[0] - r) * fil);
+              g = Math.round(g + (pal.venusLava[1] - g) * fil);
+              bl = Math.round(bl + (pal.venusLava[2] - bl) * fil);
+            }
 
             const texXL = (texX + VENUS_W - 1) % VENUS_W;
             const texXR = (texX + 1) % VENUS_W;
@@ -636,23 +848,13 @@ export class EarthRenderer {
             const hLen = Math.hypot(ex, ez) || 1;
             const sunEast = (sunEx * ez - sunEz * ex) / hLen;
             const sunNorth = sunEy;
-            const slope = -(dEdX * sunEast * 0.85 + dEdY * sunNorth * 0.7);
-            const grain = (texHash(texX, texY) - 0.5) * 14;
-            const shift = settings.lighting ? clamp(slope * 155 + grain, -36, 36) : clamp(grain * 0.6, -10, 10);
+            const slope = -(dEdX * sunEast * 0.55 + dEdY * sunNorth * 0.45);
+            const grain = (texHash(texX, texY) - 0.5) * 16;
+            const shift = settings.lighting ? clamp(slope * 95 + grain, -22, 26) : clamp(grain * 0.7, -12, 12);
 
             r = clamp(r + shift, 0, 255);
             g = clamp(g + shift, 0, 255);
             bl = clamp(bl + shift, 0, 255);
-
-            // Subtle glowing rift magma in deep fractures
-            if (vLava > 0.25 && (!settings.lighting || ndotl < 0.25)) {
-              const riftGlow = clamp((vLava - 0.25) * 1.4, 0, 0.85);
-              if (riftGlow + bayer * 0.16 > 0.22) {
-                r = Math.round(r + (pal.venusLava[0] - r) * riftGlow);
-                g = Math.round(g + (pal.venusLava[1] - g) * riftGlow);
-                bl = Math.round(bl + (pal.venusLava[2] - bl) * riftGlow);
-              }
-            }
           }
 
           if (settings.grid) {
@@ -662,10 +864,282 @@ export class EarthRenderer {
 
           if (settings.lighting) {
             const ditherOffset = settings.dither ? bayer * (1.1 / bands) : 0;
-            const litBias = settings.venusClouds ? 0.14 : 0.06;
-            const litRaw = clamp((ndotl + litBias) * 1.06, 0, 1);
+            if (settings.venusClouds) {
+              const litRaw = clamp((ndotl + 0.14) * 1.06, 0, 1);
+              const litQ = clamp(Math.round((litRaw + ditherOffset) * bands) / bands, 0, 1);
+              const surfLit = 0.06 + litQ * 0.94;
+              r = Math.round(pal.nightTint[0] + (r - pal.nightTint[0]) * surfLit);
+              g = Math.round(pal.nightTint[1] + (g - pal.nightTint[1]) * surfLit);
+              bl = Math.round(pal.nightTint[2] + (bl - pal.nightTint[2]) * surfLit);
+            } else {
+              // SAR radar view keeps warm amber-brown limb shading without pitch-black sky shadow cut
+              const limbShade = clamp(nz * 0.65 + clamp(ndotl + 0.5, 0, 1) * 0.35 + ditherOffset * 0.4, 0.42, 1);
+              const amb = pal.venusCrustDark;
+              r = Math.round(amb[0] * 0.45 + (r - amb[0] * 0.45) * limbShade);
+              g = Math.round(amb[1] * 0.45 + (g - amb[1] * 0.45) * limbShade);
+              bl = Math.round(amb[2] * 0.45 + (bl - amb[2] * 0.45) * limbShade);
+            }
+          }
+
+          u32[rowOff + px] = packABGR(r, g, bl);
+          continue;
+        }
+
+        if (isMars) {
+          const u = (lonRad / (Math.PI * 2) + 0.5) * MARS_W;
+          const v = (0.5 - latRad / Math.PI) * MARS_H;
+          const texX = ((Math.floor(u) % MARS_W) + MARS_W) % MARS_W;
+          const texY = clamp(Math.floor(v), 0, MARS_H - 1);
+          const texIdx = texY * MARS_W + texX;
+
+          const mElev = marsMap.elev[texIdx];
+          const mDark = marsMap.dark[texIdx];
+          const mIce = marsMap.ice[texIdx];
+
+          let base;
+          if (settings.iceCaps && mIce === 1) {
+            base = pal.marsIce;
+          } else if (mElev < 0.24) {
+            base = pal.marsCanyon;
+          } else if (mDark > 0.54) {
+            base = pal.marsBasalt;
+          } else if (mDark > 0.34) {
+            base = pal.marsRust;
+          } else if (mElev > 0.66) {
+            base = pal.marsHigh;
+          } else {
+            base = pal.marsOchre;
+          }
+
+          let r = base[0];
+          let g = base[1];
+          let bl = base[2];
+
+          // Steep slope shading for Valles Marineris canyon walls, Olympus Mons & southern craters
+          const texXL = (texX + MARS_W - 1) % MARS_W;
+          const texXR = (texX + 1) % MARS_W;
+          const texYU = Math.max(0, texY - 1);
+          const texYD = Math.min(MARS_H - 1, texY + 1);
+          const dEdX = marsMap.elev[texY * MARS_W + texXR] - marsMap.elev[texY * MARS_W + texXL];
+          const dEdY = marsMap.elev[texYU * MARS_W + texX] - marsMap.elev[texYD * MARS_W + texX];
+
+          const hLen = Math.hypot(ex, ez) || 1;
+          const sunEast = (sunEx * ez - sunEz * ex) / hLen;
+          const sunNorth = sunEy;
+          const slope = -(dEdX * sunEast * 0.85 + dEdY * sunNorth * 0.7);
+          const grain = (texHash(texX, texY) - 0.5) * 14;
+          const shift = settings.lighting ? clamp(slope * 165 + grain, -38, 38) : clamp(grain * 0.6, -10, 10);
+
+          r = clamp(r + shift, 0, 255);
+          g = clamp(g + shift, 0, 255);
+          bl = clamp(bl + shift, 0, 255);
+
+          // Martian atmospheric dust storm veil (softens dark albedo & boosts limb haze)
+          const dustAmt = clamp((settings.marsDust || 0) / 100, 0, 1);
+          if (dustAmt > 0.02 && !(settings.iceCaps && mIce === 1)) {
+            const limbDust = settings.atmos ? Math.pow(clamp(1 - nz, 0, 1), 1.9) * 0.35 : 0;
+            const dMix = clamp(dustAmt * 0.36 + limbDust * (0.4 + dustAmt), 0, 0.75);
+            r = Math.round(r + (pal.marsAtmos[0] - r) * dMix);
+            g = Math.round(g + (pal.marsAtmos[1] - g) * dMix);
+            bl = Math.round(bl + (pal.marsAtmos[2] - bl) * dMix);
+          }
+
+          if (settings.grid) {
+            const gRgb = mixGridColor(r, g, bl, latRad, lonRad, latDeg, pal.gridColor, 0.52, 0.28);
+            if (gRgb) [r, g, bl] = gRgb;
+          }
+
+          if (settings.lighting) {
+            const ditherOffset = settings.dither ? bayer * (1.1 / bands) : 0;
+            const litRaw = clamp((ndotl + 0.07) * 1.1, 0, 1);
             const litQ = clamp(Math.round((litRaw + ditherOffset) * bands) / bands, 0, 1);
-            const surfLit = (settings.venusClouds ? 0.06 : 0.04) + litQ * (settings.venusClouds ? 0.94 : 0.96);
+            const surfLit = 0.03 + litQ * 0.97;
+            r = Math.round(pal.nightTint[0] + (r - pal.nightTint[0]) * surfLit);
+            g = Math.round(pal.nightTint[1] + (g - pal.nightTint[1]) * surfLit);
+            bl = Math.round(pal.nightTint[2] + (bl - pal.nightTint[2]) * surfLit);
+          }
+
+          u32[rowOff + px] = packABGR(r, g, bl);
+          continue;
+        }
+
+        if (isJupiter) {
+          // Slight zonal differential jet stream shear on equatorial/temperate bands via cloudDrift
+          const shearLon = state.cloudDrift * 0.14 * Math.cos(latRad * 2.2);
+          const u = ((lonRad + shearLon) / (Math.PI * 2) + 0.5) * JUPITER_W;
+          const v = (0.5 - latRad / Math.PI) * JUPITER_H;
+          const texX = ((Math.floor(u) % JUPITER_W) + JUPITER_W) % JUPITER_W;
+          const texY = clamp(Math.floor(v), 0, JUPITER_H - 1);
+          const texIdx = texY * JUPITER_W + texX;
+
+          const jBand = jupiterMap.band[texIdx] + (settings.dither ? bayer * 0.14 : 0);
+          const jStorm = jupiterMap.storm[texIdx];
+          const jFest = jupiterMap.festoon[texIdx];
+
+          let base;
+          if (settings.jupiterStorms && jStorm > 0.36) {
+            base = jStorm > 0.72 ? pal.jupSpot : pal.jupBelt;
+          } else if (Math.abs(latDeg) > 61) {
+            base = pal.jupPolar;
+          } else if (jFest > 0.38) {
+            base = pal.jupFestoon;
+          } else if (jBand < -0.35) {
+            base = pal.jupCream;
+          } else if (jBand < 0.08) {
+            base = pal.jupTan;
+          } else if (jBand < 0.55) {
+            base = pal.jupBelt;
+          } else {
+            base = pal.jupDark;
+          }
+
+          let r = base[0];
+          let g = base[1];
+          let bl = base[2];
+
+          const grain = (texHash(texX, texY) - 0.5) * 10;
+          r = clamp(r + grain, 0, 255);
+          g = clamp(g + grain, 0, 255);
+          bl = clamp(bl + grain, 0, 255);
+
+          // Soft golden-cream Jovian limb scatter
+          if (settings.atmos) {
+            const limb = Math.pow(clamp(1 - nz, 0, 1), 1.9) * 0.34;
+            r = Math.round(r + (pal.jupAtmos[0] - r) * limb);
+            g = Math.round(g + (pal.jupAtmos[1] - g) * limb);
+            bl = Math.round(bl + (pal.jupAtmos[2] - bl) * limb);
+          }
+
+          if (settings.grid) {
+            const gRgb = mixGridColor(r, g, bl, latRad, lonRad, latDeg, pal.gridColor, 0.52, 0.28);
+            if (gRgb) [r, g, bl] = gRgb;
+          }
+
+          if (settings.lighting) {
+            const ditherOffset = settings.dither ? bayer * (1.1 / bands) : 0;
+            const litRaw = clamp((ndotl + 0.12) * 1.06, 0, 1);
+            const litQ = clamp(Math.round((litRaw + ditherOffset) * bands) / bands, 0, 1);
+            const surfLit = 0.05 + litQ * 0.95;
+            r = Math.round(pal.nightTint[0] + (r - pal.nightTint[0]) * surfLit);
+            g = Math.round(pal.nightTint[1] + (g - pal.nightTint[1]) * surfLit);
+            bl = Math.round(pal.nightTint[2] + (bl - pal.nightTint[2]) * surfLit);
+          }
+
+          u32[rowOff + px] = packABGR(r, g, bl);
+          continue;
+        }
+
+        if (isSaturn) {
+          const shearLon = state.cloudDrift * 0.10 * Math.cos(latRad * 2.0);
+          const u = ((lonRad + shearLon) / (Math.PI * 2) + 0.5) * SATURN_W;
+          const v = (0.5 - latRad / Math.PI) * SATURN_H;
+          const texX = ((Math.floor(u) % SATURN_W) + SATURN_W) % SATURN_W;
+          const texY = clamp(Math.floor(v), 0, SATURN_H - 1);
+          const texIdx = texY * SATURN_W + texX;
+
+          const sBand = saturnMap.band[texIdx] + (settings.dither ? bayer * 0.13 : 0);
+          const sPolar = saturnMap.polar[texIdx];
+
+          let base;
+          if (sPolar > 0.35) base = pal.satPolar;
+          else if (sBand < -0.34) base = pal.satCream;
+          else if (sBand < 0.08) base = pal.satGold;
+          else if (sBand < 0.48) base = pal.satBand;
+          else base = pal.satDark;
+
+          let r = base[0];
+          let g = base[1];
+          let bl = base[2];
+
+          const grain = (texHash(texX, texY) - 0.5) * 8;
+          r = clamp(r + grain, 0, 255);
+          g = clamp(g + grain, 0, 255);
+          bl = clamp(bl + grain, 0, 255);
+
+          if (settings.atmos) {
+            const limb = Math.pow(clamp(1 - nz, 0, 1), 1.8) * 0.36;
+            r = Math.round(r + (pal.satAtmos[0] - r) * limb);
+            g = Math.round(g + (pal.satAtmos[1] - g) * limb);
+            bl = Math.round(bl + (pal.satAtmos[2] - bl) * limb);
+          }
+
+          if (settings.grid) {
+            const gRgb = mixGridColor(r, g, bl, latRad, lonRad, latDeg, pal.gridColor, 0.52, 0.28);
+            if (gRgb) [r, g, bl] = gRgb;
+          }
+
+          if (settings.lighting) {
+            // Check ring shadow cast onto Saturn globe
+            let ringShadow = 1.0;
+            if (settings.saturnRings && Math.abs(sunEy) > 0.015) {
+              const tHit = -ey / sunEy;
+              if (tHit > 0) {
+                const hx = ex + sunEx * tHit;
+                const hz = ez + sunEz * tHit;
+                const hDist = Math.hypot(hx, hz);
+                if ((hDist >= 1.50 && hDist <= 1.93) || (hDist >= 2.02 && hDist <= 2.32)) {
+                  ringShadow = 0.42;
+                }
+              }
+            }
+
+            const ditherOffset = settings.dither ? bayer * (1.1 / bands) : 0;
+            const litRaw = clamp((ndotl + 0.12) * 1.06 * ringShadow, 0, 1);
+            const litQ = clamp(Math.round((litRaw + ditherOffset) * bands) / bands, 0, 1);
+            const surfLit = 0.05 + litQ * 0.95;
+            r = Math.round(pal.nightTint[0] + (r - pal.nightTint[0]) * surfLit);
+            g = Math.round(pal.nightTint[1] + (g - pal.nightTint[1]) * surfLit);
+            bl = Math.round(pal.nightTint[2] + (bl - pal.nightTint[2]) * surfLit);
+          }
+
+          u32[rowOff + px] = packABGR(r, g, bl);
+          continue;
+        }
+
+        if (isUranus) {
+          const shearLon = state.cloudDrift * 0.14;
+          const u = ((lonRad + shearLon) / (Math.PI * 2) + 0.5) * URANUS_W;
+          const v = (0.5 - latRad / Math.PI) * URANUS_H;
+          const texX = ((Math.floor(u) % URANUS_W) + URANUS_W) % URANUS_W;
+          const texY = clamp(Math.floor(v), 0, URANUS_H - 1);
+          const texIdx = texY * URANUS_W + texX;
+
+          const uBand = uranusMap.band[texIdx] + (settings.dither ? bayer * 0.12 : 0);
+          const uCloud = uranusMap.cloud[texIdx];
+
+          let base;
+          if (uCloud > 0.35) base = pal.uraCloud;
+          else if (uBand < -0.45) base = pal.uraPolar;
+          else if (uBand < -0.10) base = pal.uraBright;
+          else if (uBand < 0.25) base = pal.uraMid;
+          else base = pal.uraDeep;
+
+          let r = base[0];
+          let g = base[1];
+          let bl = base[2];
+
+          const grain = (texHash(texX, texY) - 0.5) * 6;
+          r = clamp(r + grain, 0, 255);
+          g = clamp(g + grain, 0, 255);
+          bl = clamp(bl + grain, 0, 255);
+
+          if (settings.atmos) {
+            const limb = Math.pow(clamp(1 - nz, 0, 1), 1.8) * 0.38;
+            r = Math.round(r + (pal.uraAtmos[0] - r) * limb);
+            g = Math.round(g + (pal.uraAtmos[1] - g) * limb);
+            bl = Math.round(bl + (pal.uraAtmos[2] - bl) * limb);
+          }
+
+          if (settings.grid) {
+            const gRgb = mixGridColor(r, g, bl, latRad, lonRad, latDeg, pal.gridColor, 0.52, 0.28);
+            if (gRgb) [r, g, bl] = gRgb;
+          }
+
+          if (settings.lighting) {
+            const ditherOffset = settings.dither ? bayer * (1.1 / bands) : 0;
+            const litRaw = clamp((ndotl + 0.14) * 1.06, 0, 1);
+            const litQ = clamp(Math.round((litRaw + ditherOffset) * bands) / bands, 0, 1);
+            const surfLit = 0.05 + litQ * 0.95;
             r = Math.round(pal.nightTint[0] + (r - pal.nightTint[0]) * surfLit);
             g = Math.round(pal.nightTint[1] + (g - pal.nightTint[1]) * surfLit);
             bl = Math.round(pal.nightTint[2] + (bl - pal.nightTint[2]) * surfLit);
@@ -823,31 +1297,60 @@ export class EarthRenderer {
       }
     }
 
-    // 4. Orbiting 3D Moon (Earth only, transforms fully with World-to-Camera viewYaw & viewPitch!)
-    if (state.body === 'earth' && settings.moon) {
-      const orbitDist = 1.65;
-      const mAng = state.moonAngle;
-      const mxW = Math.cos(mAng) * orbitDist;
-      const mzW = Math.sin(mAng) * orbitDist;
-      const myW = Math.sin(mAng) * orbitDist * 0.18;
+    // 3b. 3D Raycasted Planetary Rings (Saturn & Uranus)
+    if (isSaturn || isUranus) {
+      this.drawPlanetaryRings(pal, settings, isUranus, R, cx, cy, cosVY, sinVY, cosP, sinP, cosT, sinT, sunWx, sunWy, sunWz);
+    }
 
-      // World -> Camera Space (same transform as stars!)
-      const mvx = mxW * cosVY - mzW * sinVY;
-      const mvz1 = mxW * sinVY + mzW * cosVY;
-      const mvy = myW * cosP - mvz1 * sinP;
-      const mvz = myW * sinP + mvz1 * cosP;
-
-      // Subtle perspective foreshortening around camDist = 4.6
+    // 4. Orbiting 3D Moons (Earth's Moon + Jupiter + Saturn + Uranus in 3D space!)
+    if (settings.moon && (state.body === 'earth' || isJupiter || isSaturn || isUranus)) {
       const camDist = 4.6;
-      const persp = camDist / Math.max(1.5, camDist - mvz);
-      const moonView = {
-        sx: cx + mvx * R * persp,
-        sy: cy - mvy * R * persp,
-        zUnit: mvz,
-        rUnit: 0.18 * persp,
-      };
-      const moonPxR = Math.max(4, Math.round(R * 0.18 * persp));
-      this.drawMoon(pal, settings, [sunVx, sunVy, sunVz], moonView, moonPxR);
+      const moons = state.body === 'earth'
+        ? [{ dist: 1.65, speed: 1.0, phase: 0, incl: 0.18, rFrac: 0.18, light: pal.moonLight, dark: pal.moonDark, seed: 4.2, flatY: true }]
+        : isJupiter
+          ? GALILEAN_MOONS
+          : isSaturn
+            ? SATURN_MOONS
+            : URANUS_MOONS;
+
+      const useTrueColors = pal.id === 'earth' || pal.id === 'retro16';
+      for (let i = 0; i < moons.length; i++) {
+        const m = moons[i];
+        const mAng = state.moonAngle * m.speed + m.phase;
+        const [mxW, myW, mzW] = moonWorldPos(m, mAng, cosT, sinT);
+
+        // Check planet eclipse shadow umbra behind planet
+        let eclipsed = false;
+        if (isJupiter || isSaturn || isUranus) {
+          const awayDot = -(mxW * sunWx + myW * sunWy + mzW * sunWz);
+          if (awayDot > 0) {
+            const perpSq = (mxW * mxW + myW * myW + mzW * mzW) - awayDot * awayDot;
+            if (perpSq < 0.92) eclipsed = true;
+          }
+        }
+
+        // World -> Camera Space
+        const mvx = mxW * cosVY - mzW * sinVY;
+        const mvz1 = mxW * sinVY + mzW * cosVY;
+        const mvy = myW * cosP - mvz1 * sinP;
+        const mvz = myW * sinP + mvz1 * cosP;
+
+        const persp = camDist / Math.max(1.5, camDist - mvz);
+        const moonView = {
+          sx: cx + mvx * R * persp,
+          sy: cy - mvy * R * persp,
+          zUnit: mvz,
+          rUnit: m.rFrac * persp,
+        };
+        const moonPxR = Math.max(3, Math.round(R * m.rFrac * persp));
+        const style = {
+          light: useTrueColors ? m.light : pal.moonLight,
+          dark: useTrueColors ? m.dark : pal.moonDark,
+          seed: m.seed,
+          eclipsed,
+        };
+        this.drawMoon(pal, settings, [sunVx, sunVy, sunVz], moonView, moonPxR, style);
+      }
     }
 
     this.ctx.putImageData(this.imageData, 0, 0);

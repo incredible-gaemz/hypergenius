@@ -1,4 +1,4 @@
-// High-resolution (1024x512) crustal radar topography + highlands of Venus
+// High-resolution (1024x512) procedural + real-landmark Magellan radar map of Venus
 export const VENUS_W = 1024;
 export const VENUS_H = 512;
 
@@ -33,31 +33,47 @@ function fbm3DVec(vx, vy, vz) {
   return n1 * 0.54 + n2 * 0.30 + n3 * 0.16;
 }
 
-// Major Venusian highlands & volcanic plateaus [latDeg, lonDeg, radLat, radLon, peakHeight, tiltAngle]
+function ridgedWeb(vx, vy, vz) {
+  // Multi-scale bright fracture & tessera networks characteristic of Magellan SAR radar
+  const w1 = (valueNoise2D(vx * 6.5 + vz * 3.8 + 11.2, vy * 6.5 - vx * 3.1 + 21.8) - 0.5) * 0.85;
+  const w2 = (valueNoise2D(vy * 7.2 - vx * 3.5 + 45.6, vz * 7.2 + vy * 2.5 + 9.4) - 0.5) * 0.85;
+
+  const r1 = Math.max(0, 1 - Math.abs(valueNoise2D((vx + w1) * 9.5 + 3.7, (vy + w2) * 9.5 + vz * 5.4) * 2 - 1));
+  const r2 = Math.max(0, 1 - Math.abs(valueNoise2D((vz - w2) * 18.0 + 18.4, (vx + w1) * 18.0 - vy * 7.2) * 2 - 1));
+  const r3 = Math.max(0, 1 - Math.abs(valueNoise2D((vy + w1) * 32.0 + 51.0, (vz + w2) * 32.0 + vx * 10.1) * 2 - 1));
+
+  return Math.pow(r1, 2.0) * 0.52 + Math.pow(r2, 2.4) * 0.36 + Math.pow(r3, 2.8) * 0.24;
+}
+
+// Major radar-bright Venusian highlands & rift belts [latDeg, lonDeg, radLat, radLon, brightness, tilt]
 const HIGHLANDS = [
-  // Ishtar Terra & Maxwell Montes (northern plateau continent)
-  [65.0, 2.0, 12.0, 32.0, 0.55, 0.15],
-  [64.5, 4.5, 6.5, 11.0, 0.85, 0.25],     // Maxwell Montes massif
-  // Aphrodite Terra (massive equatorial scorpion-shaped continent)
-  [-4.0, 82.0, 10.5, 24.0, 0.50, -0.22],   // Ovda Regio
-  [-8.0, 126.0, 9.5, 22.0, 0.52, 0.12],    // Thetis Regio
-  [2.5, 168.0, 11.0, 20.0, 0.58, -0.35],   // Atla Regio (Maat Mons)
-  [-11.0, 154.0, 6.5, 18.0, 0.44, 0.30],   // Dali / Diana Chasma flanks
-  // Beta Regio (volcanic rise)
-  [25.5, -77.0, 11.0, 13.0, 0.62, 0.08],
-  // Alpha Regio (tessera upland)
-  [-25.5, 4.0, 8.5, 10.0, 0.42, -0.15],
-  // Phoebe Regio & Eistla Regio
-  [-6.0, -77.0, 9.0, 14.0, 0.44, 0.20],
-  [18.0, -145.0, 7.5, 26.0, 0.38, -0.18],
-  [21.0, 34.0, 8.0, 16.0, 0.36, 0.14],     // Bell Regio
-  [-42.0, -142.0, 9.0, 15.0, 0.34, 0.10],  // Lada Terra
+  [65.0, 2.0, 12.0, 32.0, 0.52, 0.15],    // Ishtar Terra & Maxwell Montes
+  [64.5, 4.5, 6.5, 11.0, 0.78, 0.25],     // Maxwell Montes massif
+  [-4.0, 82.0, 11.5, 26.0, 0.56, -0.22],  // Ovda Regio (Aphrodite Terra)
+  [-8.0, 126.0, 10.5, 24.0, 0.58, 0.12],  // Thetis Regio
+  [2.5, 168.0, 11.5, 22.0, 0.64, -0.35],  // Atla Regio (Maat Mons / chasmata hub)
+  [-11.0, 152.0, 7.5, 24.0, 0.48, 0.30],  // Diana & Dali Chasmata fracture belt
+  [25.5, -77.0, 11.5, 14.0, 0.62, 0.08],  // Beta Regio (Theia & Rhea Mons)
+  [-25.5, 4.0, 9.0, 11.0, 0.46, -0.15],   // Alpha Regio tessera
+  [-6.0, -77.0, 9.5, 15.0, 0.45, 0.20],   // Phoebe Regio
+  [18.0, -145.0, 8.0, 28.0, 0.40, -0.18], // Eistla Regio
+  [21.0, 34.0, 8.0, 16.0, 0.38, 0.14],    // Bell Regio
+  [-42.0, -142.0, 9.0, 15.0, 0.36, 0.10], // Lada Terra
+];
+
+// Radar-dark smooth volcanic plains blotches (mild dips, still warm amber-brown)
+const DARK_BASINS = [
+  [38.0, 118.0, 14.0, 18.0, 0.22],
+  [22.0, -110.0, 13.0, 17.0, 0.20],
+  [-42.0, 46.0, 12.0, 16.0, 0.18],
+  [44.0, -32.0, 13.0, 18.0, 0.20],
+  [-36.0, -48.0, 11.0, 15.0, 0.18],
 ];
 
 export function buildVenusMap() {
   const size = VENUS_W * VENUS_H;
   const elev = new Float32Array(size);
-  const lava = new Float32Array(size);
+  const lava = new Float32Array(size); // Stores bright SAR radar filaments / ridge backscatter
 
   const rowSinLat = new Float32Array(VENUS_H);
   const rowCosLat = new Float32Array(VENUS_H);
@@ -92,13 +108,29 @@ export function buildVenusMap() {
       const vz = cosLat * colCosLon[x];
 
       const n = fbm3DVec(vx, vy, vz);
-      // Tessera & fracture bands across Venusian crust
-      const fracture = Math.abs(valueNoise2D(vx * 16 + vz * 6, vy * 16 - vx * 5) - 0.5) * 2;
-      const ridge = fracture < 0.09 ? (0.09 - fracture) * 1.9 : 0;
+      const web = ridgedWeb(vx, vy, vz);
+      const fineMottle = valueNoise2D(vx * 30 + vz * 11, vy * 30 - vx * 13);
 
-      let h = 0.28 + (n - 0.5) * 0.24 + ridge * 0.35;
+      let h = 0.50 + (n - 0.5) * 0.34 + (fineMottle - 0.5) * 0.18;
+      let brightWeb = web * 0.78;
 
-      // Accumulate named Venusian continental plateaus & volcanic mountains
+      // Dark smooth volcanic plains blotches
+      for (let i = 0; i < DARK_BASINS.length; i++) {
+        const [bLat, bLon, rLat, rLon, depth] = DARK_BASINS[i];
+        let dLon = lonD - bLon;
+        if (dLon > 180) dLon -= 360;
+        if (dLon < -180) dLon += 360;
+        const dLat = latD - bLat;
+        if (Math.abs(dLat) > rLat * 1.6 || Math.abs(dLon) > rLon * 1.6) continue;
+        const d2 = (dLon / rLon) ** 2 + (dLat / rLat) ** 2;
+        if (d2 < 2.0) {
+          const damp = Math.exp(-d2 * 1.5 + (n - 0.5) * 0.6);
+          h -= damp * depth;
+          brightWeb *= 1 - damp * 0.55;
+        }
+      }
+
+      // Bright Aphrodite / Ishtar / Beta / Atla highlands & fracture belts
       for (let i = 0; i < HIGHLANDS.length; i++) {
         const [hLat, hLon, rLat, rLon, peak, rot] = HIGHLANDS[i];
         let dLon = lonD - hLon;
@@ -113,20 +145,20 @@ export function buildVenusMap() {
         const v = (dLon * sR + dLat * cR) / rLat;
         const d2 = u * u + v * v;
         if (d2 < 2.2) {
-          const warp = (n - 0.5) * 0.45;
-          const mass = Math.exp(-d2 * 1.45 + warp) * peak;
-          h += mass;
+          const warp = (n - 0.5) * 0.55;
+          const mass = Math.exp(-d2 * 1.35 + warp) * peak;
+          h += mass * 0.85;
+          brightWeb += mass * (0.45 + web * 0.85);
         }
       }
 
       const idx = rowOff + x;
-      elev[idx] = clamp(h, 0.06, 1.0);
-      // Basaltic rift & magma fracture glow strength in low volcanic rifts / peaks
-      lava[idx] = clamp((fracture < 0.045 ? (0.045 - fracture) * 12 : 0) + (h > 0.78 ? (h - 0.78) * 1.8 : 0), 0, 1);
+      elev[idx] = clamp(h + brightWeb * 0.35, 0.04, 1.0);
+      lava[idx] = clamp(brightWeb, 0, 1);
     }
   }
 
-  // Add Venusian coronae & volcanic shield calderas (giant circular ring domes)
+  // Stamp small bright radar coronae, lava flow aprons & dark impact halos
   let seed = 771199;
   const rand = () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -134,12 +166,12 @@ export function buildVenusMap() {
   };
   const deg2rad = Math.PI / 180;
 
-  for (let i = 0; i < 64; i++) {
-    const sinL = rand() * 1.7 - 0.85;
+  for (let i = 0; i < 72; i++) {
+    const sinL = rand() * 1.75 - 0.875;
     const cLat = Math.asin(sinL);
     const cLon = (rand() - 0.5) * Math.PI * 1.95;
-    const rad = (2.8 + rand() * 4.8) * deg2rad;
-    const maxR = rad * 1.65;
+    const rad = (1.6 + rand() * 3.8) * deg2rad;
+    const maxR = rad * 1.75;
     const sinCL = Math.sin(cLat);
     const cosCL = Math.cos(cLat);
     const dLonB = Math.min(Math.PI, maxR / Math.max(0.22, cosCL));
@@ -148,6 +180,7 @@ export function buildVenusMap() {
     const maxY = Math.min(VENUS_H - 1, Math.ceil((0.5 - (cLat - maxR) / Math.PI) * VENUS_H));
     const lonCells = Math.ceil((dLonB / (Math.PI * 2)) * VENUS_W) + 2;
     const centerX = Math.floor((cLon / (Math.PI * 2) + 0.5) * VENUS_W);
+    const isBrightSpot = rand() > 0.32;
 
     for (let y = minY; y <= maxY; y++) {
       const sL = rowSinLat[y];
@@ -155,18 +188,22 @@ export function buildVenusMap() {
       const rowOff = y * VENUS_W;
       for (let ox = -lonCells; ox <= lonCells; ox++) {
         const x = ((centerX + ox) % VENUS_W + VENUS_W) % VENUS_W;
-        const dLon = (colLonD[x] * deg2rad) - cLon;
+        const dLon = colLonD[x] * deg2rad - cLon;
         const cosD = clamp(sL * sinCL + cL * cosCL * Math.cos(dLon), -1, 1);
         const dist = Math.acos(cosD);
         if (dist > maxR) continue;
         const rn = dist / rad;
         const idx = rowOff + x;
-        // Ringed corona trough + raised volcanic annulus
-        const ring = Math.exp(-Math.pow((rn - 0.88) / 0.24, 2)) * 0.14;
-        const caldera = rn < 0.5 ? (1 - rn * 2) * 0.08 : 0;
-        elev[idx] = clamp(elev[idx] + ring - caldera, 0.06, 1.0);
-        if (rn < 0.35) {
-          lava[idx] = clamp(lava[idx] + (0.35 - rn) * 1.1, 0, 1);
+
+        if (isBrightSpot) {
+          const halo = Math.exp(-Math.pow((rn - 0.75) / 0.35, 2)) * 0.24;
+          lava[idx] = clamp(lava[idx] + halo, 0, 1);
+          elev[idx] = clamp(elev[idx] + halo * 0.35, 0.04, 1.0);
+        } else if (rn < 0.9) {
+          // Dark smooth crater/lava pond
+          const dark = (1 - rn / 0.9) * 0.24;
+          elev[idx] = clamp(elev[idx] - dark, 0.04, 1.0);
+          lava[idx] = clamp(lava[idx] * (1 - dark), 0, 1);
         }
       }
     }

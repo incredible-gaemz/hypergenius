@@ -6,10 +6,10 @@ export const SOLAR_BODIES = [
   { id: 'mercury', name: 'Mercury', unlocked: true, rx: 0.205, ry: 0.42, radius: 5, color: [176, 170, 162], shade: [82, 78, 76] },
   { id: 'venus', name: 'Venus', unlocked: true, rx: 0.295, ry: 0.62, radius: 7, color: [242, 212, 134], shade: [164, 114, 58] },
   { id: 'earth', name: 'Earth', unlocked: true, rx: 0.395, ry: 0.38, radius: 7, color: [48, 134, 212], land: [82, 162, 76], shade: [16, 46, 98], hasMoon: true },
-  { id: 'mars', name: 'Mars', unlocked: false, rx: 0.495, ry: 0.63, radius: 6, color: [210, 96, 58], shade: [112, 42, 26] },
-  { id: 'jupiter', name: 'Jupiter', unlocked: false, rx: 0.615, ry: 0.40, radius: 12, color: [216, 174, 126], band: [176, 114, 74], shade: [108, 72, 48] },
-  { id: 'saturn', name: 'Saturn', unlocked: false, rx: 0.745, ry: 0.61, radius: 10, color: [224, 202, 146], ring: [198, 176, 128], shade: [120, 102, 70], hasRings: true },
-  { id: 'uranus', name: 'Uranus', unlocked: false, rx: 0.855, ry: 0.41, radius: 8, color: [136, 218, 226], shade: [56, 118, 132] },
+  { id: 'mars', name: 'Mars', unlocked: true, rx: 0.495, ry: 0.63, radius: 6, color: [216, 98, 56], shade: [118, 42, 26] },
+  { id: 'jupiter', name: 'Jupiter', unlocked: true, rx: 0.615, ry: 0.40, radius: 12, color: [222, 184, 138], band: [168, 96, 56], shade: [108, 66, 46], hasSpot: true },
+  { id: 'saturn', name: 'Saturn', unlocked: true, rx: 0.745, ry: 0.61, radius: 10, color: [232, 206, 148], ring: [212, 190, 142], shade: [126, 102, 68], hasRings: true },
+  { id: 'uranus', name: 'Uranus', unlocked: true, rx: 0.855, ry: 0.41, radius: 8, color: [136, 224, 234], shade: [56, 128, 142] },
   { id: 'neptune', name: 'Neptune', unlocked: false, rx: 0.945, ry: 0.60, radius: 8, color: [72, 122, 232], shade: [28, 48, 118] },
 ];
 
@@ -296,6 +296,9 @@ export class SolarSystemView {
             c = b.band;
           } else if (b.id === 'mercury' && ((x * 7 ^ y * 11) & 7) === 0) {
             c = b.shade;
+          }
+          if (b.hasSpot && Math.abs(dx - 2) <= 2 && Math.abs(dy - 3) <= 1 && ndotl > 0.25) {
+            c = [214, 78, 52];
           }
 
           ctx.fillStyle = `rgb(${Math.round(c[0] * dim)}, ${Math.round(c[1] * dim)}, ${Math.round(c[2] * dim)})`;
