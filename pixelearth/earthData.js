@@ -134,10 +134,12 @@ const LAND_POLYGONS = [
     [121.0, -34.0], [115.0, -34.3], [113.8, -28.0]
   ],
   [[144.8, -40.8], [148.3, -41.2], [147.2, -43.5], [145.2, -42.5]],
-  // New Zealand & Pacific Archipelago hints (Hawaii)
+  // New Zealand & Pacific / Atlantic Islands (Hawaii, Svalbard, Cyprus)
   [[172.7, -34.4], [178.5, -37.7], [175.4, -41.5], [174.0, -39.0]],
   [[171.5, -40.9], [174.2, -41.7], [168.5, -46.6], [166.4, -45.6]],
   [[-156.2, 20.3], [-154.8, 19.6], [-155.8, 18.9], [-156.4, 19.8]],
+  [[11.0, 79.8], [24.0, 80.2], [21.5, 76.8], [13.5, 77.2]],
+  [[32.2, 35.4], [34.6, 35.6], [34.0, 34.7], [32.3, 34.8]],
   // Antarctica
   [
     [-180, -78], [-155, -78], [-135, -74], [-100, -73], [-75, -72],
@@ -159,6 +161,9 @@ const WATER_CARVEOUTS = [
   // Great Lakes (Superior + Michigan/Huron + Erie/Ontario)
   [[-92.1, 48.2], [-84.8, 47.4], [-84.6, 46.5], [-91.2, 46.8]],
   [[-87.8, 45.6], [-83.8, 45.9], [-81.2, 44.2], [-83.0, 42.4], [-87.5, 41.8]],
+  // Red Sea & Persian Gulf carveouts for sharper Arabian Peninsula & Sinai
+  [[32.3, 30.0], [34.9, 29.4], [43.3, 12.7], [41.5, 12.1], [35.0, 24.6]],
+  [[48.2, 30.3], [56.2, 26.6], [55.2, 24.4], [49.4, 27.1]],
 ];
 
 const MOUNTAIN_RIDGES = [
@@ -380,7 +385,7 @@ export function buildEarthMap() {
         elev[i] = -Math.min(1, shelf / 22);
         if (lat > 77 + detail * 6 || lat < -71 + detail * 4) {
           biome[i] = BIOME_ICE;
-        } else if (shelf <= 5.5 + detail * 3.5) {
+        } else if (shelf <= 5.2 + detail * 2.8) {
           biome[i] = BIOME_SHALLOW_OCEAN;
         } else {
           biome[i] = BIOME_DEEP_OCEAN;
@@ -402,7 +407,7 @@ export function buildEarthMap() {
       e = Math.max(0.02, Math.min(1, e));
       elev[i] = e;
 
-      // Arid belts
+      // Arid belts with wind-carved sand dune ripples
       const wLon = lon + (detail - 0.5) * 12;
       const wLat = lat + (micro - 0.5) * 8;
       let desertVal = 0;
@@ -417,10 +422,11 @@ export function buildEarthMap() {
           desertVal = Math.max(desertVal, (1 - nDist * nDist) * str);
         }
       }
-      desertVal += (ridgeNoise - 0.5) * 0.3;
+      const dune = Math.sin(wLon * 1.4 + wLat * 0.9 + ridgeNoise * 3.2) * 0.08;
+      desertVal += (ridgeNoise - 0.5) * 0.28 + dune;
 
-      // Nile river green corridor through Egypt/Sudan
-      const isNile = lat > 15 && lat < 31.2 && Math.abs(lon - (31.5 + Math.sin(lat * 0.35) * 1.1)) < 1.3;
+      // Nile green oasis corridor & desert mask
+      const isNile = lat > 18 && lat < 31.2 && Math.abs(lon - (31.5 + Math.sin(lat * 0.35) * 0.8)) < 1.3;
       const warpedAbsLat = absLat + (detail - 0.5) * 12;
 
       if (lat < -65 + detail * 5 || (lat > 67 + detail * 6 && lon > -62 && lon < -14)) {
@@ -428,9 +434,9 @@ export function buildEarthMap() {
       } else if (warpedAbsLat > 73 && e > 0.45) {
         biome[i] = BIOME_ICE;
       } else if (warpedAbsLat > 58) {
-        biome[i] = e > 0.72 ? BIOME_MOUNTAIN : BIOME_TUNDRA;
-      } else if (e > 0.65) {
-        biome[i] = e > 0.87 ? BIOME_ICE : BIOME_MOUNTAIN;
+        biome[i] = e > 0.70 ? BIOME_MOUNTAIN : BIOME_TUNDRA;
+      } else if (e > 0.64) {
+        biome[i] = e > 0.85 ? BIOME_ICE : BIOME_MOUNTAIN;
       } else if (!isNile && desertVal > 0.42) {
         biome[i] = BIOME_DESERT;
       } else if (distToWater[i] <= 2.2 && absLat < 45 && e < 0.16) {
@@ -438,7 +444,7 @@ export function buildEarthMap() {
       } else {
         const tropicalBelt = Math.max(0, 1 - Math.abs(lat + (micro - 0.5) * 10) / 28);
         const humid = 0.28 + tropicalBelt * 0.45 + micro * 0.4 - desertVal * 0.35;
-        biome[i] = humid > 0.58 || isNile ? BIOME_FOREST : BIOME_GRASS;
+        biome[i] = humid > 0.56 || isNile ? BIOME_FOREST : BIOME_GRASS;
       }
     }
   }

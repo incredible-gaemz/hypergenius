@@ -1,11 +1,29 @@
 import { buildEarthMap } from './earthData.js';
+import {
+  buildAdrStarMap,
+  buildEdmundsMap,
+  buildGhostMap,
+  buildIgnisMap,
+  buildK186bMap,
+  buildK186cMap,
+  buildK186dMap,
+  buildK186eMap,
+  buildK186fMap,
+  buildK186StarMap,
+  buildMachinaMap,
+  buildMannMap,
+  buildMillerMap,
+  buildNyxMap,
+  buildPerchtaMap,
+  buildPersephoneMap,
+} from './extraSystemsData.js';
 import { buildJupiterMap } from './jupiterData.js';
 import { buildMarsMap } from './marsData.js';
 import { buildMercuryMap } from './mercuryData.js';
 import { buildNeptuneMap } from './neptuneData.js';
-import { getPaletteForBody, PALETTES, PALETTE_BY_ID } from './palettes.js';
+import { PALETTES, PALETTE_BY_ID, getPaletteForBody } from './palettes.js';
 import { buildPlutoMap } from './plutoData.js';
-import { EarthRenderer } from './renderer.js';
+import { EarthRenderer, getMoonsForBody, getMoonWorldPos } from './renderer.js';
 import { buildSaturnMap } from './saturnData.js';
 import { SolarSystemView } from './solarSystem.js';
 import { buildSunMap } from './sunData.js';
@@ -22,11 +40,12 @@ import {
 } from './trappistData.js';
 import { buildUranusMap } from './uranusData.js';
 import { buildVenusMap } from './venusData.js';
+import { WEAPONS, WeaponsEngine } from './weapons.js';
 
 const STORAGE_KEY = 'pixelearth_settings_v2';
 
 const DEFAULT_SETTINGS = {
-  palette: 'earth',
+  palette: 'normal',
   pixelSize: 4,
   zoom: 1.0,
   spinSpeed: 0.35,
@@ -66,7 +85,10 @@ function loadSettings() {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return { ...DEFAULT_SETTINGS };
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+    const parsed = { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+    if (parsed.palette === 'retro16') parsed.palette = 'vivid';
+    else if (!PALETTE_BY_ID[parsed.palette]) parsed.palette = 'normal';
+    return parsed;
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
@@ -100,9 +122,166 @@ const state = {
   velPitch: 0,
   cloudDrift: 0,
   moonAngle: 0.15,
+  focusedMoon: null,
+  moonFocus: 0,
+  moonFocusTarget: 0,
+  yawTween: null,
   time: 0,
 };
 window.pixelEarth.state = state;
+
+const moonPill = document.getElementById('moonPill');
+const moonPillName = document.getElementById('moonPillName');
+const btnMoonBack = document.getElementById('btnMoonBack');
+
+function syncMoonPill() {
+  const pal = PALETTE_BY_ID[settings.palette] || PALETTES[0];
+  const moons = getMoonsForBody(getEffectiveBody(state.body), pal);
+  if (state.focusedMoon !== null && state.moonFocusTarget > 0 && moons && moons[state.focusedMoon]) {
+    moonPillName.textContent = moons[state.focusedMoon].name;
+    moonPill.hidden = false;
+  } else {
+    moonPill.hidden = true;
+  }
+}
+
+function wrapAngleDelta(delta) {
+  let d = (delta + Math.PI) % (Math.PI * 2);
+  if (d < 0) d += Math.PI * 2;
+  return d - Math.PI;
+}
+
+function focusMoon(moonIdx, instant = false) {
+  const pal = PALETTE_BY_ID[settings.palette] || PALETTES[0];
+  const body = getEffectiveBody(state.body);
+  const moons = getMoonsForBody(body, pal);
+  if (!settings.moon || !moons || moonIdx < 0 || moonIdx >= moons.length) return;
+
+  const m = moons[moonIdx];
+  const tiltRad = (settings.tilt * Math.PI) / 180;
+  const [mxW, , mzW] = getMoonWorldPos(m, state.moonAngle * m.speed + m.phase, Math.cos(tiltRad), Math.sin(tiltRad));
+  const curSin = Math.sin(state.viewYaw);
+  const curCos = Math.cos(state.viewYaw);
+  const mvx = mxW * curCos - mzW * curSin;
+  const mvz = mxW * curSin + mzW * curCos;
+
+  // If the clicked moon is behind or near the planet limb, sweep cleanly into a clear planet-in-backdrop view
+  if (mvz < 0.35 * m.dist) {
+    const radialYaw = Math.atan2(mxW, mzW) + (mvx >= 0 ? -0.38 : 0.38);
+    const delta = wrapAngleDelta(radialYaw - state.viewYaw);
+    if (instant) {
+      state.viewYaw += delta;
+      state.yawTween = null;
+    } else {
+      state.yawTween = { from: state.viewYaw, to: state.viewYaw + delta, t: 0, dur: 0.42 };
+    }
+  } else {
+    state.yawTween = null;
+  }
+
+  state.velYaw = 0;
+  state.velPitch = 0;
+  state.focusedMoon = moonIdx;
+  state.moonFocusTarget = 1;
+  if (instant) state.moonFocus = 1;
+  syncMoonPill();
+  renderNow();
+}
+
+function clearMoonFocus(instant = false) {
+  state.yawTween = null;
+  state.moonFocusTarget = 0;
+  if (instant || state.moonFocus <= 0.005) {
+    state.moonFocus = 0;
+    state.focusedMoon = null;
+  }
+  syncMoonPill();
+  renderNow();
+}
+
+btnMoonBack.addEventListener('click', () => {
+  clearMoonFocus(false);
+});
+
+window.pixelEarth.focusMoon = focusMoon;
+window.pixelEarth.clearMoonFocus = clearMoonFocus;
+
+// Left Weapons Banner & Solar Smash Arsenals
+const weapons = new WeaponsEngine();
+const btnWeapons = document.getElementById('btnWeapons');
+const weaponsDrawer = document.getElementById('weaponsDrawer');
+const weaponsList = document.getElementById('weaponsList');
+const integrityPctEl = document.getElementById('integrityPct');
+const integrityFillEl = document.getElementById('integrityFill');
+const btnRepair = document.getElementById('btnRepair');
+const btnSfx = document.getElementById('btnSfx');
+
+let weaponsOpen = false;
+let activeWeapon = 'orbit';
+
+const WEAPON_SVGS = {
+  orbit: `<svg class="weapon-icon" viewBox="0 0 8 8" fill="none"><rect x="2" y="2" width="4" height="4" fill="currentColor"/><rect x="0" y="3" width="1" height="2" fill="currentColor"/><rect x="7" y="3" width="1" height="2" fill="currentColor"/><rect x="3" y="0" width="2" height="1" fill="currentColor"/><rect x="3" y="7" width="2" height="1" fill="currentColor"/></svg>`,
+  laser: `<svg class="weapon-icon" viewBox="0 0 8 8" fill="none"><rect x="0" y="1" width="2" height="2" fill="currentColor"/><rect x="2" y="2" width="2" height="2" fill="currentColor"/><rect x="4" y="4" width="2" height="2" fill="currentColor"/><rect x="5" y="5" width="3" height="3" fill="#ff5e3a"/></svg>`,
+  meteor: `<svg class="weapon-icon" viewBox="0 0 8 8" fill="none"><rect x="1" y="1" width="2" height="1" fill="#fb923c"/><rect x="2" y="2" width="2" height="2" fill="#facc15"/><rect x="3" y="3" width="4" height="4" fill="currentColor"/><rect x="4" y="4" width="2" height="2" fill="#f97316"/></svg>`,
+  nuke: `<svg class="weapon-icon" viewBox="0 0 8 8" fill="none"><rect x="1" y="1" width="6" height="2" fill="#facc15"/><rect x="2" y="0" width="4" height="1" fill="currentColor"/><rect x="3" y="3" width="2" height="4" fill="currentColor"/><rect x="2" y="6" width="4" height="2" fill="#fb923c"/></svg>`,
+  freeze: `<svg class="weapon-icon" viewBox="0 0 8 8" fill="none"><rect x="3" y="0" width="2" height="8" fill="#7dd3fc"/><rect x="0" y="3" width="8" height="2" fill="#7dd3fc"/><rect x="2" y="2" width="4" height="4" fill="currentColor"/></svg>`,
+  vortex: `<svg class="weapon-icon" viewBox="0 0 8 8" fill="none"><rect x="1" y="1" width="6" height="6" fill="#2dd4bf"/><rect x="2" y="2" width="4" height="4" fill="#a855f7"/><rect x="3" y="3" width="2" height="2" fill="#05070d"/></svg>`,
+};
+
+function syncIntegrityUI(pct = weapons.getIntactPct(state.body)) {
+  integrityPctEl.textContent = `${pct}%`;
+  integrityFillEl.style.width = `${pct}%`;
+  integrityFillEl.style.background = pct < 35 ? '#ef4444' : pct < 70 ? '#f59e0b' : 'var(--ui-accent)';
+}
+weapons.onIntegrityChange = syncIntegrityUI;
+
+function setWeaponsOpen(open) {
+  weaponsOpen = open;
+  weaponsDrawer.hidden = !open;
+  btnWeapons.setAttribute('aria-expanded', String(open));
+}
+
+function selectWeapon(id) {
+  activeWeapon = WEAPONS.some((w) => w.id === id) ? id : 'orbit';
+  canvas.classList.toggle('armed', activeWeapon !== 'orbit');
+  for (const btn of weaponsList.querySelectorAll('.weapon-btn')) {
+    const selected = btn.dataset.weapon === activeWeapon;
+    btn.setAttribute('aria-pressed', String(selected));
+  }
+}
+
+for (const w of WEAPONS) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'weapon-btn';
+  btn.dataset.weapon = w.id;
+  btn.title = w.hint;
+  btn.setAttribute('aria-pressed', String(w.id === activeWeapon));
+  btn.innerHTML = `${WEAPON_SVGS[w.id] || ''}<span>${w.name}</span>`;
+  btn.addEventListener('click', () => {
+    selectWeapon(w.id);
+  });
+  weaponsList.appendChild(btn);
+}
+
+btnWeapons.addEventListener('click', () => {
+  setWeaponsOpen(!weaponsOpen);
+});
+
+btnRepair.addEventListener('click', () => {
+  weapons.repairBody(state.body);
+  syncIntegrityUI(100);
+  renderNow();
+});
+
+btnSfx.addEventListener('click', () => {
+  weapons.audio.muted = !weapons.audio.muted;
+  btnSfx.setAttribute('aria-pressed', String(!weapons.audio.muted));
+  btnSfx.textContent = weapons.audio.muted ? 'Muted' : 'Sound';
+});
+
+window.pixelEarth.weapons = weapons;
+window.pixelEarth.selectWeapon = selectWeapon;
 
 // Dock & Tabbed Inspector UI
 const btnSystem = document.getElementById('btnSystem');
@@ -185,12 +364,19 @@ function renderPaletteGrid() {
     btn.title = themed.name;
     btn.setAttribute('aria-label', themed.name);
     btn.setAttribute('aria-pressed', String(settings.palette === p.id));
-    btn.style.backgroundColor = themed.swatch;
+    btn.style.backgroundColor = p.ui.btnBg;
+    btn.style.color = p.ui.text;
 
     const dot = document.createElement('span');
     dot.className = 'swatch-dot';
     dot.style.backgroundColor = themed.swatchAccent;
+    dot.style.borderColor = themed.swatch;
     btn.appendChild(dot);
+
+    const lbl = document.createElement('span');
+    lbl.className = 'swatch-label';
+    lbl.textContent = p.name;
+    btn.appendChild(lbl);
 
     btn.addEventListener('click', () => {
       settings.palette = p.id;
@@ -422,44 +608,70 @@ function syncBodyUI() {
   const isT1f = body === 't1_f';
   const isT1g = body === 't1_g';
   const isT1h = body === 't1_h';
-  const isStar = isSun || isT1Star;
+  const isBlackHole = body === 'bh_gargantua';
+  const isCooper = body === 'garg_cooper';
+  const isDyson = body === 'acen_dyson';
+  const isAdranos = body === 'acen_adranos';
+  const isPersephone = body === 'acen_persephone';
+  const isMachine = body === 'acen_machine';
+  const isPerchta = body === 'acen_perchta';
+  const isRingworld = body === 'acen_ringworld';
+  const isStarworld = body === 'acen_starworld';
+  const isRigel = body === 'ex_rigel';
+  const isCube = body === 'ex_cube';
+  const isTorus = body === 'ex_torus';
+  const isNyx = body === 'adr_nyx';
+  const isGhost = body === 'ex_ghost';
+  const isStar = isSun || isT1Star || isDyson || body === 'k186_star' || isRigel;
+  const isBandEx = body === 'k186_c' || isPerchta;
+  const isTerraEx = body === 'k186_f' || body === 'garg_edmunds';
+  const moonsForBody = getMoonsForBody(body);
+  const hasMoons = Boolean(moonsForBody);
 
   const displayName = (def && def.name) || BODY_LABELS[state.body] || 'Planet';
-  tabEarth.textContent = displayName.length > 9 && def && def.label ? def.label : displayName;
-  tabSky.hidden = !(isEarth || isT1e);
-  tabRow.classList.toggle('two-tabs', !(isEarth || isT1e));
+  const shortLabel = isPersephone ? 'Perseph' : isStarworld ? 'Starworld' : isRingworld ? 'Ringworld' : displayName.length > 9 && def && def.label ? def.label : displayName;
+  tabEarth.textContent = shortLabel;
+  tabSky.hidden = !(isEarth || isT1e || isTerraEx || isPersephone || isCube || isTorus || body === 'garg_mann');
+  tabRow.classList.toggle('two-tabs', tabSky.hidden);
 
-  seaRow.hidden = !(isEarth || isT1e);
-  venusWindRow.hidden = !(isVenus || isJupiter || isSaturn || isUranus || isNeptune || isStar);
+  seaRow.hidden = !(isEarth || isT1e || isTerraEx || isPersephone || isCube || isTorus);
+  venusWindRow.hidden = !(isVenus || isJupiter || isSaturn || isUranus || isNeptune || isBandEx || isStar || isBlackHole || body === 'garg_miller');
   const windLabel = venusWindRow.querySelector('label');
-  if (windLabel) windLabel.textContent = isStar ? 'Flare' : (isJupiter || isSaturn || isUranus || isNeptune) ? 'Shear' : 'Wind';
+  if (windLabel) {
+    windLabel.textContent = isBlackHole ? 'Disk' : isStar ? 'Flare' : (isJupiter || isSaturn || isUranus || isNeptune || isBandEx) ? 'Shear' : 'Wind';
+  }
   marsDustRow.hidden = !(isMars || isT1c);
-  iceBtn.hidden = !(isEarth || isMars || isT1d || isT1e || isT1f || isT1h);
+  iceBtn.hidden = !(isEarth || isMars || isT1d || isT1e || isT1f || isT1h || isTerraEx || isCube || isTorus);
   mercuryRaysBtn.textContent = isT1c ? 'Sulfur' : 'Rays';
-  mercuryRaysBtn.hidden = !(isMercury || isT1c);
+  mercuryRaysBtn.hidden = !(isMercury || isT1c || body === 'k186_b' || body === 'k186_e');
   venusCloudsBtn.hidden = !isVenus;
-  jupiterStormsBtn.hidden = !isJupiter;
+  jupiterStormsBtn.hidden = !(isJupiter || isBandEx);
   neptuneStormsBtn.hidden = !isNeptune;
-  saturnRingsBtn.hidden = !isSaturn;
+  saturnRingsBtn.hidden = !(isSaturn || isNyx);
   uranusRingsBtn.hidden = !isUranus;
   plutoFrostBtn.textContent = isT1g ? 'Cracks' : 'Frost';
   plutoFrostBtn.hidden = !(isPluto || isT1g);
   sunSpotsBtn.hidden = !isStar;
-  t1MagmaBtn.hidden = !isT1b;
-  t1CloudsBtn.hidden = !(isT1d || isT1e || isT1f);
-  planetAtmosBtn.textContent = isStar ? 'Corona' : 'Atmos';
-  planetAtmosBtn.hidden = !(isVenus || isMars || isJupiter || isSaturn || isUranus || isNeptune || isPluto || isStar || isT1b || isT1c || isT1d || isT1e || isT1f || isT1g);
-  earthToggles.classList.toggle('three-toggle', isVenus || isMars || isJupiter || isSaturn || isUranus || isNeptune || isPluto || isStar || isT1b || isT1c || isT1d || isT1f || isT1g);
+  t1MagmaBtn.hidden = !(isT1b || isAdranos);
+  t1CloudsBtn.hidden = !(isT1d || isT1e || isT1f || isTerraEx || isPersephone || isRingworld || body === 'garg_mann');
+  planetAtmosBtn.textContent = isStar ? 'Corona' : isMachine ? 'Shield' : 'Atmos';
+  planetAtmosBtn.hidden = !(
+    isVenus || isMars || isJupiter || isSaturn || isUranus || isNeptune || isPluto ||
+    isStar || isT1b || isT1c || isT1d || isT1e || isT1f || isT1g || isBandEx ||
+    isTerraEx || body === 'k186_d' || isAdranos || isMachine || isPersephone || isNyx || isGhost || body === 'garg_miller' || body === 'garg_mann'
+  );
+  const visibleEarthToggles = Array.from(earthToggles.children).filter((b) => !b.hidden).length;
+  earthToggles.classList.toggle('three-toggle', visibleEarthToggles === 3);
 
-  lightBtn.hidden = isStar;
-  cityBtn.hidden = !isEarth;
-  moonBtn.hidden = !(isEarth || isJupiter || isSaturn || isUranus || isNeptune || isPluto);
-  moonBtn.textContent = (isJupiter || isSaturn || isUranus || isNeptune || isPluto) ? 'Moons' : 'Moon';
-  sunAngleRow.hidden = isStar;
-  bandsRow.hidden = isStar;
-  orbitRow.hidden = !(isEarth || isJupiter || isSaturn || isUranus || isNeptune || isPluto);
+  lightBtn.hidden = isStar || isBlackHole || isGhost;
+  cityBtn.hidden = !(isEarth || isCube);
+  moonBtn.hidden = !hasMoons;
+  moonBtn.textContent = moonsForBody && moonsForBody.length > 1 ? 'Moons' : 'Moon';
+  sunAngleRow.hidden = isStar || isBlackHole || isGhost;
+  bandsRow.hidden = isStar || isBlackHole || isGhost;
+  orbitRow.hidden = !hasMoons;
 
-  if (!(isEarth || isT1e) && tabSky.getAttribute('aria-selected') === 'true') {
+  if (tabSky.hidden && tabSky.getAttribute('aria-selected') === 'true') {
     tabs[0].btn.click();
   }
   document.title = state.body === 'earth' ? 'PixelEarth' : `PixelEarth - ${displayName}`;
@@ -467,6 +679,52 @@ function syncBodyUI() {
   applyPaletteUI();
   solarView.setState(state.body, settings.palette, (def && def.systemId) || activeSystemId);
 }
+
+const EXTRA_BODY_PRESETS = {
+  acen_dyson: { yaw: 0.28, pitch: 0.22, tilt: 8.0, spin: 0.36, zoom: 0.72 },
+  acen_adranos: { yaw: -0.35, pitch: 0.20, tilt: 8.0, spin: 0.24, zoom: 0.98, sunAngle: 315 },
+  acen_persephone: { yaw: -0.42, pitch: 0.20, tilt: 12.0, spin: 0.30, zoom: 0.98, sunAngle: 308 },
+  acen_machine: { yaw: 0.34, pitch: 0.20, tilt: 8.0, spin: 0.32, zoom: 0.96, sunAngle: 42 },
+  acen_perchta: { yaw: 0.38, pitch: 0.18, tilt: 14.0, spin: 0.62, zoom: 0.88, sunAngle: 42 },
+  acen_ringworld: { yaw: 0.48, pitch: 0.42, tilt: 18.0, spin: 0.42, zoom: 0.88 },
+  acen_starworld: { yaw: 0.24, pitch: 0.30, tilt: 10.0, spin: 0.34, zoom: 0.92, sunAngle: 35 },
+  k186_star: { yaw: 0.20, pitch: 0.14, tilt: 5.0, spin: 0.42, zoom: 0.78 },
+  k186_b: { yaw: 0.30, pitch: 0.16, tilt: 1.5, spin: 0.24, zoom: 1.0, sunAngle: 38 },
+  k186_c: { yaw: -0.40, pitch: 0.18, tilt: 3.0, spin: 0.50, zoom: 0.92, sunAngle: 320 },
+  k186_d: { yaw: 0.65, pitch: 0.20, tilt: 4.5, spin: 0.30, zoom: 0.96, sunAngle: 52 },
+  k186_e: { yaw: -0.25, pitch: 0.18, tilt: 3.8, spin: 0.28, zoom: 0.98, sunAngle: 325 },
+  k186_f: { yaw: 0.55, pitch: 0.22, tilt: 12.0, spin: 0.32, zoom: 0.96, sunAngle: 45 },
+  ex_rigel: { yaw: 0.25, pitch: 0.15, tilt: 6.0, spin: 0.40, zoom: 0.80 },
+  ex_cube: { yaw: 0.55, pitch: 0.42, tilt: 12.0, spin: 0.32, zoom: 0.88, sunAngle: 44 },
+  ex_torus: { yaw: 0.42, pitch: 0.52, tilt: 18.0, spin: 0.36, zoom: 0.92, sunAngle: 40 },
+  adr_nyx: { yaw: 0.48, pitch: 0.26, tilt: 20.0, spin: 0.28, zoom: 0.86, sunAngle: 46 },
+  ex_ghost: { yaw: -0.35, pitch: 0.18, tilt: 10.0, spin: 0.28, zoom: 0.96 },
+  bh_gargantua: { yaw: 0.18, pitch: 0.26, tilt: 8.0, spin: 0.50, zoom: 0.82 },
+  garg_miller: { yaw: -0.35, pitch: 0.20, tilt: 4.0, spin: 0.36, zoom: 0.98, sunAngle: 325 },
+  garg_mann: { yaw: 0.42, pitch: 0.22, tilt: 10.5, spin: 0.26, zoom: 0.98, sunAngle: 40 },
+  garg_edmunds: { yaw: -0.50, pitch: 0.22, tilt: 18.0, spin: 0.34, zoom: 0.96, sunAngle: 310 },
+  garg_cooper: { yaw: 0.58, pitch: 0.34, tilt: 16.0, spin: 0.40, zoom: 1.0, sunAngle: 245 },
+};
+
+const EXTRA_MAP_BUILDERS = {
+  acen_dyson: buildAdrStarMap,
+  acen_adranos: buildIgnisMap,
+  acen_persephone: buildPersephoneMap,
+  acen_machine: buildMachinaMap,
+  acen_perchta: buildPerchtaMap,
+  k186_star: buildK186StarMap,
+  k186_b: buildK186bMap,
+  k186_c: buildK186cMap,
+  k186_d: buildK186dMap,
+  k186_e: buildK186eMap,
+  k186_f: buildK186fMap,
+  ex_rigel: buildAdrStarMap,
+  adr_nyx: buildNyxMap,
+  ex_ghost: buildGhostMap,
+  garg_miller: buildMillerMap,
+  garg_mann: buildMannMap,
+  garg_edmunds: buildEdmundsMap,
+};
 
 function applyBodyPreset(bodyId) {
   const def = ALL_BODY_DEFS[bodyId];
@@ -582,6 +840,14 @@ function applyBodyPreset(bodyId) {
     settings.spinSpeed = 0.28;
     settings.zoom = 0.95;
     settings.sunAngle = 250;
+  } else if (EXTRA_BODY_PRESETS[baseId]) {
+    const p = EXTRA_BODY_PRESETS[baseId];
+    state.viewYaw = p.yaw;
+    state.viewPitch = p.pitch;
+    settings.tilt = p.tilt;
+    settings.spinSpeed = p.spin;
+    settings.zoom = p.zoom;
+    if (p.sunAngle !== undefined) settings.sunAngle = p.sunAngle;
   } else {
     state.viewYaw = -1.25;
     state.viewPitch = 0.28;
@@ -645,10 +911,16 @@ function switchBody(bodyId) {
     renderer.setTrappistMap('t1gMap', buildTrappist1gMap());
   } else if (baseId === 't1_h' && !renderer.t1hMap) {
     renderer.setTrappistMap('t1hMap', buildTrappist1hMap());
+  } else if (EXTRA_MAP_BUILDERS[baseId] && !renderer.extraMaps[baseId]) {
+    renderer.setExtraMap(baseId, EXTRA_MAP_BUILDERS[baseId]());
   }
 
   renderer.setExoProfile(exo);
   state.body = bodyId;
+  state.focusedMoon = null;
+  state.moonFocus = 0;
+  state.moonFocusTarget = 0;
+  state.yawTween = null;
   activeSystemId = (def && def.systemId) || 'sol';
   state.velYaw = 0;
   state.velPitch = 0;
@@ -656,6 +928,9 @@ function switchBody(bodyId) {
   applyBodyPreset(bodyId);
   syncAllControls();
   syncBodyUI();
+  syncMoonPill();
+  weapons.clearTransients();
+  syncIntegrityUI();
   if (systemDialog.open) systemDialog.close();
   renderNow();
 }
@@ -677,6 +952,7 @@ function updateSystemStatus(body, clickedLocked = false) {
 }
 
 const solarView = new SolarSystemView(systemCanvas, switchBody, updateSystemStatus);
+window.pixelEarth.solarView = solarView;
 
 btnSystem.addEventListener('click', () => {
   if (panelOpen) setPanelOpen(false);
@@ -720,11 +996,17 @@ btnReset.addEventListener('click', () => {
   state.velPitch = 0;
   state.cloudDrift = 0;
   state.moonAngle = 0.15;
+  state.focusedMoon = null;
+  state.moonFocus = 0;
+  state.moonFocusTarget = 0;
+  state.yawTween = null;
   paused = false;
   saveSettings(settings);
   applyPaletteUI();
   syncAllControls();
   syncBodyUI();
+  syncMoonPill();
+  syncIntegrityUI();
   syncPlayLabel();
   renderNow();
 });
@@ -759,24 +1041,93 @@ document.addEventListener('fullscreenchange', () => {
   btnFullscreen.textContent = fs ? 'Exit' : 'Full';
 });
 
-// Canvas Drag Camera Orbit + Inertia + Wheel Zoom
+// Canvas Drag Camera Orbit + Clickable Moons + Armed Solar Smash Weapons
 let isDragging = false;
+let dragMode = 'orbit'; // 'orbit' | 'beam'
+let beamPointerX = 0;
+let beamPointerY = 0;
 let lastX = 0;
 let lastY = 0;
+let downX = 0;
+let downY = 0;
+
+function getCanvasHitAt(clientX, clientY) {
+  if (!renderer.bw || !renderer.bh) return { moon: null, planet: false };
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return { moon: null, planet: false };
+  const bx = ((clientX - rect.left) / rect.width) * renderer.bw;
+  const by = ((clientY - rect.top) / rect.height) * renderer.bh;
+
+  for (const hit of renderer.lastMoonHits) {
+    const padR = Math.max(hit.r + 5, 11);
+    if (Math.hypot(bx - hit.sx, by - hit.sy) <= padR) {
+      return { moon: hit, planet: false };
+    }
+  }
+  if (state.focusedMoon !== null && renderer.lastPlanetHit) {
+    const p = renderer.lastPlanetHit;
+    if (Math.hypot(bx - p.cx, by - p.cy) <= p.r + 4) {
+      return { moon: null, planet: true };
+    }
+  }
+  return { moon: null, planet: false };
+}
+
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 canvas.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 && e.pointerType === 'mouse') return;
-  isDragging = true;
+  const isRightDrag = e.button === 2 || e.shiftKey;
+  if (e.button !== 0 && !isRightDrag && e.pointerType === 'mouse') return;
+
+  downX = e.clientX;
+  downY = e.clientY;
   lastX = e.clientX;
   lastY = e.clientY;
+  beamPointerX = e.clientX;
+  beamPointerY = e.clientY;
+
+  if (!isRightDrag && activeWeapon !== 'orbit') {
+    const wDef = WEAPONS.find((w) => w.id === activeWeapon);
+    if (wDef && wDef.continuous) {
+      isDragging = true;
+      dragMode = 'beam';
+      weapons.fireWeapon(activeWeapon, e.clientX, e.clientY, renderer, state, settings);
+      canvas.setPointerCapture(e.pointerId);
+      renderNow();
+      return;
+    }
+    if (weapons.fireWeapon(activeWeapon, e.clientX, e.clientY, renderer, state, settings)) {
+      renderNow();
+      return;
+    }
+  }
+
+  isDragging = true;
+  dragMode = 'orbit';
   state.velYaw = 0;
   state.velPitch = 0;
+  state.yawTween = null;
   canvas.classList.add('dragging');
   canvas.setPointerCapture(e.pointerId);
 });
 
 canvas.addEventListener('pointermove', (e) => {
-  if (!isDragging) return;
+  beamPointerX = e.clientX;
+  beamPointerY = e.clientY;
+  if (!isDragging) {
+    if (activeWeapon === 'orbit') {
+      const hit = getCanvasHitAt(e.clientX, e.clientY);
+      canvas.style.cursor = (hit.moon || hit.planet) ? 'pointer' : '';
+    } else {
+      canvas.style.cursor = 'crosshair';
+    }
+    return;
+  }
+  if (dragMode === 'beam') {
+    weapons.fireWeapon(activeWeapon, e.clientX, e.clientY, renderer, state, settings);
+    renderNow();
+    return;
+  }
   const dx = e.clientX - lastX;
   const dy = e.clientY - lastY;
   lastX = e.clientX;
@@ -792,12 +1143,27 @@ canvas.addEventListener('pointermove', (e) => {
 
 function stopDrag(e) {
   if (!isDragging) return;
+  const wasOrbit = dragMode === 'orbit';
   isDragging = false;
+  dragMode = 'orbit';
+  weapons.stopBeam();
   canvas.classList.remove('dragging');
   try {
     canvas.releasePointerCapture(e.pointerId);
   } catch {
     // Ignore if already released
+  }
+  if (wasOrbit && e.type === 'pointerup' && Math.hypot(e.clientX - downX, e.clientY - downY) < 6) {
+    const hit = getCanvasHitAt(e.clientX, e.clientY);
+    if (hit.moon) {
+      if (hit.moon.index === state.focusedMoon) {
+        clearMoonFocus(false);
+      } else {
+        focusMoon(hit.moon.index, false);
+      }
+    } else if (hit.planet && state.focusedMoon !== null) {
+      clearMoonFocus(false);
+    }
   }
 }
 
@@ -821,13 +1187,15 @@ window.addEventListener('keydown', (e) => {
     syncPlayLabel();
   } else if (e.code === 'KeyR') {
     btnReset.click();
-  } else if (e.code === 'Escape' && panelOpen) {
-    setPanelOpen(false);
+  } else if (e.code === 'Escape') {
+    if (panelOpen) setPanelOpen(false);
+    else if (weaponsOpen) setWeaponsOpen(false);
+    else if (state.focusedMoon !== null && state.moonFocusTarget > 0) clearMoonFocus(false);
   }
 });
 
 function renderNow() {
-  renderer.render(state, settings, window.innerWidth, window.innerHeight);
+  renderer.render(state, settings, window.innerWidth, window.innerHeight, weapons);
 }
 
 window.addEventListener('resize', renderNow);
@@ -838,7 +1206,36 @@ function loop(now) {
   const dt = Math.min((now - lastFrame) / 1000, 0.05);
   lastFrame = now;
 
-  if (!isDragging) {
+  if (!settings.moon && state.focusedMoon !== null) {
+    clearMoonFocus(true);
+  }
+
+  if (isDragging && dragMode === 'beam') {
+    weapons.fireWeapon(activeWeapon, beamPointerX, beamPointerY, renderer, state, settings);
+  }
+  weapons.step(dt, state.body);
+
+  if (state.yawTween) {
+    state.yawTween.t += dt;
+    const u = Math.min(1, state.yawTween.t / state.yawTween.dur);
+    const smooth = u * u * (3 - 2 * u);
+    state.viewYaw = state.yawTween.from + (state.yawTween.to - state.yawTween.from) * smooth;
+    if (u >= 1) state.yawTween = null;
+  }
+
+  if (state.moonFocus !== state.moonFocusTarget) {
+    const step = 1 - Math.exp(-8.5 * dt);
+    state.moonFocus += (state.moonFocusTarget - state.moonFocus) * step;
+    if (Math.abs(state.moonFocusTarget - state.moonFocus) < 0.005) {
+      state.moonFocus = state.moonFocusTarget;
+      if (state.moonFocusTarget === 0) {
+        state.focusedMoon = null;
+        syncMoonPill();
+      }
+    }
+  }
+
+  if (!isDragging || dragMode !== 'orbit') {
     if (Math.abs(state.velYaw) > 0.001 || Math.abs(state.velPitch) > 0.001) {
       state.viewYaw += state.velYaw * dt;
       state.viewPitch = Math.max(-1.42, Math.min(1.42, state.viewPitch + state.velPitch * dt));

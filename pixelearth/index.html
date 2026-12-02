@@ -18,6 +18,35 @@
 <body>
   <canvas id="earth-canvas" aria-label="3D pixel Earth"></canvas>
 
+  <div class="left-dock" id="leftDock">
+    <div class="left-bar">
+      <button type="button" class="dock-btn" id="btnWeapons" aria-expanded="false" aria-controls="weaponsDrawer">Weapons</button>
+      <div class="moon-pill" id="moonPill" hidden>
+        <span class="moon-pill-name" id="moonPillName">Moon</span>
+        <button type="button" class="dock-btn" id="btnMoonBack">Back</button>
+      </div>
+    </div>
+
+    <aside class="weapons-drawer" id="weaponsDrawer" aria-label="Weapons" hidden>
+      <div class="weapons-status">
+        <div class="weapons-status-row">
+          <span class="section-label">Integrity</span>
+          <span class="weapons-pct" id="integrityPct">100%</span>
+        </div>
+        <div class="integrity-track">
+          <div class="integrity-fill" id="integrityFill" style="width: 100%"></div>
+        </div>
+      </div>
+
+      <div class="weapons-list" id="weaponsList"></div>
+
+      <div class="weapons-footer">
+        <button type="button" class="action-btn" id="btnRepair">Repair</button>
+        <button type="button" class="action-btn" id="btnSfx" aria-pressed="true">Sound</button>
+      </div>
+    </aside>
+  </div>
+
   <div class="dock-root" id="dockRoot">
     <div class="dock-bar">
       <button type="button" class="dock-btn" id="btnSystem">System</button>

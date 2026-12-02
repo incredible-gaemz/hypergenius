@@ -129,7 +129,7 @@ export class SolarSystemView {
     this.hoveredId = null;
     this.activeBody = 'earth';
     this.activeSystem = 'sol';
-    this.paletteId = 'earth';
+    this.paletteId = 'normal';
     this.animId = 0;
     this.open = false;
     this.t = 0;
@@ -381,6 +381,213 @@ export class SolarSystemView {
     }
   }
 
+  drawBlackHoleSprite(b, cx, cy, dim) {
+    const ctx = this.ctx;
+    const r = b.radius;
+    const rxMax = Math.ceil(r * 2.55);
+    const ryMax = Math.ceil(r * 1.68);
+    const cosT = Math.cos(-0.14);
+    const sinT = Math.sin(-0.14);
+
+    // 1. Continuous gravitationally-lensed Einstein halo + rear accretion disk
+    for (let dy = -ryMax; dy <= ryMax; dy++) {
+      for (let dx = -rxMax; dx <= rxMax; dx++) {
+        const px = cx + dx;
+        const py = cy + dy;
+        if (px < 0 || px >= SYS_W || py < 0 || py >= SYS_H) continue;
+        const rSphere = Math.hypot(dx, dy) / r;
+        const u = dx * cosT - dy * sinT;
+        const v = dx * sinT + dy * cosT;
+        const dDisk = Math.hypot(u, v / 0.22) / r;
+        const sinTheta = clamp(Math.abs(v) / Math.max(Math.hypot(u, v), 1), 0, 1);
+        const haloOuter = 1.12 + 0.54 * Math.pow(sinTheta, 0.72);
+
+        const inHalo = rSphere >= 1.0 && rSphere <= haloOuter;
+        const inRearDisk = v <= 0 && dDisk >= 1.12 && dDisk <= 2.48 && rSphere >= 1.0;
+        if (!inHalo && !inRearDisk) continue;
+
+        const doppler = clamp(0.84 - (u / (r * 2.2)) * 0.45, 0.34, 1.25);
+        let intensity = 0;
+        if (inHalo) {
+          const tH = (rSphere - 1.0) / (haloOuter - 1.0);
+          const lane = 0.72 + 0.28 * Math.sin(tH * 14.0 - this.t * 4.0);
+          intensity = Math.max(intensity, (1 - tH * 0.78) * lane * doppler);
+        }
+        if (inRearDisk) {
+          const tD = clamp(1 - (dDisk - 1.12) / 1.36, 0, 1);
+          const lane = 0.72 + 0.28 * Math.sin(dDisk * 18.0 - this.t * 4.5);
+          intensity = Math.max(intensity, tD * lane * doppler);
+        }
+        if (intensity < 0.14) continue;
+        const col = intensity > 0.92 ? b.core : intensity > 0.62 ? b.color : intensity > 0.34 ? b.rim : b.corona;
+        ctxFill(ctx, px, py, col, dim * clamp(intensity * 1.1, 0.28, 1.0));
+      }
+    }
+
+    // 2. Pitch-black Event Horizon shadow + razor-thin Doppler photon ring
+    this.drawPixelCircle(cx, cy, r, (x, y, dx, dy) => {
+      const dist = Math.hypot(dx, dy) / r;
+      if (dist > 0.92) {
+        const doppler = 0.88 - (dx / r) * 0.26;
+        return doppler > 0.84 ? b.core : b.color;
+      }
+      return [4, 5, 10];
+    });
+
+    // 3. Foreground relativistic accretion belt sweeping cleanly across equator
+    for (let dy = -Math.ceil(r * 0.35); dy <= Math.ceil(r * 0.68); dy++) {
+      for (let dx = -rxMax; dx <= rxMax; dx++) {
+        const px = cx + dx;
+        const py = cy + dy;
+        if (px < 0 || px >= SYS_W || py < 0 || py >= SYS_H) continue;
+        const u = dx * cosT - dy * sinT;
+        const v = dx * sinT + dy * cosT;
+        if (v < 0) continue;
+        const dDisk = Math.hypot(u, v / 0.22) / r;
+        if (dDisk < 1.14 || dDisk > 2.48) continue;
+        const doppler = clamp(0.88 - (u / (r * 2.2)) * 0.48, 0.36, 1.25);
+        const swirl = 0.68 + 0.32 * Math.sin(dDisk * 19 - this.t * 5.2 + u * 0.12);
+        const fade = clamp(1 - (dDisk - 1.14) / 1.34, 0, 1);
+        const energy = fade * swirl * doppler + (dDisk < 1.38 ? 0.25 : 0);
+        if (energy < 0.16) continue;
+        const col = energy > 0.90 ? b.core : energy > 0.56 ? b.color : b.rim;
+        ctxFill(ctx, px, py, col, dim);
+      }
+    }
+  }
+
+  drawStationSprite(b, cx, cy, dim) {
+    const ctx = this.ctx;
+    const cosT = Math.cos(0.45);
+    const sinT = Math.sin(0.45);
+    const blink = (Math.floor(this.t * 3) & 1) === 0;
+    for (let dy = -9; dy <= 9; dy++) {
+      for (let dx = -12; dx <= 12; dx++) {
+        const u = dx * cosT + dy * sinT;
+        const v = -dx * sinT + dy * cosT;
+        // Cylindrical fuselage + twin solar/hab rings
+        const inBody = Math.abs(u) <= 7.5 && Math.abs(v) <= 2.8;
+        const inRing1 = Math.abs(Math.abs(u) - 4.2) <= 1.1 && Math.abs(v) <= 5.5;
+        if (!inBody && !inRing1) continue;
+        let col = v < -0.5 ? b.high : v < 1.2 ? b.color : b.shade;
+        if (inBody && Math.abs(v) < 1.0 && (Math.abs(Math.round(u)) % 2 === 0)) col = b.glow || [255, 204, 96];
+        ctxFill(ctx, cx + dx, cy + dy, col, dim);
+      }
+    }
+    if (blink) ctxFill(ctx, cx + 6, cy - 4, b.glow || [255, 224, 128], dim);
+  }
+
+  drawDysonSprite(b, cx, cy, dim) {
+    this.drawStarSprite(b, cx, cy, dim);
+    const ctx = this.ctx;
+    const r = b.radius;
+    const ringR = r + 5;
+    const colFrame = [110, 128, 152];
+    const colGold = [248, 204, 88];
+    const colBeam = b.dyson || [72, 238, 224];
+    for (let k = 0; k < 2; k++) {
+      const tilt = k === 0 ? 0.42 : -0.58;
+      const cosT = Math.cos(tilt), sinT = Math.sin(tilt);
+      for (let s = 0; s < 24; s++) {
+        const a = (s / 24) * Math.PI * 2 + this.t * (k === 0 ? 0.7 : -0.5);
+        const rx = Math.cos(a) * ringR;
+        const ry = Math.sin(a) * ringR * 0.44;
+        const dx = Math.round(rx * cosT - ry * sinT);
+        const dy = Math.round(rx * sinT + ry * cosT);
+        const isFront = Math.sin(a) > 0 || Math.hypot(dx, dy) > r + 1;
+        if (!isFront) continue;
+        const isNode = (s % 4) === 0;
+        if (isNode) {
+          ctxFill(ctx, cx + dx, cy + dy, colBeam, dim);
+          ctxFill(ctx, cx + dx + 1, cy + dy, colGold, dim);
+        } else {
+          ctxFill(ctx, cx + dx, cy + dy, colFrame, dim * 0.85);
+        }
+      }
+    }
+  }
+
+  drawRingworldSprite(b, cx, cy, dim) {
+    const ctx = this.ctx;
+    const r = b.radius;
+    // Glowing mini central star
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        if (dx * dx + dy * dy <= 4) {
+          ctxFill(ctx, cx + dx, cy + dy, dx === 0 && dy === 0 ? [255, 254, 230] : (b.glow || [255, 224, 118]), dim);
+        }
+      }
+    }
+    const rxMax = r + 3;
+    const ryMax = Math.ceil(r * 0.72);
+    for (let dy = -ryMax; dy <= ryMax; dy++) {
+      for (let dx = -rxMax; dx <= rxMax; dx++) {
+        const dOuter = Math.hypot(dx / rxMax, (dy + 1) / (r * 0.44));
+        const dInner = Math.hypot(dx / (rxMax * 0.84), (dy + 1) / (r * 0.32));
+        if (dOuter > 1.05 || dInner < 0.90) continue;
+        const isBackArch = dy < -1;
+        let col;
+        if (isBackArch && Math.abs(dy) <= Math.ceil(r * 0.38)) {
+          col = ((dx + dy + Math.floor(this.t * 2)) % 5 === 0) ? b.land : b.color;
+        } else {
+          col = dy < 1 ? (b.ring || [164, 182, 202]) : b.shade;
+        }
+        ctxFill(ctx, cx + dx, cy + dy, col, dim);
+      }
+    }
+  }
+
+  drawStarworldSprite(b, cx, cy, dim) {
+    const ctx = this.ctx;
+    const r = b.radius + 1;
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        const dist = Math.hypot(dx, dy) / r;
+        const ang = Math.atan2(dy, dx);
+        const edge = 0.56 + 0.44 * Math.pow(Math.abs(Math.cos(4 * ang + this.t * 0.3)), 1.5);
+        if (dist > edge) continue;
+        let col;
+        if (dist < 0.22) col = b.core || [84, 242, 232];
+        else if (dist > edge - 0.14) col = [174, 190, 212];
+        else col = noise2(dx * 0.35 + 2, dy * 0.35 + 5) > 0.52 ? b.land : b.color;
+        ctxFill(ctx, cx + dx, cy + dy, col, dim);
+      }
+    }
+  }
+
+  drawCubeSprite(b, cx, cy, dim) {
+    const ctx = this.ctx;
+    const h = Math.round(b.radius * 0.85);
+    for (let dy = -h - 3; dy <= h + 3; dy++) {
+      for (let dx = -h - 3; dx <= h + 3; dx++) {
+        // Tilted crisp orthographic square box
+        const u = dx * 0.92 + dy * 0.26;
+        const v = -dx * 0.26 + dy * 0.92;
+        if (Math.abs(u) > h || Math.abs(v) > h) continue;
+        const land = noise2(u * 0.28 + this.t * 0.4, v * 0.28 + 3.1) > 0.50;
+        const edge = Math.abs(u) > h - 1.2 || Math.abs(v) > h - 1.2;
+        const shade = (dx + dy) > 4 ? 0.58 : (dx + dy) < -2 ? 1.0 : 0.82;
+        const base = edge ? [174, 218, 255] : land ? (b.land || [74, 168, 76]) : b.color;
+        ctxFill(ctx, cx + dx, cy + dy, base, dim * shade);
+      }
+    }
+  }
+
+  drawTorusSprite(b, cx, cy, dim) {
+    const ctx = this.ctx;
+    const r = b.radius + 1;
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        const d = Math.hypot(dx, dy * 1.18) / r;
+        if (d > 1.0 || d < 0.34) continue;
+        const land = noise2(dx * 0.28 + this.t * 0.45, dy * 0.30 + 6.4) > 0.50;
+        const shade = dy > 2 ? 0.55 : dy < -2 ? 1.0 : 0.82;
+        const base = land ? (b.land || [74, 168, 76]) : b.color;
+        ctxFill(ctx, cx + dx, cy + dy, base, dim * shade);
+      }
+    }
+  }
+
   // Rich spherical miniature planet art with 4x4 Bayer dithering, clouds, rings & biomes
   drawPlanetSprite(b, cx, cy, dim) {
     const ctx = this.ctx;
@@ -427,6 +634,47 @@ export class SolarSystemView {
           baseCol = cont > 0.64 ? [136, 152, 74] : b.land;
         } else {
           baseCol = cont > 0.44 ? [48, 134, 212] : [22, 68, 136];
+        }
+      } else if (kind === 'exoearth') {
+        const cont = noise2(ex * 2.5 + 8.4, ey * 2.5 + ez * 1.9 + 3.2);
+        const cloud = noise2(ex * 3.0 - this.t * 0.22, ey * 3.6 + ez * 2.1);
+        if (Math.abs(ey) > 0.78) {
+          baseCol = [238, 246, 255];
+        } else if (cloud > 0.68) {
+          baseCol = [242, 248, 255];
+        } else if (cont > 0.50) {
+          baseCol = cont > 0.63 ? (b.highLand || b.land) : b.land;
+        } else {
+          baseCol = cont > 0.42 ? [62, 154, 188] : b.color;
+        }
+      } else if (kind === 'frozenbay') {
+        const n = noise2(nx * 2.8 + 5.2, ny * 2.8 + 1.4);
+        const zenith = -nx + (n - 0.5) * 0.36;
+        if (zenith > 0.36 && Math.abs(ny) < 0.55) baseCol = b.color;
+        else if (zenith > 0.12) baseCol = b.land;
+        else baseCol = b.ice;
+      } else if (kind === 'cryo') {
+        const crack = Math.abs(noise2(ex * 4.2 + 2.1, ey * 4.2 + ez * 3.0) - 0.5);
+        baseCol = crack < 0.065 ? b.dark : crack > 0.32 ? b.high : b.color;
+      } else if (kind === 'sulfur') {
+        const vein = Math.abs(noise2(ex * 4.6 + 6.4, ey * 4.6 + ez * 3.6) - 0.5);
+        if (vein < 0.07) {
+          baseCol = b.high;
+          emissive = true;
+        } else {
+          baseCol = vein > 0.28 ? b.dark : b.color;
+        }
+      } else if (kind === 'canyon') {
+        const g = noise2(ex * 3.6 + 1.9, ey * 3.6 + ez * 2.8);
+        const scarf = Math.abs(ny + 0.08 - (g - 0.5) * 0.3) < 0.08;
+        baseCol = scarf ? b.dark : g > 0.60 ? b.high : b.color;
+      } else if (kind === 'hotgiant') {
+        const bSig = Math.sin(lat * 6.0 + (noise2(ex * 2.8, ey * 4.5) - 0.5) * 1.8);
+        if (bSig > 0.42) {
+          baseCol = b.glow;
+          emissive = true;
+        } else {
+          baseCol = bSig < -0.2 ? b.band : b.color;
         }
       } else if (kind === 'eyeball') {
         // Sub-stellar ocean eyeball (left-facing warm ocean + coastal crimson land + night glacier!)
@@ -492,12 +740,84 @@ export class SolarSystemView {
         else if (valles || terrain < 0.34) baseCol = b.dark || b.shade;
         else if (terrain > 0.66) baseCol = b.high || b.color;
         else baseCol = b.color;
+      } else if (kind === 'tidal') {
+        // Miller's Planet: deep ocean with towering bright megawave crest
+        const swell = Math.sin(nx * 4.5 - this.t * 1.4 + ny * 1.2);
+        const crest = Math.abs(nx - 0.16 + Math.sin(ny * 3.0) * 0.12) < 0.12;
+        if (crest) baseCol = b.high || [210, 246, 255];
+        else if (swell > 0.35) baseCol = [42, 138, 212];
+        else baseCol = b.color;
+      } else if (kind === 'iceclouds') {
+        // Mann's Planet: gleaming frozen ammonia clouds & deep blue-slate fissures
+        const cSwirl = noise2(ex * 3.0 + 4.1, ey * 4.4 + ez * 2.2);
+        const crack = Math.abs(noise2(nx * 4.8 + 1.4, ny * 3.2) - 0.5) < 0.05;
+        if (crack) baseCol = b.shade;
+        else if (cSwirl > 0.52) baseCol = b.band || [244, 250, 255];
+        else baseCol = b.color;
       } else if (kind === 'pluto') {
         const hDist = Math.hypot((nx - 0.06) * 1.1, (ny + 0.08 - Math.abs(nx - 0.06) * 0.45) * 1.2);
         const whale = ny > 0.18 && nx < 0.25;
         if (hDist < 0.44) baseCol = b.high || [248, 238, 228];
         else if (whale) baseCol = b.dark || b.shade;
         else baseCol = b.color;
+      } else if (kind === 'magma_ring') {
+        // Adranos I: shattered basalt crust split over glowing orange-yellow lava vents
+        const r1 = Math.abs(noise2(ex * 4.4 + 2.1, ey * 4.4 + ez * 3.0) - 0.5) * 2;
+        const pool = noise2(ex * 2.2 + 5.4, ey * 2.2) < 0.34;
+        if (r1 < 0.15 || pool) {
+          baseCol = (r1 < 0.07 || pool) ? (b.lavaHot || [255, 228, 124]) : (b.lava || [255, 118, 34]);
+          emissive = true;
+        } else {
+          baseCol = r1 > 0.55 ? b.shade : b.color;
+        }
+      } else if (kind === 'machine') {
+        // Cybernetic Machine World: steel armor plates + neon cyan circuit bus & equatorial trench + amber cores
+        const lon = Math.atan2(ex, ez);
+        const isTrench = Math.abs(ey) < 0.12;
+        const grid = (Math.abs(Math.round(lon * 6)) % 2 === 0 && Math.abs(Math.round(ey * 7)) % 2 === 0);
+        const bus = Math.abs(Math.sin(lon * 3.0)) < 0.14 || Math.abs(Math.sin(ey * 6.0)) < 0.12;
+        const node = Math.hypot((Math.abs(lon) % 1.04) - 0.52, Math.abs(ey) - 0.42) < 0.14;
+        if (node) {
+          baseCol = b.coreGlow || [255, 182, 64];
+          emissive = true;
+        } else if (isTrench || (bus && grid)) {
+          baseCol = b.circuit || [56, 238, 214];
+          emissive = true;
+        } else {
+          baseCol = (Math.floor(lon * 3) + Math.floor(ey * 4)) % 2 === 0 ? b.color : b.shade;
+        }
+      } else if (kind === 'persephone') {
+        // Solar Smash Persephone: purple/amethyst continents, deep indigo seas & glowing teal cities/veins
+        const cont = 0.5 + 0.25 * Math.sin(ex * 3.0 + ey * 2.1) + (noise2(ex * 2.4 + 3.8, ey * 2.4 + ez * 1.9) - 0.5) * 0.8;
+        const vein = Math.abs(noise2(ex * 5.2 + 1.1, ey * 5.2 + ez * 4.2) - 0.5);
+        if (cont > 0.50) {
+          if (vein < 0.085) {
+            baseCol = b.glow || [74, 236, 206];
+            emissive = true;
+          } else {
+            baseCol = b.flora || [168, 72, 224];
+          }
+        } else {
+          baseCol = cont > 0.44 && vein < 0.07 ? (b.glow || [74, 236, 206]) : b.color;
+          if (cont > 0.44 && vein < 0.07) emissive = true;
+        }
+      } else if (kind === 'perchta') {
+        // Solar Smash Perchta: swirling sapphire-azure gas giant with frost-white clouds
+        const w = (noise2(ex * 2.6 + 4.1, ey * 4.2) - 0.5) * 0.22;
+        const bSig = Math.sin(lat * 4.8 + w * 4.0);
+        const vortex = Math.hypot((nx - 0.16) / 0.22, (ny + 0.14) / 0.14) < 1.0;
+        baseCol = vortex || bSig > 0.42 ? (b.band || [186, 232, 255]) : bSig < -0.25 ? (b.bandDark || b.shade) : b.color;
+      } else if (kind === 'ghost') {
+        // Spectral Ghost Planet: glowing phantom turquoise wisps & void seas
+        const n = noise2(ex * 3.0 + 6.1, ey * 3.0 + ez * 2.4);
+        baseCol = n > 0.58 ? (b.high || [152, 252, 238]) : n > 0.36 ? b.color : (b.dark || b.shade);
+        if (n > 0.58) emissive = true;
+      } else if (kind === 'crystal') {
+        // Nyx Crystal: sharp geometric emerald-cyan facets & bright icy prism highlights
+        const f1 = Math.abs(Math.sin(ex * 4.8 + ey * 3.6 + ez * 2.4));
+        const f2 = Math.abs(Math.cos(ez * 5.2 - ey * 3.1));
+        const edge = Math.min(f1, f2);
+        baseCol = edge < 0.16 ? (b.high || [188, 252, 248]) : f1 > f2 ? b.color : (b.dark || b.shade);
       } else {
         // Rocky cratered sphere
         const cr = noise2(ex * 5.2 + 3.4, ey * 5.2 + ez * 4.1);
@@ -536,14 +856,15 @@ export class SolarSystemView {
     // Orbiting mini Moon(s)
     if (b.hasMoon) {
       const ma = this.t * 1.45 + b.rx * 5;
-      const mx = Math.round(cx + Math.cos(ma) * (r + 6));
-      const my = Math.round(cy + Math.sin(ma) * 4);
+      const baseD = b.hasRings ? Math.round(r * 2.15) : r + 6;
+      const mx = Math.round(cx + Math.cos(ma) * baseD);
+      const my = Math.round(cy + Math.sin(ma) * (b.hasRings ? 5 : 4));
       ctx.fillStyle = b.moonColor || '#dce2ec';
       ctx.fillRect(mx, my, 2, 2);
     } else if (b.moons) {
       for (let m = 0; m < b.moons; m++) {
         const ma = this.t * (1.2 + m * 0.5) + m * 2.2;
-        const orbitD = r + 5 + m * 3.5;
+        const orbitD = (b.hasRings ? Math.round(r * 2.1) : b.hasVerticalRing ? Math.round(r * 1.75) : r + 5) + m * 3.5;
         const mx = Math.round(cx + Math.cos(ma) * orbitD);
         const my = Math.round(cy + Math.sin(ma) * (3.5 + m * 1.2));
         ctx.fillStyle = m === 0 ? '#e8c474' : '#cbd5e1';
@@ -569,7 +890,7 @@ export class SolarSystemView {
   draw() {
     const ctx = this.ctx;
     const sys = SYSTEM_BY_ID[this.activeSystem] || STAR_SYSTEMS[0];
-    const pal = PALETTE_BY_ID[this.paletteId] || PALETTE_BY_ID.earth;
+    const pal = PALETTE_BY_ID[this.paletteId] || PALETTE_BY_ID.normal;
     const [bgR, bgG, bgB] = pal.spaceBg;
     ctx.fillStyle = `rgb(${bgR}, ${bgG}, ${bgB})`;
     ctx.fillRect(0, 0, SYS_W, SYS_H);
@@ -688,7 +1009,21 @@ export class SolarSystemView {
         }
       }
 
-      if (b.isStar) {
+      if (b.kind === 'blackhole') {
+        this.drawBlackHoleSprite(b, cx, cy, dim);
+      } else if (b.kind === 'station') {
+        this.drawStationSprite(b, cx, cy, dim);
+      } else if (b.kind === 'dyson') {
+        this.drawDysonSprite(b, cx, cy, dim);
+      } else if (b.kind === 'ringworld') {
+        this.drawRingworldSprite(b, cx, cy, dim);
+      } else if (b.kind === 'starworld') {
+        this.drawStarworldSprite(b, cx, cy, dim);
+      } else if (b.kind === 'cube') {
+        this.drawCubeSprite(b, cx, cy, dim);
+      } else if (b.kind === 'torus') {
+        this.drawTorusSprite(b, cx, cy, dim);
+      } else if (b.isStar) {
         this.drawStarSprite(b, cx, cy, dim);
       } else {
         this.drawPlanetSprite(b, cx, cy, dim);
