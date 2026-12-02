@@ -127,34 +127,13 @@
             flex-wrap: wrap;
         }
 
-        .brand-group {
-            display: flex;
-            align-items: center;
-            gap: 1rem;
-        }
-
-        .brand-mascot {
-            height: 64px;
+        .hero-mascot {
+            height: 112px;
             width: auto;
             display: block;
             image-rendering: pixelated;
             image-rendering: crisp-edges;
             flex-shrink: 0;
-        }
-
-        .brand-text {
-            display: flex;
-            align-items: center;
-            gap: 0.6rem;
-        }
-
-        .brand-title {
-            font-family: 'Silkscreen', monospace;
-            font-size: 1.2rem;
-            font-weight: 700;
-            letter-spacing: 0.02em;
-            color: var(--text-main);
-            text-decoration: none;
         }
 
         .profile-badge {
@@ -185,6 +164,7 @@
             align-items: center;
             gap: 0.65rem;
             flex-wrap: wrap;
+            margin-inline-start: auto;
         }
 
         /* Sharp Pixel Buttons */
@@ -286,14 +266,23 @@
 
         /* Hero Section */
         .hero-section {
-            margin-bottom: 2.25rem;
+            display: flex;
+            align-items: center;
+            gap: 1.5rem;
+            flex-wrap: wrap;
+            margin-bottom: 2.5rem;
+        }
+
+        .hero-text {
+            flex: 1 1 320px;
+            min-width: 0;
         }
 
         h1.hero-title {
             font-family: 'Silkscreen', monospace;
             font-size: clamp(1.85rem, 3.8vw, 2.75rem);
             font-weight: 700;
-            margin: 0 0 0.75rem 0;
+            margin: 0 0 0.65rem 0;
             letter-spacing: 0.01em;
             line-height: 1.15;
             color: var(--text-main);
@@ -303,7 +292,7 @@
             font-family: 'JetBrains Mono', monospace;
             font-size: 0.96rem;
             color: var(--text-muted);
-            margin: 0 0 1.75rem 0;
+            margin: 0;
             max-width: 680px;
             line-height: 1.6;
             font-weight: 400;
@@ -601,15 +590,9 @@
 
 <header class="site-header">
     <div class="header-inner">
-        <div class="brand-group">
-            <img src="purple.gif" alt="Timmy the Sheep" class="brand-mascot" title="Timmy the Sheep">
-            <div class="brand-text">
-                <a href="#" class="brand-title">hypergenius 12</a>
-            </div>
-            <div id="profile-badge" class="profile-badge">
-                <span id="profile-name"></span>
-                <span id="profile-rank"></span>
-            </div>
+        <div id="profile-badge" class="profile-badge">
+            <span id="profile-name"></span>
+            <span id="profile-rank"></span>
         </div>
         <nav class="header-actions">
             <a href="https://hypergenius12.github.io/crap-games/" target="_blank" rel="noopener" class="nav-btn nav-btn-worse">Worse Games &rarr;</a>
@@ -631,8 +614,11 @@
 
 <main class="container">
     <section class="hero-section">
-        <h1 class="hero-title">hypergenius 12</h1>
-        <p class="hero-subtitle">A curated collection of standalone interactive web projects, games, 3D simulations, and creative tools.</p>
+        <img src="purple.gif" alt="Timmy the Sheep" class="hero-mascot" title="Timmy the Sheep">
+        <div class="hero-text">
+            <h1 class="hero-title">hypergenius 12</h1>
+            <p class="hero-subtitle">A curated collection of standalone interactive web projects, games, 3D simulations, and creative tools.</p>
+        </div>
     </section>
 
     <div class="projects-grid">
