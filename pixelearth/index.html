@@ -18,62 +18,58 @@
 <body>
   <canvas id="earth-canvas" aria-label="3D pixel Earth"></canvas>
 
-  <div class="sidebar-root" id="sidebarRoot">
-    <div class="edge-rail" id="edgeRail"></div>
-    <button
-      type="button"
-      class="edge-tab"
-      id="edgeTab"
-      aria-label="Open settings"
-      aria-expanded="false"
-    >
-      <span></span>
-      <span></span>
-      <span></span>
-    </button>
+  <div class="dock-root" id="dockRoot">
+    <div class="dock-bar">
+      <button type="button" class="dock-btn" id="btnSystem">System</button>
+      <button type="button" class="dock-btn" id="btnPlayPause" aria-pressed="false">Pause</button>
+      <button type="button" class="dock-btn" id="btnControls" aria-expanded="false" aria-controls="inspectorCard">Controls</button>
+    </div>
 
-    <aside class="sidebar-panel" id="sidebarPanel" aria-label="Earth Settings">
-      <div class="panel-head">
-        <h1 class="panel-title">PixelEarth</h1>
-        <button type="button" class="pin-btn" id="pinBtn" aria-pressed="false" title="Pin sidebar">Pin</button>
+    <aside class="inspector-card" id="inspectorCard" aria-label="Controls" hidden>
+      <div class="tab-row" id="tabRow" role="tablist" aria-label="Control categories">
+        <button type="button" class="tab-btn" role="tab" id="tabEarth" aria-selected="true" aria-controls="paneEarth">Earth</button>
+        <button type="button" class="tab-btn" role="tab" id="tabSky" aria-selected="false" aria-controls="paneSky">Clouds</button>
+        <button type="button" class="tab-btn" role="tab" id="tabCosmos" aria-selected="false" aria-controls="paneCosmos">Cosmos</button>
       </div>
 
-      <div class="section-group">
-        <p class="section-label">Palette</p>
-        <div class="palette-grid" id="paletteGrid"></div>
-      </div>
+      <section class="tab-pane" id="paneEarth" role="tabpanel" aria-labelledby="tabEarth">
+        <div>
+          <p class="section-label">Palette</p>
+          <div class="palette-grid" id="paletteGrid"></div>
+        </div>
+        <div class="sliders-stack" id="earthSliders"></div>
+        <div class="toggle-grid-2" id="earthToggles"></div>
+      </section>
 
-      <div class="section-group">
-        <p class="section-label">Globe</p>
-        <div id="globeSliders"></div>
-      </div>
+      <section class="tab-pane" id="paneSky" role="tabpanel" aria-labelledby="tabSky" hidden>
+        <div class="toggle-grid-3" id="skyToggles"></div>
+        <div class="sliders-stack" id="skySliders"></div>
+      </section>
 
-      <div class="section-group">
-        <p class="section-label">Clouds &amp; Air</p>
-        <div class="toggle-grid-4" id="cloudToggles"></div>
-        <div id="cloudSliders"></div>
-      </div>
+      <section class="tab-pane" id="paneCosmos" role="tabpanel" aria-labelledby="tabCosmos" hidden>
+        <div class="toggle-grid-3" id="cosmosToggles"></div>
+        <div class="sliders-stack" id="cosmosSliders"></div>
+      </section>
 
-      <div class="section-group">
-        <p class="section-label">Light &amp; Land</p>
-        <div class="toggle-grid-4" id="surfaceToggles"></div>
-        <div id="surfaceSliders"></div>
-      </div>
-
-      <div class="section-group">
-        <p class="section-label">Space</p>
-        <div class="toggle-grid-3" id="spaceToggles"></div>
-        <div id="spaceSliders"></div>
-      </div>
-
-      <div class="actions-grid">
-        <button type="button" class="action-btn" id="btnPlayPause">Pause</button>
+      <div class="actions-footer">
         <button type="button" class="action-btn" id="btnReset">Reset</button>
-        <button type="button" class="action-btn" id="btnSave">Save PNG</button>
-        <button type="button" class="action-btn" id="btnFullscreen" aria-pressed="false">Fullscreen</button>
+        <button type="button" class="action-btn" id="btnSave">Save</button>
+        <button type="button" class="action-btn" id="btnFullscreen" aria-pressed="false">Full</button>
       </div>
     </aside>
   </div>
+
+  <dialog id="systemDialog" class="system-dialog" closedby="any" aria-labelledby="systemTitle">
+    <div class="system-header">
+      <h1 id="systemTitle" class="system-title">Solar System</h1>
+      <button type="button" class="action-btn" id="btnCloseSystem" autofocus>Close</button>
+    </div>
+    <canvas id="systemCanvas" class="system-canvas" aria-label="Solar System Map"></canvas>
+    <div class="system-footer">
+      <div class="system-chips" id="systemQuickButtons"></div>
+      <span id="systemStatus" class="system-status">Click planet</span>
+    </div>
+  </dialog>
 
   <script type="module" src="./main.js"></script>
   <!-- Global Telemetry & Leaderboard -->

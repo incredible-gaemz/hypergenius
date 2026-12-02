@@ -1,8 +1,10 @@
 import { buildEarthMap } from './earthData.js';
+import { buildMercuryMap } from './mercuryData.js';
 import { PALETTES, PALETTE_BY_ID } from './palettes.js';
 import { EarthRenderer } from './renderer.js';
+import { SolarSystemView, UNLOCKED_BODIES } from './solarSystem.js';
 
-const STORAGE_KEY = 'pixelearth_settings_v1';
+const STORAGE_KEY = 'pixelearth_settings_v2';
 
 const DEFAULT_SETTINGS = {
   palette: 'earth',
@@ -21,13 +23,13 @@ const DEFAULT_SETTINGS = {
   dither: true,
   cityLights: true,
   grid: false,
-  sunAngle: 312,
+  sunAngle: 245,
   shadingBands: 5,
   seaLevel: 0,
   stars: true,
   moon: true,
   twinkle: true,
-  starCount: 280,
+  starCount: 300,
   moonSpeed: 0.65,
 };
 
@@ -56,90 +58,70 @@ const canvas = document.getElementById('earth-canvas');
 const earthMap = buildEarthMap();
 const renderer = new EarthRenderer(canvas, earthMap);
 
-// Expose for inspection & testing
+// Expose for debugging/testing
 window.pixelEarth = { renderer, settings, state: null };
 
-// Start facing Americas / Atlantic nicely
+// Camera orbits planet/Moon/Stars in World Space; active planet spins independently
 const state = {
-  yaw: -0.95,
-  pitch: 0.32,
+  body: 'earth',
+  viewYaw: -1.25,
+  viewPitch: 0.28,
+  earthSpin: 0,
   velYaw: 0,
   velPitch: 0,
   cloudDrift: 0,
-  moonAngle: 0.75,
+  moonAngle: 0.15,
   time: 0,
 };
 window.pixelEarth.state = state;
 
-// Sidebar UI State (hover-open + optional pin + click toggle)
-const sidebarRoot = document.getElementById('sidebarRoot');
-const edgeRail = document.getElementById('edgeRail');
-const edgeTab = document.getElementById('edgeTab');
-const sidebarPanel = document.getElementById('sidebarPanel');
-const pinBtn = document.getElementById('pinBtn');
+// Dock & Tabbed Inspector UI
+const btnSystem = document.getElementById('btnSystem');
+const btnControls = document.getElementById('btnControls');
+const inspectorCard = document.getElementById('inspectorCard');
+const tabRow = document.getElementById('tabRow');
+const tabEarth = document.getElementById('tabEarth');
+const tabSky = document.getElementById('tabSky');
+const btnPlayPause = document.getElementById('btnPlayPause');
+const btnReset = document.getElementById('btnReset');
+const btnSave = document.getElementById('btnSave');
+const btnFullscreen = document.getElementById('btnFullscreen');
 
-let hovered = false;
-let toggled = false;
-let pinned = false;
-let isDraggingSlider = false;
-let closeTimer = null;
-
-function syncSidebarOpen() {
-  const open = hovered || toggled || pinned;
-  sidebarPanel.classList.toggle('open', open);
-  edgeTab.classList.toggle('hidden', open);
-  edgeTab.setAttribute('aria-expanded', String(open));
+let panelOpen = false;
+function setPanelOpen(open) {
+  panelOpen = open;
+  inspectorCard.hidden = !open;
+  btnControls.setAttribute('aria-expanded', String(open));
 }
 
-function scheduleClose() {
-  clearTimeout(closeTimer);
-  if (isDraggingSlider || pinned) return;
-  closeTimer = window.setTimeout(() => {
-    hovered = false;
-    syncSidebarOpen();
-  }, 150);
-}
-
-edgeRail.addEventListener('pointerenter', () => {
-  clearTimeout(closeTimer);
-  hovered = true;
-  syncSidebarOpen();
-});
-
-edgeTab.addEventListener('pointerenter', () => {
-  clearTimeout(closeTimer);
-  hovered = true;
-  syncSidebarOpen();
-});
-
-sidebarPanel.addEventListener('pointerenter', () => {
-  clearTimeout(closeTimer);
-  hovered = true;
-  syncSidebarOpen();
-});
-
-sidebarRoot.addEventListener('pointerleave', scheduleClose);
-
-edgeTab.addEventListener('click', () => {
-  toggled = !toggled;
-  syncSidebarOpen();
-});
-
-pinBtn.addEventListener('click', () => {
-  pinned = !pinned;
-  pinBtn.setAttribute('aria-pressed', String(pinned));
-  syncSidebarOpen();
+btnControls.addEventListener('click', () => {
+  setPanelOpen(!panelOpen);
 });
 
 document.addEventListener('pointerdown', (e) => {
-  if (toggled && !pinned && !sidebarRoot.contains(e.target)) {
-    toggled = false;
-    hovered = false;
-    syncSidebarOpen();
+  const dockRoot = document.getElementById('dockRoot');
+  if (panelOpen && !dockRoot.contains(e.target)) {
+    setPanelOpen(false);
   }
 });
 
-// Apply UI palette tokens cleanly
+// Category Tabs
+const tabs = [
+  { btn: document.getElementById('tabEarth'), pane: document.getElementById('paneEarth') },
+  { btn: document.getElementById('tabSky'), pane: document.getElementById('paneSky') },
+  { btn: document.getElementById('tabCosmos'), pane: document.getElementById('paneCosmos') },
+];
+
+for (const t of tabs) {
+  t.btn.addEventListener('click', () => {
+    for (const item of tabs) {
+      const selected = item === t;
+      item.btn.setAttribute('aria-selected', String(selected));
+      item.pane.hidden = !selected;
+    }
+  });
+}
+
 function applyPaletteUI() {
   const pal = PALETTE_BY_ID[settings.palette] || PALETTES[0];
   const root = document.documentElement;
@@ -154,7 +136,7 @@ function applyPaletteUI() {
   document.body.style.backgroundColor = `rgb(${pal.spaceBg[0]}, ${pal.spaceBg[1]}, ${pal.spaceBg[2]})`;
 }
 
-// Build Palette Swatches
+// Palette Swatches
 const paletteGrid = document.getElementById('paletteGrid');
 const swatchButtons = new Map();
 
@@ -187,7 +169,6 @@ function renderPaletteGrid() {
   }
 }
 
-// Control builders
 const controlSyncs = [];
 
 function createSlider(container, config) {
@@ -225,10 +206,6 @@ function createSlider(container, config) {
     input.setAttribute('aria-valuetext', txt);
   };
 
-  input.addEventListener('pointerdown', () => {
-    isDraggingSlider = true;
-  });
-
   input.addEventListener('input', () => {
     settings[config.key] = parseFloat(input.value);
     saveSettings(settings);
@@ -239,6 +216,7 @@ function createSlider(container, config) {
   row.append(meta, input);
   container.appendChild(row);
   controlSyncs.push(sync);
+  return row;
 }
 
 function createToggle(container, key, labelText) {
@@ -260,56 +238,50 @@ function createToggle(container, key, labelText) {
 
   container.appendChild(btn);
   controlSyncs.push(sync);
+  return btn;
 }
 
-window.addEventListener('pointerup', () => {
-  if (!isDraggingSlider) return;
-  isDraggingSlider = false;
-  if (!sidebarRoot.matches(':hover') && !pinned) {
-    hovered = false;
-    syncSidebarOpen();
-  }
-});
-
-// Mount Controls
 renderPaletteGrid();
 
-const globeSliders = document.getElementById('globeSliders');
-createSlider(globeSliders, { key: 'pixelSize', label: 'Pixel', min: 2, max: 10, step: 1, format: (v) => `${v}px` });
-createSlider(globeSliders, { key: 'zoom', label: 'Zoom', min: 0.6, max: 2.2, step: 0.05, format: (v) => `${v.toFixed(2)}x` });
-createSlider(globeSliders, { key: 'spinSpeed', label: 'Spin', min: -2.0, max: 2.0, step: 0.05, format: (v) => v.toFixed(2) });
-createSlider(globeSliders, { key: 'tilt', label: 'Tilt', min: 0, max: 45, step: 0.5, format: (v) => `${v.toFixed(1)}°` });
+// Tab 1: Body
+const earthSliders = document.getElementById('earthSliders');
+createSlider(earthSliders, { key: 'pixelSize', label: 'Pixel', min: 2, max: 10, step: 1, format: (v) => `${v}px` });
+createSlider(earthSliders, { key: 'zoom', label: 'Zoom', min: 0.6, max: 2.2, step: 0.05, format: (v) => `${v.toFixed(2)}x` });
+createSlider(earthSliders, { key: 'spinSpeed', label: 'Spin', min: -2.0, max: 2.0, step: 0.05, format: (v) => v.toFixed(2) });
+createSlider(earthSliders, { key: 'tilt', label: 'Tilt', min: 0, max: 45, step: 0.5, format: (v) => `${v.toFixed(1)}°` });
+const seaRow = createSlider(earthSliders, { key: 'seaLevel', label: 'Sea', min: -20, max: 20, step: 1, format: (v) => (v > 0 ? `+${v}` : String(v)) });
 
-const cloudToggles = document.getElementById('cloudToggles');
-createToggle(cloudToggles, 'clouds', 'Clouds');
-createToggle(cloudToggles, 'cloudShadows', 'Shadow');
-createToggle(cloudToggles, 'atmos', 'Atmos');
-createToggle(cloudToggles, 'iceCaps', 'Ice');
+const earthToggles = document.getElementById('earthToggles');
+const iceBtn = createToggle(earthToggles, 'iceCaps', 'Ice');
+createToggle(earthToggles, 'grid', 'Grid');
 
-const cloudSliders = document.getElementById('cloudSliders');
-createSlider(cloudSliders, { key: 'cloudCover', label: 'Cover', min: 0, max: 100, step: 2, format: (v) => `${v}%` });
-createSlider(cloudSliders, { key: 'cloudWind', label: 'Wind', min: 0, max: 3.0, step: 0.1, format: (v) => v.toFixed(1) });
-createSlider(cloudSliders, { key: 'cloudDetail', label: 'Detail', min: 1, max: 3, step: 1, format: (v) => String(v) });
+// Tab 2: Clouds & Atmosphere
+const skyToggles = document.getElementById('skyToggles');
+createToggle(skyToggles, 'clouds', 'Clouds');
+createToggle(skyToggles, 'cloudShadows', 'Shadow');
+createToggle(skyToggles, 'atmos', 'Atmos');
 
-const surfaceToggles = document.getElementById('surfaceToggles');
-createToggle(surfaceToggles, 'lighting', 'Light');
-createToggle(surfaceToggles, 'dither', 'Dither');
-createToggle(surfaceToggles, 'cityLights', 'Cities');
-createToggle(surfaceToggles, 'grid', 'Grid');
+const skySliders = document.getElementById('skySliders');
+createSlider(skySliders, { key: 'cloudCover', label: 'Cover', min: 0, max: 100, step: 2, format: (v) => `${v}%` });
+createSlider(skySliders, { key: 'cloudWind', label: 'Wind', min: 0, max: 3.0, step: 0.1, format: (v) => v.toFixed(1) });
+createSlider(skySliders, { key: 'cloudDetail', label: 'Detail', min: 1, max: 3, step: 1, format: (v) => String(v) });
 
-const surfaceSliders = document.getElementById('surfaceSliders');
-createSlider(surfaceSliders, { key: 'sunAngle', label: 'Sun', min: 0, max: 360, step: 2, format: (v) => `${v}°` });
-createSlider(surfaceSliders, { key: 'shadingBands', label: 'Bands', min: 2, max: 8, step: 1, format: (v) => String(v) });
-createSlider(surfaceSliders, { key: 'seaLevel', label: 'Sea', min: -20, max: 20, step: 1, format: (v) => (v > 0 ? `+${v}` : String(v)) });
+// Tab 3: Cosmos & Lighting
+const cosmosToggles = document.getElementById('cosmosToggles');
+createToggle(cosmosToggles, 'lighting', 'Light');
+createToggle(cosmosToggles, 'dither', 'Dither');
+const cityBtn = createToggle(cosmosToggles, 'cityLights', 'Cities');
+createToggle(cosmosToggles, 'stars', 'Stars');
+const moonBtn = createToggle(cosmosToggles, 'moon', 'Moon');
+createToggle(cosmosToggles, 'twinkle', 'Twinkle');
 
-const spaceToggles = document.getElementById('spaceToggles');
-createToggle(spaceToggles, 'stars', 'Stars');
-createToggle(spaceToggles, 'moon', 'Moon');
-createToggle(spaceToggles, 'twinkle', 'Twinkle');
+const cosmosSliders = document.getElementById('cosmosSliders');
+createSlider(cosmosSliders, { key: 'sunAngle', label: 'Sun', min: 0, max: 360, step: 2, format: (v) => `${v}°` });
+createSlider(cosmosSliders, { key: 'shadingBands', label: 'Bands', min: 2, max: 8, step: 1, format: (v) => String(v) });
+createSlider(cosmosSliders, { key: 'starCount', label: 'Stars', min: 0, max: 520, step: 20, format: (v) => String(v) });
+const orbitRow = createSlider(cosmosSliders, { key: 'moonSpeed', label: 'Orbit', min: 0, max: 3.0, step: 0.05, format: (v) => v.toFixed(2) });
 
-const spaceSliders = document.getElementById('spaceSliders');
-createSlider(spaceSliders, { key: 'starCount', label: 'Stars', min: 0, max: 520, step: 20, format: (v) => String(v) });
-createSlider(spaceSliders, { key: 'moonSpeed', label: 'Orbit', min: 0, max: 3.0, step: 0.05, format: (v) => v.toFixed(2) });
+const earthOnlyElements = [seaRow, iceBtn, cityBtn, moonBtn, orbitRow];
 
 function syncAllControls() {
   for (const p of PALETTES) {
@@ -319,14 +291,9 @@ function syncAllControls() {
   for (const fn of controlSyncs) fn();
 }
 
-// Actions
-const btnPlayPause = document.getElementById('btnPlayPause');
-const btnReset = document.getElementById('btnReset');
-const btnSave = document.getElementById('btnSave');
-const btnFullscreen = document.getElementById('btnFullscreen');
-
 function syncPlayLabel() {
   btnPlayPause.textContent = paused ? 'Play' : 'Pause';
+  btnPlayPause.setAttribute('aria-pressed', String(paused));
 }
 
 btnPlayPause.addEventListener('click', () => {
@@ -334,18 +301,130 @@ btnPlayPause.addEventListener('click', () => {
   syncPlayLabel();
 });
 
+const systemDialog = document.getElementById('systemDialog');
+const systemCanvas = document.getElementById('systemCanvas');
+const systemStatus = document.getElementById('systemStatus');
+const systemQuickButtons = document.getElementById('systemQuickButtons');
+const btnCloseSystem = document.getElementById('btnCloseSystem');
+const quickButtonsMap = new Map();
+
+function syncBodyUI() {
+  const isEarth = state.body === 'earth';
+  tabEarth.textContent = isEarth ? 'Earth' : 'Mercury';
+  tabSky.hidden = !isEarth;
+  tabRow.classList.toggle('two-tabs', !isEarth);
+  earthToggles.classList.toggle('single-toggle', !isEarth);
+  for (const el of earthOnlyElements) {
+    el.hidden = !isEarth;
+  }
+  if (!isEarth && tabSky.getAttribute('aria-selected') === 'true') {
+    tabs[0].btn.click();
+  }
+  document.title = isEarth ? 'PixelEarth' : 'PixelEarth - Mercury';
+  for (const [id, btn] of quickButtonsMap.entries()) {
+    btn.setAttribute('aria-pressed', String(id === state.body));
+  }
+  solarView.setState(state.body, settings.palette);
+}
+
+function switchBody(bodyId) {
+  if (bodyId === 'mercury' && !renderer.mercuryMap) {
+    renderer.setMercuryMap(buildMercuryMap());
+  }
+  state.body = bodyId;
+  state.velYaw = 0;
+  state.velPitch = 0;
+  state.earthSpin = 0;
+  if (bodyId === 'mercury') {
+    state.viewYaw = 0.25;
+    state.viewPitch = 0.18;
+    settings.tilt = 0;
+  } else {
+    state.viewYaw = -1.25;
+    state.viewPitch = 0.28;
+    settings.tilt = 23.4;
+  }
+  syncAllControls();
+  syncBodyUI();
+  if (systemDialog.open) systemDialog.close();
+  renderNow();
+}
+window.pixelEarth.switchBody = switchBody;
+
+function updateSystemStatus(body, clickedLocked = false) {
+  if (!body) {
+    systemStatus.textContent = 'Click planet';
+    systemStatus.classList.remove('ready');
+    return;
+  }
+  if (body.unlocked) {
+    systemStatus.textContent = `${body.name} - Open`;
+    systemStatus.classList.add('ready');
+  } else {
+    systemStatus.textContent = clickedLocked ? `${body.name} - Not built yet` : `${body.name} - Locked`;
+    systemStatus.classList.remove('ready');
+  }
+}
+
+const solarView = new SolarSystemView(systemCanvas, switchBody, updateSystemStatus);
+
+for (const body of UNLOCKED_BODIES) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'toggle-btn';
+  btn.textContent = body.name;
+  btn.setAttribute('aria-pressed', String(body.id === state.body));
+  btn.addEventListener('click', () => switchBody(body.id));
+  systemQuickButtons.appendChild(btn);
+  quickButtonsMap.set(body.id, btn);
+}
+
+btnSystem.addEventListener('click', () => {
+  if (panelOpen) setPanelOpen(false);
+  solarView.setState(state.body, settings.palette);
+  updateSystemStatus(null);
+  systemDialog.showModal();
+  solarView.start();
+});
+
+btnCloseSystem.addEventListener('click', () => {
+  systemDialog.close();
+});
+
+systemDialog.addEventListener('close', () => {
+  solarView.stop();
+  renderNow();
+});
+
+// Fallback light-dismiss when browser lacks <dialog closedby>
+if (!('closedBy' in HTMLDialogElement.prototype)) {
+  let pressedOutside = false;
+  const isOutside = (e) => {
+    const r = systemDialog.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  systemDialog.addEventListener('pointerdown', (e) => {
+    pressedOutside = isOutside(e);
+  });
+  systemDialog.addEventListener('pointerup', (e) => {
+    if (pressedOutside && isOutside(e)) systemDialog.close();
+  });
+}
+
 btnReset.addEventListener('click', () => {
   Object.assign(settings, DEFAULT_SETTINGS);
-  state.yaw = -0.95;
-  state.pitch = 0.32;
+  state.viewYaw = state.body === 'mercury' ? 0.25 : -1.25;
+  state.viewPitch = state.body === 'mercury' ? 0.18 : 0.28;
+  state.earthSpin = 0;
   state.velYaw = 0;
   state.velPitch = 0;
   state.cloudDrift = 0;
-  state.moonAngle = 0.75;
+  state.moonAngle = 0.15;
   paused = false;
   saveSettings(settings);
   applyPaletteUI();
   syncAllControls();
+  syncBodyUI();
   syncPlayLabel();
   renderNow();
 });
@@ -361,7 +440,7 @@ btnSave.addEventListener('click', () => {
   ctx.drawImage(canvas, 0, 0, exportCanvas.width, exportCanvas.height);
 
   const a = document.createElement('a');
-  a.download = `pixelearth-${settings.palette}.png`;
+  a.download = `pixel${state.body}-${settings.palette}.png`;
   a.href = exportCanvas.toDataURL('image/png');
   a.click();
 });
@@ -377,10 +456,10 @@ btnFullscreen.addEventListener('click', () => {
 document.addEventListener('fullscreenchange', () => {
   const fs = Boolean(document.fullscreenElement);
   btnFullscreen.setAttribute('aria-pressed', String(fs));
-  btnFullscreen.textContent = fs ? 'Exit Full' : 'Fullscreen';
+  btnFullscreen.textContent = fs ? 'Exit' : 'Full';
 });
 
-// Canvas Drag Rotation + Inertia + Wheel Zoom
+// Canvas Drag Camera Orbit + Inertia + Wheel Zoom
 let isDragging = false;
 let lastX = 0;
 let lastY = 0;
@@ -404,8 +483,8 @@ canvas.addEventListener('pointermove', (e) => {
   lastY = e.clientY;
 
   const sens = 0.0055 / Math.max(0.5, settings.zoom * 0.75);
-  state.yaw -= dx * sens;
-  state.pitch = Math.max(-1.42, Math.min(1.42, state.pitch + dy * sens));
+  state.viewYaw -= dx * sens;
+  state.viewPitch = Math.max(-1.42, Math.min(1.42, state.viewPitch + dy * sens));
   state.velYaw = -dx * sens * 24;
   state.velPitch = dy * sens * 24;
   renderNow();
@@ -442,10 +521,8 @@ window.addEventListener('keydown', (e) => {
     syncPlayLabel();
   } else if (e.code === 'KeyR') {
     btnReset.click();
-  } else if (e.code === 'Escape' && toggled && !pinned) {
-    toggled = false;
-    hovered = false;
-    syncSidebarOpen();
+  } else if (e.code === 'Escape' && panelOpen) {
+    setPanelOpen(false);
   }
 });
 
@@ -463,14 +540,14 @@ function loop(now) {
 
   if (!isDragging) {
     if (Math.abs(state.velYaw) > 0.001 || Math.abs(state.velPitch) > 0.001) {
-      state.yaw += state.velYaw * dt;
-      state.pitch = Math.max(-1.42, Math.min(1.42, state.pitch + state.velPitch * dt));
+      state.viewYaw += state.velYaw * dt;
+      state.viewPitch = Math.max(-1.42, Math.min(1.42, state.viewPitch + state.velPitch * dt));
       const damping = Math.pow(0.06, dt);
       state.velYaw *= damping;
       state.velPitch *= damping;
     }
     if (!paused) {
-      state.yaw -= settings.spinSpeed * dt * 0.45;
+      state.earthSpin -= settings.spinSpeed * dt * 0.45;
     }
   }
 
@@ -480,12 +557,15 @@ function loop(now) {
     state.moonAngle += settings.moonSpeed * dt * 0.35;
   }
 
-  renderNow();
+  if (!systemDialog.open) {
+    renderNow();
+  }
   requestAnimationFrame(loop);
 }
 
 applyPaletteUI();
 syncAllControls();
+syncBodyUI();
 syncPlayLabel();
 renderNow();
 requestAnimationFrame(loop);

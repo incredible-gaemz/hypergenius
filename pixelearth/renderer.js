@@ -11,6 +11,7 @@ import {
   MAP_H,
   MAP_W,
 } from './earthData.js';
+import { MERCURY_H, MERCURY_W } from './mercuryData.js';
 import { PALETTE_BY_ID } from './palettes.js';
 
 // 4x4 Ordered Bayer Dithering Matrix (0..15)
@@ -21,7 +22,7 @@ const BAYER_4X4 = new Float32Array([
   15, 7, 13, 5,
 ]);
 
-// Prebuilt 3D value noise permutation table for seamless spherical clouds
+// Prebuilt 3D value noise permutation table for seamless spherical clouds & craters
 const PERM = new Uint8Array(512);
 const VAL3D = new Float32Array(256);
 (function initNoise() {
@@ -89,7 +90,6 @@ function noise3D(x, y, z) {
 }
 
 function fbmCloud3D(x, y, z, detail) {
-  // Slight domain warp for realistic swirling trade-wind weather fronts
   const wx = noise3D(x * 1.35 + 14.2, y * 1.35 - 5.1, z * 1.35 + 8.7) - 0.5;
   const wz = noise3D(x * 1.35 - 9.4, y * 1.35 + 11.3, z * 1.35 - 3.2) - 0.5;
   const sx = x + wx * 0.85;
@@ -106,6 +106,12 @@ function fbmCloud3D(x, y, z, detail) {
   return sum;
 }
 
+function texHash(x, y) {
+  let n = (Math.imul(x, 374761393) + Math.imul(y, 668265263)) ^ 0x5bf03635;
+  n = Math.imul(n ^ (n >>> 13), 1274126177) >>> 0;
+  return ((n ^ (n >>> 16)) & 255) / 255;
+}
+
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
 }
@@ -115,18 +121,20 @@ function packABGR(r, g, b) {
 }
 
 export class EarthRenderer {
-  constructor(canvas, earthMap) {
+  constructor(canvas, earthMap, mercuryMap = null) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d', { alpha: false });
     this.ctx.imageSmoothingEnabled = false;
     this.earthMap = earthMap;
+    this.mercuryMap = mercuryMap;
 
     this.bw = 0;
     this.bh = 0;
     this.imageData = null;
     this.u32 = null;
+    this.zBuf = null; // Stores Earth pixel Z normalized [-1..1] for exact Moon occlusion
 
-    // Generate 520 deterministic 3D unit-sphere stars
+    // 520 deterministic 3D unit-sphere stars in World Space
     this.stars = [];
     let s = 90210;
     const rand = () => {
@@ -151,6 +159,10 @@ export class EarthRenderer {
     }
   }
 
+  setMercuryMap(mercuryMap) {
+    this.mercuryMap = mercuryMap;
+  }
+
   ensureBuffer(viewW, viewH, pixelSize) {
     const bw = Math.max(48, Math.ceil(viewW / pixelSize));
     const bh = Math.max(48, Math.ceil(viewH / pixelSize));
@@ -162,11 +174,11 @@ export class EarthRenderer {
       this.ctx.imageSmoothingEnabled = false;
       this.imageData = this.ctx.createImageData(bw, bh);
       this.u32 = new Uint32Array(this.imageData.data.buffer);
+      this.zBuf = new Float32Array(bw * bh);
     }
   }
 
   getBiomeColor(b, p, elev, seaLevel) {
-    // Sea level shifts coastal flood/reveal dynamically
     if (b === BIOME_DEEP_OCEAN || b === BIOME_SHALLOW_OCEAN) {
       if (seaLevel < -0.02 && elev > seaLevel) {
         return elev - seaLevel < 0.05 ? p.beach : p.grass;
@@ -195,35 +207,29 @@ export class EarthRenderer {
     }
   }
 
-  drawStars(pal, settings, rotYaw, rotPitch, time) {
+  drawStars(pal, settings, cosVY, sinVY, cosP, sinP, time) {
     const count = clamp(settings.starCount, 0, this.stars.length);
     if (!settings.stars || count === 0) return;
 
     const { bw, bh, u32 } = this;
-    // Stars sit on an outer celestial sphere tilted cleanly with camera pitch + slow yaw
-    const cosY = Math.cos(rotYaw * 0.35);
-    const sinY = Math.sin(rotYaw * 0.35);
-    const cosP = Math.cos(rotPitch * 0.75);
-    const sinP = Math.sin(rotPitch * 0.75);
     const halfW = bw * 0.5;
     const halfH = bh * 0.5;
-    const scale = Math.max(bw, bh) * 0.65;
+    const scale = Math.max(bw, bh) * 0.72;
     const [bgR, bgG, bgB] = pal.spaceBg;
     const isMonochrome = pal.id === 'dmg';
 
+    // Transform World -> Camera/View Space: rotate Y by -viewYaw, then X by -viewPitch
     for (let i = 0; i < count; i++) {
       const st = this.stars[i];
-      // Rotate by star yaw around Y
-      const x1 = st.x * cosY - st.z * sinY;
-      const z1 = st.x * sinY + st.z * cosY;
-      // Rotate by pitch around X
-      const y2 = st.y * cosP - z1 * sinP;
-      const z2 = st.y * sinP + z1 * cosP;
+      const vx1 = st.x * cosVY - st.z * sinVY;
+      const vz1 = st.x * sinVY + st.z * cosVY;
+      const vy2 = st.y * cosP - vz1 * sinP;
+      const vz2 = st.y * sinP + vz1 * cosP;
 
-      if (z2 <= 0.05) continue;
+      if (vz2 <= 0.08) continue;
 
-      const sx = Math.round(halfW + (x1 / (z2 + 0.55)) * scale);
-      const sy = Math.round(halfH - (y2 / (z2 + 0.55)) * scale);
+      const sx = Math.round(halfW + (vx1 / (vz2 + 0.55)) * scale);
+      const sy = Math.round(halfH - (vy2 / (vz2 + 0.55)) * scale);
 
       if (sx < 0 || sx >= bw || sy < 0 || sy >= bh) continue;
 
@@ -254,7 +260,6 @@ export class EarthRenderer {
 
       u32[sy * bw + sx] = packABGR(sr, sg, sb);
 
-      // Subtle 1px cross glint for bright stars
       if (st.big && tw > 0.72) {
         const dimCol = packABGR(
           Math.round((sr + bgR) * 0.5),
@@ -269,11 +274,10 @@ export class EarthRenderer {
     }
   }
 
-  drawMoon(pal, settings, sunVec, moonPos, R) {
-    const { bw, bh, u32 } = this;
-    const moonR = Math.max(4, Math.round(R * 0.19));
-    const mCx = Math.round(moonPos.sx);
-    const mCy = Math.round(moonPos.sy);
+  drawMoon(pal, settings, sunView, moonView, moonR) {
+    const { bw, bh, u32, zBuf } = this;
+    const mCx = Math.round(moonView.sx);
+    const mCy = Math.round(moonView.sy);
 
     const minX = Math.max(0, mCx - moonR);
     const maxX = Math.min(bw - 1, mCx + moonR);
@@ -281,121 +285,116 @@ export class EarthRenderer {
     const maxY = Math.min(bh - 1, mCy + moonR);
     if (minX > maxX || minY > maxY) return;
 
-    const moonRSq = moonR * moonR;
     const [lr, lg, lb] = pal.moonLight;
     const [dr, dg, db] = pal.moonDark;
     const [nr, ng, nb] = pal.nightTint;
-    const [sunX, sunY, sunZ] = sunVec;
+    const [sunVx, sunVy, sunVz] = sunView;
+    const moonRUnit = moonView.rUnit;
 
     for (let py = minY; py <= maxY; py++) {
       const ny = -(py + 0.5 - mCy) / moonR;
       const py4 = (py & 3) * 4;
+      const rowOff = py * bw;
+
       for (let px = minX; px <= maxX; px++) {
         const nx = (px + 0.5 - mCx) / moonR;
         const rSq = nx * nx + ny * ny;
         if (rSq > 1) continue;
 
         const nz = Math.sqrt(1 - rSq);
-        // Deterministic pixel crater maria pattern
-        const craterNoise = noise3D(nx * 3.8 + 4.2, ny * 3.8 - 2.1, nz * 3.8 + 9.4);
+        const pixelDepth = moonView.zUnit + nz * moonRUnit;
+
+        // Exact Z-buffer test against Earth sphere & atmosphere depth
+        if (pixelDepth <= zBuf[rowOff + px]) continue;
+
+        // Deterministic tidally-locked pixel crater pattern
+        const craterNoise = noise3D(nx * 4.1 + 4.2, ny * 4.1 - 2.1, nz * 4.1 + 9.4);
+        const rimDetail = noise3D(nx * 9.5 + 1.1, ny * 9.5 + 3.4, nz * 9.5);
         const baseColor = craterNoise > 0.53 ? [dr, dg, db] : [lr, lg, lb];
+        const toneShift = (rimDetail - 0.5) * 18;
 
         let shade = 1.0;
         if (settings.lighting) {
-          const ndotl = nx * sunX + ny * sunY + nz * sunZ;
+          const ndotl = nx * sunVx + ny * sunVy + nz * sunVz;
           const dither = settings.dither ? (BAYER_4X4[py4 + (px & 3)] / 16 - 0.5) * 0.14 : 0;
-          const lit = clamp((ndotl + 0.12) * 1.15 + dither, 0, 1);
+          const lit = clamp((ndotl + 0.1) * 1.12 + dither, 0, 1);
           const steps = Math.max(2, settings.shadingBands - 1);
           shade = Math.round(lit * steps) / steps;
         }
 
-        const r = Math.round(nr + (baseColor[0] - nr) * shade);
-        const g = Math.round(ng + (baseColor[1] - ng) * shade);
-        const b = Math.round(nb + (baseColor[2] - nb) * shade);
-        u32[py * bw + px] = packABGR(r, g, b);
+        const r = Math.round(nr + (clamp(baseColor[0] + toneShift, 0, 255) - nr) * shade);
+        const g = Math.round(ng + (clamp(baseColor[1] + toneShift, 0, 255) - ng) * shade);
+        const b = Math.round(nb + (clamp(baseColor[2] + toneShift, 0, 255) - nb) * shade);
+        u32[rowOff + px] = packABGR(r, g, b);
+        zBuf[rowOff + px] = pixelDepth;
       }
     }
   }
 
   render(state, settings, viewW, viewH) {
     this.ensureBuffer(viewW, viewH, settings.pixelSize);
-    const { bw, bh, u32, earthMap } = this;
+    const { bw, bh, u32, zBuf, earthMap, mercuryMap } = this;
     const pal = PALETTE_BY_ID[settings.palette] || PALETTE_BY_ID.earth;
+    const isMercury = state.body === 'mercury' && Boolean(mercuryMap);
 
-    // 1. Fill crisp space void
+    // 1. Clear space background & Z-buffer (-99 = far background)
     const bgPacked = packABGR(pal.spaceBg[0], pal.spaceBg[1], pal.spaceBg[2]);
     u32.fill(bgPacked);
+    zBuf.fill(-99);
 
     const cx = bw * 0.5;
     const cy = bh * 0.5;
     const R = Math.max(12, Math.min(bw, bh) * 0.36 * settings.zoom);
 
-    // Sun direction vector from angle
+    // Camera orbit angles (world-space camera!)
+    const cosVY = Math.cos(state.viewYaw);
+    const sinVY = Math.sin(state.viewYaw);
+    const cosP = Math.cos(state.viewPitch);
+    const sinP = Math.sin(state.viewPitch);
+
+    // Sun direction in World Space (rotates around world via Sun slider)
     const sunRad = (settings.sunAngle * Math.PI) / 180;
-    const sxRaw = Math.sin(sunRad) * 0.92;
-    const syRaw = 0.28;
-    const szRaw = Math.cos(sunRad) * 0.92;
-    const sLen = Math.hypot(sxRaw, syRaw, szRaw) || 1;
-    const sunX = sxRaw / sLen;
-    const sunY = syRaw / sLen;
-    const sunZ = szRaw / sLen;
+    const swx0 = Math.sin(sunRad) * 0.92;
+    const swy0 = 0.28;
+    const swz0 = Math.cos(sunRad) * 0.92;
+    const sLen = Math.hypot(swx0, swy0, swz0) || 1;
+    const sunWx = swx0 / sLen;
+    const sunWy = swy0 / sLen;
+    const sunWz = swz0 / sLen;
 
-    // Earth camera & axis orientation
-    const yaw = state.yaw;
-    const pitch = state.pitch;
+    // Sun in View Space (for atmosphere rim & Moon lighting)
+    const svx1 = sunWx * cosVY - sunWz * sinVY;
+    const svz1 = sunWx * sinVY + sunWz * cosVY;
+    const sunVy = sunWy * cosP - svz1 * sinP;
+    const sunVz = sunWy * sinP + svz1 * cosP;
+    const sunVx = svx1;
+
+    // Planetary axial tilt & independent planetary spin
     const tiltRad = (settings.tilt * Math.PI) / 180;
-
-    const cosP = Math.cos(pitch);
-    const sinP = Math.sin(pitch);
     const cosT = Math.cos(tiltRad);
     const sinT = Math.sin(tiltRad);
-    const cosY = Math.cos(yaw);
-    const sinY = Math.sin(yaw);
+    const cosS = Math.cos(state.earthSpin);
+    const sinS = Math.sin(state.earthSpin);
 
-    // 2. Render 3D Starfield
-    this.drawStars(pal, settings, yaw, pitch, state.time);
+    // Sun transformed into Planet-Local Space (for crater relief slope lighting & cloud shadows)
+    const sx0 = sunWx * cosT - sunWy * sinT;
+    const sy0 = sunWx * sinT + sunWy * cosT;
+    const sunEx = sx0 * cosS + sunWz * sinS;
+    const sunEz = -sx0 * sinS + sunWz * cosS;
+    const sunEy = sy0;
 
-    // Compute orbiting Moon position in view space
-    let moonPos = null;
-    if (settings.moon) {
-      const mAng = state.moonAngle;
-      const orbitDist = R * 1.62;
-      // Tilted orbit plane
-      const mx0 = Math.cos(mAng) * orbitDist;
-      const mz0 = Math.sin(mAng) * orbitDist;
-      const my0 = Math.sin(mAng) * orbitDist * 0.18;
-      // Rotate by pitch around X so orbit tilts with camera
-      const my1 = my0 * cosP - mz0 * sinP;
-      const mz1 = my0 * sinP + mz0 * cosP;
-      moonPos = {
-        sx: cx + mx0,
-        sy: cy - my1,
-        sz: mz1,
-      };
-    }
+    // 2. Render 3D Parallax Starfield in World Space
+    this.drawStars(pal, settings, cosVY, sinVY, cosP, sinP, state.time);
 
-    // Draw Moon behind Earth if behind
-    if (moonPos && moonPos.sz < 0) {
-      this.drawMoon(pal, settings, [sunX, sunY, sunZ], moonPos, R);
-    }
-
-    // Transform Sun vector into Earth-local coords for cloud shadows
-    const sunY1 = sunY * cosP + sunZ * sinP;
-    const sunZ1 = -sunY * sinP + sunZ * cosP;
-    const sunX2 = sunX * cosT - sunY1 * sinT;
-    const sunY2 = sunX * sinT + sunY1 * cosT;
-    const sunEx = sunX2 * cosY + sunZ1 * sinY;
-    const sunEz = -sunX2 * sinY + sunZ1 * cosY;
-    const sunEy = sunY2;
-
-    // Cloud drift trig (longitudinal drift around Earth's Y axis)
+    // Cloud drift trig around Earth Y axis
     const cloudCos = Math.cos(state.cloudDrift);
     const cloudSin = Math.sin(state.cloudDrift);
     const cloudThreshold = 0.84 - (settings.cloudCover / 100) * 0.54;
-    const cloudScale = 3.1;
+    const cloudScale = 3.2;
 
-    // Precompute bounding box for Earth + atmosphere rim
-    const atmosPad = settings.atmos ? Math.max(2, Math.round(R * 0.06)) : 0;
+    // Sphere bounding circle (Mercury is airless so no atmospheric limb halo)
+    const hasAtmos = !isMercury && settings.atmos;
+    const atmosPad = hasAtmos ? Math.max(2, Math.round(R * 0.06)) : 0;
     const outerR = R + atmosPad;
     const outerRSq = outerR * outerR;
     const RSq = R * R;
@@ -409,12 +408,12 @@ export class EarthRenderer {
     const seaShift = settings.seaLevel * 0.015;
     const bands = Math.max(2, settings.shadingBands);
 
-    // 3. Per-pixel 3D Raycasted Sphere + Atmosphere + Volumetric Clouds
+    // 3. Per-pixel 3D Raycasted Planet Sphere
     for (let py = minY; py <= maxY; py++) {
-      const dy = -(py + 0.5 - cy); // +Y up on screen
+      const dy = -(py + 0.5 - cy);
       const dySq = dy * dy;
       const py4 = (py & 3) * 4;
-      const rowOffset = py * bw;
+      const rowOff = py * bw;
 
       for (let px = minX; px <= maxX; px++) {
         const dx = px + 0.5 - cx;
@@ -423,15 +422,15 @@ export class EarthRenderer {
 
         const bayer = BAYER_4X4[py4 + (px & 3)] / 16 - 0.5;
 
-        // Outer Crisp Pixel Atmosphere Halo
+        // Crisp Atmospheric Limb Halo (Earth only)
         if (rSq > RSq) {
-          if (!settings.atmos) continue;
+          if (!hasAtmos) continue;
           const dist = Math.sqrt(rSq) - R;
           const rimFactor = 1 - dist / atmosPad;
           const limbx = dx / R;
           const limby = dy / R;
           const limbNdotL = settings.lighting
-            ? clamp((limbx * sunX + limby * sunY) * 0.7 + 0.55, 0.08, 1)
+            ? clamp((limbx * sunVx + limby * sunVy + sunVz * 0.25) * 0.75 + 0.52, 0.08, 1)
             : 0.85;
 
           const glow = rimFactor * limbNdotL;
@@ -439,35 +438,122 @@ export class EarthRenderer {
             const blend = clamp(glow * 0.72, 0.18, 0.88);
             const [ar, ag, ab] = pal.atmos;
             const [sr, sg, sb] = pal.spaceBg;
-            u32[rowOffset + px] = packABGR(
+            u32[rowOff + px] = packABGR(
               Math.round(sr + (ar - sr) * blend),
               Math.round(sg + (ag - sg) * blend),
               Math.round(sb + (ab - sb) * blend)
             );
+            zBuf[rowOff + px] = 0; // Atmosphere sits at limb plane
           }
           continue;
         }
 
-        // Inside Earth sphere
+        // View-space surface normal
         const nx = dx / R;
         const ny = dy / R;
         const nz = Math.sqrt(Math.max(0, 1 - (dx * dx + dySq) / RSq));
+        zBuf[rowOff + px] = nz;
 
-        // Rotate view normal -> Earth-local unit sphere (ex, ey, ez)
-        const y1 = ny * cosP + nz * sinP;
-        const z1 = -ny * sinP + nz * cosP;
-        const x2 = nx * cosT - y1 * sinT;
-        const y2 = nx * sinT + y1 * cosT;
+        // View -> World Space (rotate X by +viewPitch, then Y by +viewYaw)
+        const wy1 = ny * cosP + nz * sinP;
+        const wz1 = -ny * sinP + nz * cosP;
+        const wx = nx * cosVY + wz1 * sinVY;
+        const wz = -nx * sinVY + wz1 * cosVY;
+        const wy = wy1;
 
-        const ex = x2 * cosY + z1 * sinY;
-        const ez = -x2 * sinY + z1 * cosY;
-        const ey = y2;
+        // World -> Planet-Local Space (apply axial tilt & planetary spin)
+        const ex0 = wx * cosT - wy * sinT;
+        const ey0 = wx * sinT + wy * cosT;
+        const ez0 = wz;
 
-        // Equirectangular lat/lon lookup
+        const ex = ex0 * cosS + ez0 * sinS;
+        const ez = -ex0 * sinS + ez0 * cosS;
+        const ey = ey0;
+
+        // Equirectangular lat/lon lookup (1024x512 crisp detail)
         const latRad = Math.asin(clamp(ey, -1, 1));
         const lonRad = Math.atan2(ex, ez);
-
         const latDeg = latRad * 57.2957795;
+
+        // Sunlight in World Space (so orbiting reveals Day & Night sides!)
+        const ndotl = wx * sunWx + wy * sunWy + wz * sunWz;
+
+        if (isMercury) {
+          const u = (lonRad / (Math.PI * 2) + 0.5) * MERCURY_W;
+          const v = (0.5 - latRad / Math.PI) * MERCURY_H;
+          const texX = ((Math.floor(u) % MERCURY_W) + MERCURY_W) % MERCURY_W;
+          const texY = clamp(Math.floor(v), 0, MERCURY_H - 1);
+          const texIdx = texY * MERCURY_W + texX;
+
+          const mElev = mercuryMap.elev[texIdx];
+          const mTone = mercuryMap.tone[texIdx];
+          const mRay = mercuryMap.rays[texIdx];
+
+          let base;
+          if (mRay > 0.34) {
+            base = pal.mercRay;
+          } else if (mTone > 0.68 || mElev > 0.62) {
+            base = pal.mercHigh;
+          } else if (mTone > 0.44) {
+            base = pal.mercMid;
+          } else if (mTone > 0.28) {
+            base = pal.mercLow;
+          } else {
+            base = pal.mercDark;
+          }
+
+          let r = base[0];
+          let g = base[1];
+          let bl = base[2];
+
+          // Crater slope relief illuminated by Sun in local east/north frame
+          const texXL = (texX + MERCURY_W - 1) % MERCURY_W;
+          const texXR = (texX + 1) % MERCURY_W;
+          const texYU = Math.max(0, texY - 1);
+          const texYD = Math.min(MERCURY_H - 1, texY + 1);
+          const dEdX = mercuryMap.elev[texY * MERCURY_W + texXR] - mercuryMap.elev[texY * MERCURY_W + texXL];
+          const dEdY = mercuryMap.elev[texYU * MERCURY_W + texX] - mercuryMap.elev[texYD * MERCURY_W + texX];
+
+          // East tangent unit vector in local coords around Y axis: (cosLon, 0, -sinLon) -> normalized approx from (ez, 0, -ex)
+          const hLen = Math.hypot(ex, ez) || 1;
+          const sunEast = (sunEx * ez - sunEz * ex) / hLen;
+          const sunNorth = sunEy;
+          const craterRelief = -(dEdX * sunEast * 0.85 + dEdY * sunNorth * 0.7);
+          const grain = (texHash(texX, texY) - 0.5) * 14;
+          const reliefShift = settings.lighting ? clamp(craterRelief * 175 + grain, -40, 42) : clamp(grain * 0.7, -10, 10);
+
+          r = clamp(r + reliefShift, 0, 255);
+          g = clamp(g + reliefShift, 0, 255);
+          bl = clamp(bl + reliefShift, 0, 255);
+
+          if (settings.grid) {
+            const lonDeg = lonRad * 57.2957795;
+            const isEq = Math.abs(latDeg) < 0.65 || Math.abs(lonDeg) < 0.65;
+            const modLat = Math.abs(((latDeg + 180) % 15) - 7.5);
+            const modLon = Math.abs(((lonDeg + 360) % 15) - 7.5);
+            if (isEq || modLat < 0.35 || (Math.abs(latDeg) < 82 && modLon < 0.35 / Math.max(0.25, Math.cos(latRad)))) {
+              const gMix = isEq ? 0.52 : 0.28;
+              r = Math.round(r + (pal.gridColor[0] - r) * gMix);
+              g = Math.round(g + (pal.gridColor[1] - g) * gMix);
+              bl = Math.round(bl + (pal.gridColor[2] - bl) * gMix);
+            }
+          }
+
+          if (settings.lighting) {
+            const ditherOffset = settings.dither ? bayer * (1.1 / bands) : 0;
+            // Airless worlds have sharper, deeper shadow falloff at the terminator
+            const litRaw = clamp((ndotl + 0.04) * 1.12, 0, 1);
+            const litQ = clamp(Math.round((litRaw + ditherOffset) * bands) / bands, 0, 1);
+            const surfLit = 0.02 + litQ * 0.98;
+            r = Math.round(pal.nightTint[0] + (r - pal.nightTint[0]) * surfLit);
+            g = Math.round(pal.nightTint[1] + (g - pal.nightTint[1]) * surfLit);
+            bl = Math.round(pal.nightTint[2] + (bl - pal.nightTint[2]) * surfLit);
+          }
+
+          u32[rowOff + px] = packABGR(r, g, bl);
+          continue;
+        }
+
         const u = (lonRad / (Math.PI * 2) + 0.5) * MAP_W;
         const v = (0.5 - latRad / Math.PI) * MAP_H;
 
@@ -481,7 +567,6 @@ export class EarthRenderer {
           ? !(seaShift < -0.02 && eVal > seaShift)
           : (seaShift > 0.02 && eVal < seaShift);
 
-        // Dynamic Polar Ice override
         let surfColor;
         if (!settings.iceCaps && b === BIOME_ICE && Math.abs(latDeg) > 66) {
           surfColor = land[texIdx] ? pal.tundra : pal.deepOcean;
@@ -493,21 +578,26 @@ export class EarthRenderer {
         let g = surfColor[1];
         let bl = surfColor[2];
 
-        // Terrain micro-relief hillshade (subtle contrast using neighboring height)
-        if (!isWater && settings.lighting) {
+        // Subtle pixel surface micro-texture & mountain ridge shading
+        const grain = (texHash(texX, texY) - 0.5) * 14;
+        if (!isWater) {
           const texXR = (texX + 1) % MAP_W;
           const texYD = Math.min(MAP_H - 1, texY + 1);
-          const slope = (eVal - elev[texY * MAP_W + texXR]) * 2.2 + (eVal - elev[texYD * MAP_W + texX]) * 1.4;
-          const relShift = clamp(slope * 42, -24, 24);
-          r = clamp(r + relShift, 0, 255);
-          g = clamp(g + relShift, 0, 255);
-          bl = clamp(bl + relShift, 0, 255);
+          const slope = (eVal - elev[texY * MAP_W + texXR]) * 2.5 + (eVal - elev[texYD * MAP_W + texX]) * 1.5;
+          const shift = settings.lighting ? clamp(slope * 48 + grain, -28, 28) : clamp(grain * 0.6, -10, 10);
+          r = clamp(r + shift, 0, 255);
+          g = clamp(g + shift, 0, 255);
+          bl = clamp(bl + shift, 0, 255);
+        } else {
+          r = clamp(r + grain * 0.45, 0, 255);
+          g = clamp(g + grain * 0.45, 0, 255);
+          bl = clamp(bl + grain * 0.45, 0, 255);
         }
 
-        // Lat/Lon Graticule Grid overlay on sphere surface
+        // Lat/Lon Pixel Grid Lines
         if (settings.grid) {
           const lonDeg = lonRad * 57.2957795;
-          const isEq = Math.abs(latDeg) < 0.7 || Math.abs(lonDeg) < 0.7;
+          const isEq = Math.abs(latDeg) < 0.65 || Math.abs(lonDeg) < 0.65;
           const modLat = Math.abs(((latDeg + 180) % 15) - 7.5);
           const modLon = Math.abs(((lonDeg + 360) % 15) - 7.5);
           if (isEq || modLat < 0.35 || (Math.abs(latDeg) < 82 && modLon < 0.35 / Math.max(0.25, Math.cos(latRad)))) {
@@ -518,10 +608,7 @@ export class EarthRenderer {
           }
         }
 
-        // Direct Sunlight & Terminator
-        const ndotl = nx * sunX + ny * sunY + nz * sunZ;
-
-        // Ocean sunlit specular sparkle
+        // Ocean sunlit specular glint
         if (isWater && settings.lighting && ndotl > 0.65) {
           const spec = clamp((ndotl - 0.65) * 2.8, 0, 1);
           if (spec + bayer * 0.45 > 0.58) {
@@ -531,7 +618,7 @@ export class EarthRenderer {
           }
         }
 
-        // Cloud layer evaluation in 3D spherical coordinates
+        // Cloud shell (drifting longitudinally around Earth's axis)
         let cloudDensity = 0;
         let cloudShadowed = false;
         if (settings.clouds && settings.cloudCover > 0) {
@@ -542,10 +629,9 @@ export class EarthRenderer {
           if (ditheredC > cloudThreshold) {
             cloudDensity = clamp((rawC - cloudThreshold + 0.08) * 3.4, 0, 1);
           } else if (settings.cloudShadows && settings.lighting && ndotl > 0.05) {
-            // Check shadow shifted toward sun direction
-            const sxEx = ex + sunEx * 0.045;
-            const syEy = ey + sunEy * 0.045;
-            const szEz = ez + sunEz * 0.045;
+            const sxEx = ex + sunEx * 0.04;
+            const syEy = ey + sunEy * 0.04;
+            const szEz = ez + sunEz * 0.04;
             const scx = sxEx * cloudCos + szEz * cloudSin;
             const scz = -sxEx * cloudSin + szEz * cloudCos;
             const shC = fbmCloud3D(scx * cloudScale, syEy * cloudScale, scz * cloudScale, 1);
@@ -561,11 +647,9 @@ export class EarthRenderer {
           bl = Math.round(bl * 0.78);
         }
 
-        // Apply Lighting, Sunset Terminator & Night City Lights
         const ditherOffset = settings.dither ? bayer * (1.1 / bands) : 0;
 
         if (settings.lighting) {
-          // Rim fresnel subtle atmospheric blue scattering on day edges
           const rim = 1 - nz;
           if (settings.atmos && rim > 0.62 && ndotl > -0.1) {
             const fres = clamp((rim - 0.62) * 1.45 * clamp(ndotl + 0.35, 0, 1), 0, 0.55);
@@ -574,17 +658,12 @@ export class EarthRenderer {
             bl = Math.round(bl + (pal.atmos[2] - bl) * fres);
           }
 
-          // Quantized sunlit intensity
           const litRaw = clamp((ndotl + 0.08) * 1.08, 0, 1);
           const litQ = clamp(Math.round((litRaw + ditherOffset) * bands) / bands, 0, 1);
-
-          // Sunset tint along twilight terminator
           const inTerminator = ndotl > -0.14 && ndotl < 0.16;
 
           if (cloudDensity > 0.25) {
-            // Crisp pixel cloud over surface
-            const cloudIsHigh = cloudDensity > 0.55;
-            const cBase = cloudIsHigh ? pal.cloudLight : pal.cloudDark;
+            const cBase = cloudDensity > 0.55 ? pal.cloudLight : pal.cloudDark;
             let cr = cBase[0];
             let cg = cBase[1];
             let cb = cBase[2];
@@ -601,13 +680,12 @@ export class EarthRenderer {
             g = Math.round(pal.nightTint[1] + (cg - pal.nightTint[1]) * cLit);
             bl = Math.round(pal.nightTint[2] + (cb - pal.nightTint[2]) * cLit);
           } else {
-            // Surface lighting
             const surfLit = 0.04 + litQ * 0.96;
             r = Math.round(pal.nightTint[0] + (r - pal.nightTint[0]) * surfLit);
             g = Math.round(pal.nightTint[1] + (g - pal.nightTint[1]) * surfLit);
             bl = Math.round(pal.nightTint[2] + (bl - pal.nightTint[2]) * surfLit);
 
-            // Night-Side City Lights (only on dark side where clouds aren't dense)
+            // Glowing Night-Side City Lights
             if (settings.cityLights && ndotl < 0.06) {
               const cLight = city[texIdx];
               if (cLight > 0.12) {
@@ -621,23 +699,42 @@ export class EarthRenderer {
               }
             }
           }
-        } else {
-          // Flat unlit mode: still show crisp clouds if enabled
-          if (cloudDensity > 0.3) {
-            const cBase = cloudDensity > 0.58 ? pal.cloudLight : pal.cloudDark;
-            r = cBase[0];
-            g = cBase[1];
-            bl = cBase[2];
-          }
+        } else if (cloudDensity > 0.3) {
+          const cBase = cloudDensity > 0.58 ? pal.cloudLight : pal.cloudDark;
+          r = cBase[0];
+          g = cBase[1];
+          bl = cBase[2];
         }
 
-        u32[rowOffset + px] = packABGR(r, g, bl);
+        u32[rowOff + px] = packABGR(r, g, bl);
       }
     }
 
-    // Draw Moon in front of Earth if in front
-    if (moonPos && moonPos.sz >= 0) {
-      this.drawMoon(pal, settings, [sunX, sunY, sunZ], moonPos, R);
+    // 4. Orbiting 3D Moon (Earth only, transforms fully with World-to-Camera viewYaw & viewPitch!)
+    if (!isMercury && settings.moon) {
+      const orbitDist = 1.65;
+      const mAng = state.moonAngle;
+      const mxW = Math.cos(mAng) * orbitDist;
+      const mzW = Math.sin(mAng) * orbitDist;
+      const myW = Math.sin(mAng) * orbitDist * 0.18;
+
+      // World -> Camera Space (same transform as stars!)
+      const mvx = mxW * cosVY - mzW * sinVY;
+      const mvz1 = mxW * sinVY + mzW * cosVY;
+      const mvy = myW * cosP - mvz1 * sinP;
+      const mvz = myW * sinP + mvz1 * cosP;
+
+      // Subtle perspective foreshortening around camDist = 4.6
+      const camDist = 4.6;
+      const persp = camDist / Math.max(1.5, camDist - mvz);
+      const moonView = {
+        sx: cx + mvx * R * persp,
+        sy: cy - mvy * R * persp,
+        zUnit: mvz,
+        rUnit: 0.18 * persp,
+      };
+      const moonPxR = Math.max(4, Math.round(R * 0.18 * persp));
+      this.drawMoon(pal, settings, [sunVx, sunVy, sunVz], moonView, moonPxR);
     }
 
     this.ctx.putImageData(this.imageData, 0, 0);
