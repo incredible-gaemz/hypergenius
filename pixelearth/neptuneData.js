@@ -1,4 +1,4 @@
-// High-resolution (1024x512) cobalt-blue cloud belts, Great Dark Spot, Scooter, and cirrus streaks of Neptune
+// High-resolution (1024x512) supersonic cobalt cloud belts, Great Dark Spot vortex, Scooter & stretched cirrus of Neptune
 export const NEPTUNE_W = 1024;
 export const NEPTUNE_H = 512;
 
@@ -47,54 +47,62 @@ export function buildNeptuneMap() {
       const vy = sinLat;
       const vz = cosLat * Math.cos(lonRad);
 
-      const wave = valueNoise2D(lonRad * 3.8 + vx * 2.5 + 9.2, latDeg * 0.24 + 5.1) - 0.5;
-      const micro = valueNoise2D(vx * 16.0 + 21.4, vy * 16.0 - vz * 9.1) - 0.5;
+      const wave = valueNoise2D(lonRad * 4.5 + vx * 2.8 + 9.2, latDeg * 0.30 + 5.1) - 0.5;
+      const micro = valueNoise2D(vx * 22.0 + 21.4, vy * 22.0 - vz * 11.1) - 0.5;
+      const filament = Math.sin(latDeg * 0.52 + wave * 3.8 + lonRad * 2.0) * 0.16;
 
-      // Deep oceanic cobalt zonal banding (equator & mid-southern bright band, darker polar cap)
-      const bandSig = Math.sin((latDeg + wave * 4.5) * 0.16) * 0.52 + micro * 0.26;
-      const southDeep = Math.exp(-Math.pow((latDeg + 20) / 14, 2)) * 0.35;
-      const polarDark = Math.abs(latDeg) > 62 ? (Math.abs(latDeg) - 62) * 0.025 : 0;
+      // Deep oceanic cobalt zonal banding + crisp supersonic wind striations
+      const bandSig = Math.sin((latDeg + wave * 4.5) * 0.18) * 0.54 + micro * 0.30 + filament;
+      const southDeep = Math.exp(-Math.pow((latDeg + 20) / 14, 2)) * 0.36;
+      const eqBright = -Math.exp(-Math.pow(latDeg / 7.5, 2)) * 0.32;
+      const polarDark = Math.abs(latDeg) > 60 ? (Math.abs(latDeg) - 60) * 0.025 : 0;
 
-      let bVal = clamp(bandSig + southDeep + polarDark, -1, 1);
+      let bVal = clamp(bandSig + southDeep + eqBright + polarDark, -1, 1);
 
-      // High-speed stretched methane ice cirrus streaks (~18N, ~22S, ~48S)
+      // Supersonic stretched methane ice cirrus ribbons (~16N, ~12S, ~26S, ~48S)
       let cVal = 0;
-      const streakNoise = valueNoise2D(lonRad * 4.2 + vx * 1.8 + 41.0, latDeg * 0.85 + 7.2);
-      if (streakNoise > 0.71 && Math.abs(latDeg) < 60 && Math.abs(latDeg) > 6) {
-        cVal = clamp((streakNoise - 0.71) * 3.4, 0, 1);
+      const streakNoise = valueNoise2D(lonRad * 3.8 + vx * 2.2 + 41.0, latDeg * 1.15 + 7.2);
+      const ribbonLat = Math.sin(latDeg * 0.36 + wave * 2.5);
+      if (streakNoise > 0.68 && ribbonLat > 0.2 && Math.abs(latDeg) < 60) {
+        cVal = clamp((streakNoise - 0.68) * 3.4, 0, 1);
       }
 
-      // Great Dark Spot (~20S, 24E) + Bright Companion Cirrus on upper rim
+      // Great Dark Spot (~20S, 24E) with vortex collar & bright companion cirrus clouds
       let sVal = 0;
       let dl = lonDeg - 24.0;
       if (dl > 180) dl -= 360;
       if (dl < -180) dl += 360;
-      const gdsDist = Math.hypot(dl / 14.5, (latDeg + 20.0) / 8.0);
-      if (gdsDist < 1.25) {
-        if (gdsDist < 0.92) {
-          sVal = clamp(1 - gdsDist / 0.92 + 0.35, 0, 1);
+      const gdsDist = Math.hypot(dl / 14.5, (latDeg + 20.0) / 8.0) + (wave * 0.08);
+      if (gdsDist < 1.32) {
+        if (gdsDist < 0.94) {
+          const swirl = Math.sin(gdsDist * 11.0 + Math.atan2((latDeg + 20) / 8.0, dl / 14.5) * 2.0) * 0.14;
+          sVal = clamp(1 - gdsDist / 0.94 + 0.38 + swirl, 0, 1);
+        } else {
+          // Pale bright vortex shear collar rim
+          bVal = clamp(bVal - (1 - (gdsDist - 0.94) / 0.38) * 0.45, -1, 1);
         }
-        // Bright icy white companion cloud tucked along north-eastern rim
-        if (latDeg > -18.5 && latDeg < -10.5 && dl > -6 && dl < 14 && gdsDist > 0.72) {
-          cVal = Math.max(cVal, clamp(1 - Math.abs(gdsDist - 0.96) * 3.2, 0, 1));
+        // Bright icy white companion cloud tucked along north-eastern rim + tail
+        if (latDeg > -19.0 && latDeg < -10.0 && dl > -8 && dl < 16 && gdsDist > 0.70) {
+          cVal = Math.max(cVal, clamp(1 - Math.abs(gdsDist - 0.96) * 3.0, 0, 1));
         }
       }
 
-      // "Scooter" bright triangular cloud (~42S, -18 lon) + Dark Spot 2 (~54S, 145E)
+      // "Scooter" bright cloud (~41.5S, -18 lon) & Dark Spot 2 (~52S, 145E) + bright southern eye cloud
       let dlS = lonDeg - (-18.0);
       if (dlS > 180) dlS -= 360;
       if (dlS < -180) dlS += 360;
-      const scootDist = Math.hypot(dlS / 6.5, (latDeg + 41.5) / 3.2);
+      const scootDist = Math.hypot(dlS / 7.2, (latDeg + 41.5) / 3.4);
       if (scootDist < 1.0) {
-        cVal = Math.max(cVal, 1 - scootDist * 0.7);
+        cVal = Math.max(cVal, 1 - scootDist * 0.65);
       }
 
       let dl2 = lonDeg - 145.0;
       if (dl2 > 180) dl2 -= 360;
       if (dl2 < -180) dl2 += 360;
-      const ds2Dist = Math.hypot(dl2 / 9.0, (latDeg + 52.0) / 5.5);
+      const ds2Dist = Math.hypot(dl2 / 9.2, (latDeg + 52.0) / 5.5);
       if (ds2Dist < 1.0) {
-        sVal = Math.max(sVal, 0.75 * (1 - ds2Dist * 0.6));
+        sVal = Math.max(sVal, 0.80 * (1 - ds2Dist * 0.55));
+        if (ds2Dist < 0.32) cVal = Math.max(cVal, 0.65); // Bright core spot inside DS2
       }
 
       const idx = rowOff + x;

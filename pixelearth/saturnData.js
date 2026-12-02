@@ -1,4 +1,4 @@
-// High-resolution (1024x512) atmospheric bands, storms, and north polar hexagon of Saturn
+// High-resolution (1024x512) atmospheric bands, Ribbon Wave, Great White Spot, and North Polar Hexagon of Saturn
 export const SATURN_W = 1024;
 export const SATURN_H = 512;
 
@@ -44,39 +44,40 @@ export function buildSaturnMap() {
       const vy = sinLat;
       const vz = cosLat * Math.cos(lonRad);
 
-      // Subtle silky zonal flow ripples (softer contrast than Jupiter)
-      const ripple = valueNoise2D(lonRad * 3.5 + vx * 2.5 + 14.0, latDeg * 0.22 + 3.0) - 0.5;
-      const micro = valueNoise2D(vx * 14.0 + 31.2, vy * 14.0 - vz * 8.4) - 0.5;
-      const l = latDeg + ripple * 2.0;
+      const ripple = valueNoise2D(lonRad * 4.2 + vx * 2.8 + 14.0, latDeg * 0.28 + 3.0) - 0.5;
+      const micro = valueNoise2D(vx * 20.0 + 31.2, vy * 20.0 - vz * 10.4) - 0.5;
+      // Planetary wavy ribbon jet at ~+47 deg N
+      const ribbonLat = latDeg + ripple * 2.2 + Math.exp(-Math.pow((latDeg - 47) / 6, 2)) * Math.sin(lonRad * 5.0) * 1.8;
 
-      // Multi-belt creamy gold -> muted amber honey bands
-      const eqZone = Math.exp(-Math.pow(l / 11.0, 2)) * 0.85;
-      const neb = Math.exp(-Math.pow((l - 17.5) / 6.2, 2)) * 0.65;
-      const seb = Math.exp(-Math.pow((l + 18.0) / 6.5, 2)) * 0.68;
-      const ntb = Math.exp(-Math.pow((l - 34.0) / 5.0, 2)) * 0.52;
-      const stb = Math.exp(-Math.pow((l + 35.0) / 5.2, 2)) * 0.55;
-      const ntz = Math.exp(-Math.pow((l - 25.5) / 4.0, 2)) * 0.42;
-      const stz = Math.exp(-Math.pow((l + 26.5) / 4.2, 2)) * 0.44;
-      const subPol = Math.exp(-Math.pow((Math.abs(l) - 52.0) / 8.0, 2)) * 0.62;
+      const eqZone = Math.exp(-Math.pow(ribbonLat / 10.5, 2)) * 0.88;
+      const neb = Math.exp(-Math.pow((ribbonLat - 17.5) / 5.8, 2)) * 0.68;
+      const seb = Math.exp(-Math.pow((ribbonLat + 18.0) / 6.0, 2)) * 0.70;
+      const ntb = Math.exp(-Math.pow((ribbonLat - 34.0) / 4.8, 2)) * 0.56;
+      const stb = Math.exp(-Math.pow((ribbonLat + 35.0) / 5.0, 2)) * 0.58;
+      const ntz = Math.exp(-Math.pow((ribbonLat - 25.5) / 3.8, 2)) * 0.45;
+      const stz = Math.exp(-Math.pow((ribbonLat + 26.5) / 4.0, 2)) * 0.46;
+      const subPol = Math.exp(-Math.pow((Math.abs(ribbonLat) - 52.0) / 7.5, 2)) * 0.65;
+      const fineFilament = Math.sin(ribbonLat * 0.95 + ripple * 3.5) * 0.14;
 
-      let bVal = (neb + seb + ntb + stb + subPol) - (eqZone + ntz + stz) + micro * 0.24;
+      let bVal = (neb + seb + ntb + stb + subPol) - (eqZone + ntz + stz) + micro * 0.28 + fineFilament;
 
-      // Occasional pale Great White Spot ribbon storm at +33N
+      // Pale Great White Spot storm ribbon at +33N
       let dl = lonRad - 0.65;
       if (dl > Math.PI) dl -= Math.PI * 2;
       if (dl < -Math.PI) dl += Math.PI * 2;
-      const spotR = Math.hypot(dl / 0.16, (latDeg - 33.0) / 3.8);
+      const spotR = Math.hypot(dl / 0.22, (latDeg - 33.0) / 4.2);
       if (spotR < 1.0) {
-        bVal -= (1 - spotR) * 0.85;
+        bVal -= (1 - spotR) * 0.95;
       }
 
-      // Saturn's iconic North Polar Hexagon vortex wave (~74-78 deg N) & south polar hood
+      // Saturn's iconic North Polar Hexagon vortex wave (~74-78 deg N) + central eye swirl
       let pVal = 0;
-      const hexRadius = 75.5 + Math.cos(lonRad * 6.0) * 2.1;
+      const hexRadius = 75.5 + Math.cos(lonRad * 6.0) * 2.2;
       if (latDeg > hexRadius) {
-        pVal = clamp((latDeg - hexRadius) / 5.5 + 0.45, 0, 1);
+        const edgeBand = Math.abs(latDeg - hexRadius) < 1.6 ? 0.32 : 0;
+        pVal = clamp((latDeg - hexRadius) / 5.0 + 0.48 - edgeBand, 0, 1);
       } else if (latDeg < -72.0) {
-        pVal = clamp((-latDeg - 72.0) / 9.0 + 0.3, 0, 1);
+        pVal = clamp((-latDeg - 72.0) / 8.5 + 0.34, 0, 1);
       }
 
       const idx = rowOff + x;

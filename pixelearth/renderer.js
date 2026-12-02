@@ -16,14 +16,16 @@ import { MARS_H, MARS_W } from './marsData.js';
 import { MERCURY_H, MERCURY_W } from './mercuryData.js';
 import { NEPTUNE_H, NEPTUNE_W } from './neptuneData.js';
 import { PALETTE_BY_ID } from './palettes.js';
+import { PLUTO_H, PLUTO_W } from './plutoData.js';
 import { SATURN_H, SATURN_W } from './saturnData.js';
+import { SUN_H, SUN_W } from './sunData.js';
 import { URANUS_H, URANUS_W } from './uranusData.js';
 import { VENUS_H, VENUS_W } from './venusData.js';
 
 // Randomized 3D orbital planes (inclination + ascending node longitude) for Jupiter & Saturn moons
 const GALILEAN_MOONS = [
-  { dist: 1.52, speed: 1.65, phase: 0.4, incl: 0.34, node: 0.45, rFrac: 0.085, light: [242, 206, 86], dark: [186, 88, 34], seed: 1.4 },
-  { dist: 1.82, speed: 1.15, phase: 2.3, incl: -0.46, node: 1.95, rFrac: 0.075, light: [238, 240, 246], dark: [176, 152, 134], seed: 2.8 },
+  { dist: 1.52, speed: 1.65, phase: 0.4, incl: 0.34, node: 0.45, rFrac: 0.085, light: [242, 206, 86], dark: [186, 88, 34], seed: 1.4, kind: 'io' },
+  { dist: 1.82, speed: 1.15, phase: 2.3, incl: -0.46, node: 1.95, rFrac: 0.075, light: [238, 240, 246], dark: [176, 152, 134], seed: 2.8, kind: 'europa' },
   { dist: 2.16, speed: 0.72, phase: 4.1, incl: 0.56, node: 3.70, rFrac: 0.115, light: [186, 178, 168], dark: [110, 102, 94], seed: 4.1 },
   { dist: 2.50, speed: 0.44, phase: 5.7, incl: -0.66, node: 5.15, rFrac: 0.102, light: [148, 140, 132], dark: [78, 72, 68], seed: 6.3 },
 ];
@@ -33,7 +35,7 @@ const SATURN_MOONS = [
   { dist: 2.66, speed: 1.24, phase: 2.8, incl: -0.32, node: 1.85, rFrac: 0.068, light: [228, 228, 224], dark: [148, 146, 142], seed: 3.1 },
   { dist: 2.88, speed: 0.92, phase: 4.6, incl: 0.40, node: 3.25, rFrac: 0.074, light: [220, 216, 210], dark: [132, 128, 122], seed: 4.5 },
   { dist: 3.10, speed: 0.68, phase: 1.5, incl: -0.48, node: 4.75, rFrac: 0.088, light: [204, 198, 190], dark: [122, 116, 110], seed: 5.8 },
-  { dist: 3.40, speed: 0.42, phase: 0.3, incl: 0.30, node: 2.45, rFrac: 0.135, light: [238, 174, 78], dark: [168, 102, 34], seed: 7.2 },
+  { dist: 3.40, speed: 0.42, phase: 0.3, incl: 0.30, node: 2.45, rFrac: 0.135, light: [238, 174, 78], dark: [168, 102, 34], seed: 7.2, kind: 'titan' },
   { dist: 3.74, speed: 0.26, phase: 3.9, incl: 0.68, node: 5.45, rFrac: 0.084, light: [216, 212, 204], dark: [82, 74, 68], seed: 8.9 },
 ];
 
@@ -49,6 +51,12 @@ const NEPTUNE_MOONS = [
   { dist: 1.56, speed: 1.58, phase: 0.7, incl: -0.24, node: 0.90, rFrac: 0.052, light: [122, 128, 138], dark: [72, 76, 86], seed: 2.1 },
   { dist: 2.18, speed: -0.95, phase: 2.1, incl: -0.58, node: 2.80, rFrac: 0.125, light: [232, 214, 212], dark: [148, 128, 134], seed: 5.2 },
   { dist: 2.74, speed: 0.44, phase: 4.9, incl: 0.68, node: 5.10, rFrac: 0.048, light: [164, 174, 188], dark: [92, 98, 112], seed: 7.7 },
+];
+
+const PLUTO_MOONS = [
+  { dist: 1.98, speed: 0.78, phase: 0.55, incl: 0.34, node: 1.15, rFrac: 0.30, light: [168, 162, 158], dark: [108, 66, 56], seed: 3.4, kind: 'charon' },
+  { dist: 2.58, speed: 0.52, phase: 2.65, incl: -0.44, node: 3.10, rFrac: 0.048, light: [212, 208, 204], dark: [122, 118, 114], seed: 6.1 },
+  { dist: 2.95, speed: 0.36, phase: 4.85, incl: 0.54, node: 5.00, rFrac: 0.052, light: [220, 224, 228], dark: [134, 138, 144], seed: 8.4 },
 ];
 
 function moonWorldPos(m, mAng, cosT, sinT) {
@@ -194,7 +202,7 @@ function mixGridColor(r, g, bl, latRad, lonRad, latDeg, gridColor, eqMix, lineMi
 }
 
 export class EarthRenderer {
-  constructor(canvas, earthMap, mercuryMap = null, venusMap = null, marsMap = null, jupiterMap = null, saturnMap = null, uranusMap = null, neptuneMap = null) {
+  constructor(canvas, earthMap, mercuryMap = null, venusMap = null, marsMap = null, jupiterMap = null, saturnMap = null, uranusMap = null, neptuneMap = null, plutoMap = null, sunMap = null) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d', { alpha: false });
     this.ctx.imageSmoothingEnabled = false;
@@ -206,6 +214,8 @@ export class EarthRenderer {
     this.saturnMap = saturnMap;
     this.uranusMap = uranusMap;
     this.neptuneMap = neptuneMap;
+    this.plutoMap = plutoMap;
+    this.sunMap = sunMap;
 
     this.bw = 0;
     this.bh = 0;
@@ -264,6 +274,14 @@ export class EarthRenderer {
 
   setNeptuneMap(neptuneMap) {
     this.neptuneMap = neptuneMap;
+  }
+
+  setPlutoMap(plutoMap) {
+    this.plutoMap = plutoMap;
+  }
+
+  setSunMap(sunMap) {
+    this.sunMap = sunMap;
   }
 
   ensureBuffer(viewW, viewH, pixelSize) {
@@ -413,9 +431,34 @@ export class EarthRenderer {
         if (pixelDepth <= zBuf[rowOff + px]) continue;
 
         const craterNoise = noise3D(nx * 4.1 + seedOff, ny * 4.1 - 2.1, nz * 4.1 + 9.4);
-        const rimDetail = noise3D(nx * 9.5 + 1.1, ny * 9.5 + seedOff, nz * 9.5);
-        const baseColor = craterNoise > 0.53 ? [dr, dg, db] : [lr, lg, lb];
-        const toneShift = (rimDetail - 0.5) * 18;
+        const rimDetail = noise3D(nx * 10.2 + 1.1, ny * 10.2 + seedOff, nz * 10.2);
+        const kind = style && style.kind;
+        let baseColor = craterNoise > 0.53 ? [dr, dg, db] : [lr, lg, lb];
+        let toneShift = (rimDetail - 0.5) * 20;
+
+        if (kind === 'charon') {
+          // Mordor Macula dark reddish tholin north polar cap + Serenity Chasma equatorial canyon
+          const mordor = ny + (rimDetail - 0.5) * 0.22 > 0.44;
+          const chasma = Math.abs(ny - (rimDetail - 0.5) * 0.14) < 0.075;
+          if (mordor) {
+            baseColor = [dr, dg, db];
+            toneShift -= 10;
+          } else if (chasma) {
+            baseColor = [dr, dg, db];
+            toneShift -= 16;
+          } else {
+            baseColor = craterNoise > 0.62 ? [dr, dg, db] : [lr, lg, lb];
+          }
+        } else if (kind === 'titan') {
+          // Thick golden-orange haze limb glow on Titan
+          const hazeLimb = Math.pow(clamp(1 - nz, 0, 1), 1.6) * 24;
+          baseColor = [lr, lg, lb];
+          toneShift = hazeLimb + (rimDetail - 0.5) * 8;
+        } else if (kind === 'europa' && Math.abs(Math.sin(nx * 6.5 + ny * 8.0 + rimDetail * 3.0)) < 0.14) {
+          baseColor = [dr, dg, db];
+        } else if (kind === 'io' && rimDetail > 0.68) {
+          baseColor = [dr, dg, db];
+        }
 
         let shade = eclipseDim;
         if (settings.lighting) {
@@ -484,13 +527,14 @@ export class EarthRenderer {
 
         let ringCol, alpha;
         if (isUranus) {
-          // Thin sharp slate/cyan Uranian ringlets + bright Epsilon outer ring
+          // Thin sharp slate/cyan Uranian ringlets + bright Epsilon outer ring with fine sub-rings
+          const microRing = Math.sin(rDist * 140) * 0.5 + 0.5;
           if (rDist > 1.88 && rDist < 1.97) {
             ringCol = pal.uraRingBright;
-            alpha = 0.78;
-          } else if ((rDist > 1.70 && rDist < 1.75) || (rDist > 1.56 && rDist < 1.60) || (rDist > 1.47 && rDist < 1.50)) {
+            alpha = 0.72 + microRing * 0.16;
+          } else if ((rDist > 1.70 && rDist < 1.75) || (rDist > 1.56 && rDist < 1.60) || (rDist > 1.47 && rDist < 1.50) || (rDist > 1.38 && rDist < 1.41)) {
             ringCol = pal.uraRingDark;
-            alpha = 0.46;
+            alpha = 0.42 + microRing * 0.12;
           } else {
             continue;
           }
@@ -565,7 +609,7 @@ export class EarthRenderer {
 
   render(state, settings, viewW, viewH) {
     this.ensureBuffer(viewW, viewH, settings.pixelSize);
-    const { bw, bh, u32, zBuf, earthMap, mercuryMap, venusMap, marsMap, jupiterMap, saturnMap, uranusMap, neptuneMap } = this;
+    const { bw, bh, u32, zBuf, earthMap, mercuryMap, venusMap, marsMap, jupiterMap, saturnMap, uranusMap, neptuneMap, plutoMap, sunMap } = this;
     const pal = PALETTE_BY_ID[settings.palette] || PALETTE_BY_ID.earth;
     const isMercury = state.body === 'mercury' && Boolean(mercuryMap);
     const isVenus = state.body === 'venus' && Boolean(venusMap);
@@ -574,6 +618,8 @@ export class EarthRenderer {
     const isSaturn = state.body === 'saturn' && Boolean(saturnMap);
     const isUranus = state.body === 'uranus' && Boolean(uranusMap);
     const isNeptune = state.body === 'neptune' && Boolean(neptuneMap);
+    const isPluto = state.body === 'pluto' && Boolean(plutoMap);
+    const isSun = state.body === 'sun' && Boolean(sunMap);
 
     // 1. Clear space background & Z-buffer (-99 = far background)
     const bgPacked = packABGR(pal.spaceBg[0], pal.spaceBg[1], pal.spaceBg[2]);
@@ -633,11 +679,12 @@ export class EarthRenderer {
     const cloudThreshold = 0.84 - (settings.cloudCover / 100) * 0.54;
     const cloudScale = 3.2;
 
-    // Sphere bounding circle (Mercury airless; Earth, Venus, Mars, Jupiter, Saturn, Uranus, Neptune have atmosphere limb)
+    // Sphere bounding circle (Mercury airless; Sun has wide prominence corona; planets have atmosphere limb)
     const hasAtmos = !isMercury && settings.atmos;
-    const atmosFrac = isVenus ? (settings.venusClouds ? 0.075 : 0.04) : isMars ? 0.042 : isJupiter ? 0.052 : isSaturn ? 0.05 : isUranus ? 0.055 : isNeptune ? 0.06 : 0.06;
+    const atmosFrac = isSun ? 0.56 : isVenus ? (settings.venusClouds ? 0.075 : 0.04) : isMars ? 0.042 : isJupiter ? 0.052 : isSaturn ? 0.05 : isUranus ? 0.055 : isNeptune ? 0.06 : isPluto ? 0.045 : 0.06;
     const atmosPad = hasAtmos ? Math.max(2, Math.round(R * atmosFrac)) : 0;
-    const atmosColor = isVenus ? pal.venusAtmos : isMars ? pal.marsAtmos : isJupiter ? pal.jupAtmos : isSaturn ? pal.satAtmos : isUranus ? pal.uraAtmos : isNeptune ? pal.nepAtmos : pal.atmos;
+    const atmosColor = isSun ? pal.sunCorona : isVenus ? pal.venusAtmos : isMars ? pal.marsAtmos : isJupiter ? pal.jupAtmos : isSaturn ? pal.satAtmos : isUranus ? pal.uraAtmos : isNeptune ? pal.nepAtmos : isPluto ? pal.pluAtmos : pal.atmos;
+    const solarT = state.time * (0.24 + settings.cloudWind * 0.65);
     const outerR = R + atmosPad;
     const outerRSq = outerR * outerR;
     const RSq = R * R;
@@ -665,9 +712,52 @@ export class EarthRenderer {
 
         const bayer = BAYER_4X4[py4 + (px & 3)] / 16 - 0.5;
 
-        // Crisp Atmospheric Limb Halo (Earth & Venus)
+        // Outer Limb: Animated Solar Corona & Prominence Loops (Sun) or Atmospheric Halo (Planets)
         if (rSq > RSq) {
           if (!hasAtmos) continue;
+          if (isSun) {
+            const rLimb = Math.sqrt(rSq);
+            const distNorm = (rLimb - R) / atmosPad;
+            const lx = dx / rLimb;
+            const ly = dy / rLimb;
+            const lwy = ly * cosP;
+            const lwz1 = -ly * sinP;
+            const lwx = lx * cosVY + lwz1 * sinVY;
+            const lwz = -lx * sinVY + lwz1 * cosVY;
+            const lex0 = lwx * cosT - lwy * sinT;
+            const ley0 = lwx * sinT + lwy * cosT;
+            const lex = lex0 * cosS + lwz * sinS;
+            const lez = -lex0 * sinS + lwz * cosS;
+            const ley = ley0;
+
+            const loopWave = noise3D(lex * 5.2 + solarT * 0.35, ley * 5.2 - solarT * 0.2, lez * 5.2);
+            const loopHeight = 0.07 + Math.max(0, loopWave - 0.42) * 0.72;
+            const loopBand = Math.exp(-Math.pow((distNorm - loopHeight) / 0.072, 2));
+            const flareMask = clamp((loopWave - 0.56) * 5.5, 0, 1);
+            const prom = loopBand * flareMask;
+
+            const plume = fbmCloud3D(lex * 2.8 - distNorm * 0.85 - solarT * 0.22, ley * 2.8 + solarT * 0.14, lez * 2.8, 2);
+            const innerHalo = Math.pow(clamp(1 - distNorm, 0, 1), 1.75);
+            const streamer = Math.pow(clamp(1 - distNorm, 0, 1), 1.1) * clamp((plume - 0.30) * 2.2, 0, 1);
+            const totalGlow = clamp(innerHalo * 0.68 + streamer * 0.58 + prom * 0.95, 0, 1.2);
+
+            if (totalGlow + bayer * 0.22 > 0.13) {
+              const targetCol = prom > 0.38 || totalGlow > 0.80
+                ? pal.sunBright
+                : totalGlow > 0.44
+                  ? pal.sunCorona
+                  : pal.sunRim;
+              const mix = clamp(totalGlow * 0.9, 0.12, 0.96);
+              const [sr, sg, sb] = pal.spaceBg;
+              u32[rowOff + px] = packABGR(
+                Math.round(sr + (targetCol[0] - sr) * mix),
+                Math.round(sg + (targetCol[1] - sg) * mix),
+                Math.round(sb + (targetCol[2] - sb) * mix)
+              );
+            }
+            continue;
+          }
+
           const dist = Math.sqrt(rSq) - R;
           const rimFactor = 1 - dist / atmosPad;
           const limbx = dx / R;
@@ -760,9 +850,9 @@ export class EarthRenderer {
           const hLen = Math.hypot(ex, ez) || 1;
           const sunEast = (sunEx * ez - sunEz * ex) / hLen;
           const sunNorth = sunEy;
-          const craterRelief = -(dEdX * sunEast * 0.85 + dEdY * sunNorth * 0.7);
-          const grain = (texHash(texX, texY) - 0.5) * 14;
-          const reliefShift = settings.lighting ? clamp(craterRelief * 175 + grain, -40, 42) : clamp(grain * 0.7, -10, 10);
+          const craterRelief = -(dEdX * sunEast * 0.9 + dEdY * sunNorth * 0.75);
+          const grain = (texHash(texX, texY) - 0.5) * 18;
+          const reliefShift = settings.lighting ? clamp(craterRelief * 205 + grain, -44, 46) : clamp(grain * 0.7, -12, 12);
 
           r = clamp(r + reliefShift, 0, 255);
           g = clamp(g + reliefShift, 0, 255);
@@ -910,15 +1000,15 @@ export class EarthRenderer {
           const mIce = marsMap.ice[texIdx];
 
           let base;
+          const mElevDither = mElev + (settings.dither ? bayer * 0.05 : 0);
+          const mDarkDither = mDark + (settings.dither ? bayer * 0.10 : 0);
           if (settings.iceCaps && mIce === 1) {
             base = pal.marsIce;
-          } else if (mElev < 0.24) {
-            base = pal.marsCanyon;
-          } else if (mDark > 0.54) {
+          } else if (mDarkDither > 0.68) {
             base = pal.marsBasalt;
-          } else if (mDark > 0.34) {
+          } else if (mDarkDither > 0.42) {
             base = pal.marsRust;
-          } else if (mElev > 0.66) {
+          } else if (mElevDither > 0.72) {
             base = pal.marsHigh;
           } else {
             base = pal.marsOchre;
@@ -939,9 +1029,9 @@ export class EarthRenderer {
           const hLen = Math.hypot(ex, ez) || 1;
           const sunEast = (sunEx * ez - sunEz * ex) / hLen;
           const sunNorth = sunEy;
-          const slope = -(dEdX * sunEast * 0.85 + dEdY * sunNorth * 0.7);
-          const grain = (texHash(texX, texY) - 0.5) * 14;
-          const shift = settings.lighting ? clamp(slope * 165 + grain, -38, 38) : clamp(grain * 0.6, -10, 10);
+          const slope = -(dEdX * sunEast * 0.9 + dEdY * sunNorth * 0.75);
+          const grain = (texHash(texX, texY) - 0.5) * 18;
+          const shift = settings.lighting ? clamp(slope * 200 + grain, -44, 44) : clamp(grain * 0.7, -12, 12);
 
           r = clamp(r + shift, 0, 255);
           g = clamp(g + shift, 0, 255);
@@ -991,16 +1081,16 @@ export class EarthRenderer {
 
           let base;
           if (settings.jupiterStorms && jStorm > 0.36) {
-            base = jStorm > 0.72 ? pal.jupSpot : pal.jupBelt;
+            base = jStorm > 0.82 ? pal.jupSpot : jStorm > 0.62 ? pal.jupDark : pal.jupBelt;
           } else if (Math.abs(latDeg) > 61) {
             base = pal.jupPolar;
-          } else if (jFest > 0.38) {
+          } else if (jFest > 0.42) {
             base = pal.jupFestoon;
-          } else if (jBand < -0.35) {
+          } else if (jBand < -0.34) {
             base = pal.jupCream;
           } else if (jBand < 0.08) {
             base = pal.jupTan;
-          } else if (jBand < 0.55) {
+          } else if (jBand < 0.54) {
             base = pal.jupBelt;
           } else {
             base = pal.jupDark;
@@ -1010,7 +1100,8 @@ export class EarthRenderer {
           let g = base[1];
           let bl = base[2];
 
-          const grain = (texHash(texX, texY) - 0.5) * 10;
+          const filament = Math.sin(texY * 0.62 + bayer * 2.2) * 5.0;
+          const grain = (texHash(texX, texY) - 0.5) * 14 + filament;
           r = clamp(r + grain, 0, 255);
           g = clamp(g + grain, 0, 255);
           bl = clamp(bl + grain, 0, 255);
@@ -1064,7 +1155,8 @@ export class EarthRenderer {
           let g = base[1];
           let bl = base[2];
 
-          const grain = (texHash(texX, texY) - 0.5) * 8;
+          const nFilament = Math.sin(texY * 0.65 + bayer * 2.0) * 4.5;
+          const grain = (texHash(texX, texY) - 0.5) * 12 + nFilament;
           r = clamp(r + grain, 0, 255);
           g = clamp(g + grain, 0, 255);
           bl = clamp(bl + grain, 0, 255);
@@ -1131,7 +1223,7 @@ export class EarthRenderer {
           let g = base[1];
           let bl = base[2];
 
-          const grain = (texHash(texX, texY) - 0.5) * 6;
+          const grain = (texHash(texX, texY) - 0.5) * 10 + Math.sin(texY * 0.5) * 3.5;
           r = clamp(r + grain, 0, 255);
           g = clamp(g + grain, 0, 255);
           bl = clamp(bl + grain, 0, 255);
@@ -1191,7 +1283,8 @@ export class EarthRenderer {
           let g = base[1];
           let bl = base[2];
 
-          const grain = (texHash(texX, texY) - 0.5) * 8;
+          const nFilament = Math.sin(texY * 0.65 + bayer * 2.0) * 4.5;
+          const grain = (texHash(texX, texY) - 0.5) * 12 + nFilament;
           r = clamp(r + grain, 0, 255);
           g = clamp(g + grain, 0, 255);
           bl = clamp(bl + grain, 0, 255);
@@ -1216,6 +1309,133 @@ export class EarthRenderer {
             r = Math.round(pal.nightTint[0] + (r - pal.nightTint[0]) * surfLit);
             g = Math.round(pal.nightTint[1] + (g - pal.nightTint[1]) * surfLit);
             bl = Math.round(pal.nightTint[2] + (bl - pal.nightTint[2]) * surfLit);
+          }
+
+          u32[rowOff + px] = packABGR(r, g, bl);
+          continue;
+        }
+
+        if (isPluto) {
+          const u = (lonRad / (Math.PI * 2) + 0.5) * PLUTO_W;
+          const v = (0.5 - latRad / Math.PI) * PLUTO_H;
+          const texX = ((Math.floor(u) % PLUTO_W) + PLUTO_W) % PLUTO_W;
+          const texY = clamp(Math.floor(v), 0, PLUTO_H - 1);
+          const texIdx = texY * PLUTO_W + texX;
+
+          const pElev = plutoMap.elev[texIdx];
+          const pFrost = plutoMap.frost[texIdx] + (settings.dither ? bayer * 0.14 : 0);
+          const pHeart = plutoMap.heart[texIdx];
+
+          let base;
+          if (settings.plutoFrost && pHeart === 2) {
+            base = pFrost > 0.74 ? pal.pluHeart : pal.pluFrost;
+          } else if (settings.plutoFrost && pHeart === 1) {
+            base = pFrost > 0.58 ? pal.pluFrost : pFrost > 0.18 ? pal.pluTan : pal.pluTholin;
+          } else if (pFrost < -0.42) {
+            base = pal.pluDark;
+          } else if (pFrost < -0.06) {
+            base = pal.pluTholin;
+          } else if (pFrost < 0.28 || !settings.plutoFrost) {
+            base = pal.pluTan;
+          } else {
+            base = pal.pluFrost;
+          }
+
+          let r = base[0];
+          let g = base[1];
+          let bl = base[2];
+
+          const texXL = (texX + PLUTO_W - 1) % PLUTO_W;
+          const texXR = (texX + 1) % PLUTO_W;
+          const texYU = Math.max(0, texY - 1);
+          const texYD = Math.min(PLUTO_H - 1, texY + 1);
+          const dEdX = plutoMap.elev[texY * PLUTO_W + texXR] - plutoMap.elev[texY * PLUTO_W + texXL];
+          const dEdY = plutoMap.elev[texYU * PLUTO_W + texX] - plutoMap.elev[texYD * PLUTO_W + texX];
+
+          const hLen = Math.hypot(ex, ez) || 1;
+          const sunEast = (sunEx * ez - sunEz * ex) / hLen;
+          const sunNorth = sunEy;
+          const slope = -(dEdX * sunEast * 0.9 + dEdY * sunNorth * 0.75);
+          const grain = (texHash(texX, texY) - 0.5) * 18;
+          const shift = settings.lighting ? clamp(slope * 188 + grain, -42, 42) : clamp(grain * 0.7, -12, 12);
+
+          r = clamp(r + shift, 0, 255);
+          g = clamp(g + shift, 0, 255);
+          bl = clamp(bl + shift, 0, 255);
+
+          // Thin icy nitrogen limb haze glow (just like New Horizons silhouette!)
+          if (settings.atmos && ndotl > -0.25) {
+            const limb = Math.pow(clamp(1 - nz, 0, 1), 2.1) * 0.45;
+            r = Math.round(r + (pal.pluAtmos[0] - r) * limb);
+            g = Math.round(g + (pal.pluAtmos[1] - g) * limb);
+            bl = Math.round(bl + (pal.pluAtmos[2] - bl) * limb);
+          }
+
+          if (settings.grid) {
+            const gRgb = mixGridColor(r, g, bl, latRad, lonRad, latDeg, pal.gridColor, 0.52, 0.28);
+            if (gRgb) [r, g, bl] = gRgb;
+          }
+
+          if (settings.lighting) {
+            const ditherOffset = settings.dither ? bayer * (1.1 / bands) : 0;
+            const litRaw = clamp((ndotl + 0.06) * 1.1, 0, 1);
+            const litQ = clamp(Math.round((litRaw + ditherOffset) * bands) / bands, 0, 1);
+            const surfLit = 0.03 + litQ * 0.97;
+            r = Math.round(pal.nightTint[0] + (r - pal.nightTint[0]) * surfLit);
+            g = Math.round(pal.nightTint[1] + (g - pal.nightTint[1]) * surfLit);
+            bl = Math.round(pal.nightTint[2] + (bl - pal.nightTint[2]) * surfLit);
+          }
+
+          u32[rowOff + px] = packABGR(r, g, bl);
+          continue;
+        }
+
+        if (isSun) {
+          // Animated 3D boiling solar convection + active magnetic sunspot groups & limb darkening
+          const u = (lonRad / (Math.PI * 2) + 0.5) * SUN_W;
+          const v = (0.5 - latRad / Math.PI) * SUN_H;
+          const texX = ((Math.floor(u) % SUN_W) + SUN_W) % SUN_W;
+          const texY = clamp(Math.floor(v), 0, SUN_H - 1);
+          const texIdx = texY * SUN_W + texX;
+
+          const cell1 = noise3D(ex * 7.2 + solarT * 0.55, ey * 7.2 - solarT * 0.32, ez * 7.2 + solarT * 0.44);
+          const cell2 = noise3D(ex * 15.5 - solarT * 0.85, ey * 15.5 + solarT * 0.65, ez * 15.5);
+          const granule = cell1 * 0.62 + cell2 * 0.38;
+
+          const spotVal = settings.sunSpots ? sunMap.spot[texIdx] : 0;
+          const facVal = settings.sunSpots ? sunMap.facula[texIdx] : 0;
+
+          let r, g, bl;
+          if (spotVal > 0.66) {
+            // Cool dark sunspot umbra core
+            [r, g, bl] = pal.sunSpot;
+          } else if (spotVal > 0.28) {
+            // Filamentary penumbra
+            const pMix = clamp((spotVal - 0.28) / 0.38, 0, 1);
+            r = Math.round(pal.sunRim[0] + (pal.sunSpot[0] - pal.sunRim[0]) * pMix);
+            g = Math.round(pal.sunRim[1] + (pal.sunSpot[1] - pal.sunRim[1]) * pMix);
+            bl = Math.round(pal.sunRim[2] + (pal.sunSpot[2] - pal.sunRim[2]) * pMix);
+          } else {
+            // Photosphere limb darkening: blistering white-gold core cooling to crimson edge
+            const limbDark = Math.pow(nz, 0.52);
+            const flareBoost = facVal > 0.38 && granule > 0.48 ? facVal * 0.55 : facVal * 0.28;
+            const ditherShift = settings.dither ? bayer * 0.16 : 0;
+            const heat = clamp(limbDark * 0.72 + (granule - 0.46) * 0.58 + flareBoost + ditherShift, 0, 1.15);
+
+            let base;
+            if (heat > 0.82) base = pal.sunCore;
+            else if (heat > 0.54) base = pal.sunBright;
+            else if (heat > 0.27) base = pal.sunOrange;
+            else base = pal.sunRim;
+
+            r = base[0];
+            g = base[1];
+            bl = base[2];
+          }
+
+          if (settings.grid) {
+            const gRgb = mixGridColor(r, g, bl, latRad, lonRad, latDeg, pal.gridColor, 0.45, 0.22);
+            if (gRgb) [r, g, bl] = gRgb;
           }
 
           u32[rowOff + px] = packABGR(r, g, bl);
@@ -1375,8 +1595,8 @@ export class EarthRenderer {
       this.drawPlanetaryRings(pal, settings, isUranus, R, cx, cy, cosVY, sinVY, cosP, sinP, cosT, sinT, sunWx, sunWy, sunWz);
     }
 
-    // 4. Orbiting 3D Moons (Earth + Jupiter + Saturn + Uranus + Neptune in 3D space!)
-    if (settings.moon && (state.body === 'earth' || isJupiter || isSaturn || isUranus || isNeptune)) {
+    // 4. Orbiting 3D Moons (Earth + Jupiter + Saturn + Uranus + Neptune + Pluto/Charon in 3D space!)
+    if (settings.moon && (state.body === 'earth' || isJupiter || isSaturn || isUranus || isNeptune || isPluto)) {
       const camDist = 4.6;
       const moons = state.body === 'earth'
         ? [{ dist: 1.65, speed: 1.0, phase: 0, incl: 0.18, rFrac: 0.18, light: pal.moonLight, dark: pal.moonDark, seed: 4.2, flatY: true }]
@@ -1386,7 +1606,9 @@ export class EarthRenderer {
             ? SATURN_MOONS
             : isUranus
               ? URANUS_MOONS
-              : NEPTUNE_MOONS;
+              : isNeptune
+                ? NEPTUNE_MOONS
+                : PLUTO_MOONS;
 
       const useTrueColors = pal.id === 'earth' || pal.id === 'retro16';
       for (let i = 0; i < moons.length; i++) {
@@ -1396,7 +1618,7 @@ export class EarthRenderer {
 
         // Check planet eclipse shadow umbra behind planet
         let eclipsed = false;
-        if (isJupiter || isSaturn || isUranus || isNeptune) {
+        if (isJupiter || isSaturn || isUranus || isNeptune || isPluto) {
           const awayDot = -(mxW * sunWx + myW * sunWy + mzW * sunWz);
           if (awayDot > 0) {
             const perpSq = (mxW * mxW + myW * myW + mzW * mzW) - awayDot * awayDot;
@@ -1422,6 +1644,7 @@ export class EarthRenderer {
           light: useTrueColors ? m.light : pal.moonLight,
           dark: useTrueColors ? m.dark : pal.moonDark,
           seed: m.seed,
+          kind: useTrueColors ? m.kind : null,
           eclipsed,
         };
         this.drawMoon(pal, settings, [sunVx, sunVy, sunVz], moonView, moonPxR, style);

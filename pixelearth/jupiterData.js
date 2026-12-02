@@ -1,4 +1,4 @@
-// High-resolution (1024x512) procedural atmospheric bands, festoons, White Ovals, and Great Red Spot of Jupiter
+// High-resolution (1024x512) procedural atmospheric bands, curly eddies, swept festoons, White Ovals & Great Red Spot of Jupiter
 export const JUPITER_W = 1024;
 export const JUPITER_H = 512;
 
@@ -27,50 +27,61 @@ function valueNoise2D(x, y) {
 }
 
 function fbm3D(vx, vy, vz) {
-  const n1 = valueNoise2D(vx * 4.5 + vz * 2.5 + 11.2, vy * 8.5 - vz * 1.8 + 4.1);
-  const n2 = valueNoise2D(vx * 11.0 - vy * 3.2 + 27.4, vz * 11.0 + vx * 4.6 + 18.7);
-  const n3 = valueNoise2D(vy * 22.0 + vz * 9.0 + 49.0, vx * 22.0 - vy * 6.4 + 31.3);
-  return n1 * 0.52 + n2 * 0.32 + n3 * 0.16;
+  const n1 = valueNoise2D(vx * 5.2 + vz * 2.8 + 11.2, vy * 9.5 - vz * 1.8 + 4.1);
+  const n2 = valueNoise2D(vx * 13.0 - vy * 3.8 + 27.4, vz * 13.0 + vx * 4.9 + 18.7);
+  const n3 = valueNoise2D(vy * 28.0 + vz * 10.5 + 49.0, vx * 28.0 - vy * 6.8 + 31.3);
+  const n4 = valueNoise2D(vx * 52.0 + vz * 24.0 + 73.1, vy * 38.0 - vx * 12.0 + 17.5);
+  return n1 * 0.44 + n2 * 0.28 + n3 * 0.18 + n4 * 0.10;
 }
 
-// Jovian zonal latitude bands profile [-90..+90 deg] -> belt intensity (-1 cream zone .. +1 dark brown belt)
-function bandProfile(latDeg, wave) {
-  const l = latDeg + wave * 3.4;
-  // North/South Polar Regions (> 58 deg) -> cool muted dusky hood
-  if (Math.abs(l) > 58) {
-    return 0.35 + (Math.abs(l) - 58) * 0.015;
+// Detailed multi-zone / multi-belt Jovian latitude profile [-90..+90 deg]
+function bandProfile(latDeg, wave, fineWave) {
+  const l = latDeg + wave * 3.6;
+  if (Math.abs(l) > 60) {
+    // Polar hoods with fine concentric circumpolar jet filaments
+    return 0.36 + (Math.abs(l) - 60) * 0.015 + Math.sin(l * 0.85 + wave * 2.0) * 0.14;
   }
-  // North & South Equatorial Belts (NEB: +7..+19, SEB: -21..-8)
-  const neb = Math.exp(-Math.pow((l - 13.5) / 5.5, 2));
-  const seb = Math.exp(-Math.pow((l + 15.0) / 6.2, 2));
-  // North & South Temperate Belts
-  const ntb = Math.exp(-Math.pow((l - 29.0) / 3.4, 2)) * 0.72;
-  const stb = Math.exp(-Math.pow((l + 30.0) / 3.6, 2)) * 0.76;
-  const nntb = Math.exp(-Math.pow((l - 43.0) / 3.2, 2)) * 0.55;
-  const sstb = Math.exp(-Math.pow((l + 44.0) / 3.5, 2)) * 0.58;
+  const neb = Math.exp(-Math.pow((l - 13.2) / 5.0, 2)) * 1.05;
+  const sebN = Math.exp(-Math.pow((l + 10.2) / 2.6, 2)) * 0.88; // Dual-component South Equatorial Belt
+  const sebS = Math.exp(-Math.pow((l + 17.6) / 3.4, 2)) * 0.96;
+  const seb = Math.max(sebN, sebS) - Math.exp(-Math.pow((l + 13.8) / 1.4, 2)) * 0.26;
+  const ntb = Math.exp(-Math.pow((l - 28.5) / 3.2, 2)) * 0.78;
+  const stb = Math.exp(-Math.pow((l + 30.2) / 3.4, 2)) * 0.82;
+  const nntb = Math.exp(-Math.pow((l - 42.5) / 2.8, 2)) * 0.60;
+  const sstb = Math.exp(-Math.pow((l + 43.5) / 3.0, 2)) * 0.62;
+  const n3tb = Math.exp(-Math.pow((l - 53.0) / 2.4, 2)) * 0.45;
+  const s3tb = Math.exp(-Math.pow((l + 54.0) / 2.4, 2)) * 0.48;
 
-  // Bright zones in between belts
-  const ez = Math.exp(-Math.pow(l / 6.2, 2)) * 0.85;
-  const ntz = Math.exp(-Math.pow((l - 22.5) / 4.2, 2)) * 0.78;
-  const stz = Math.exp(-Math.pow((l + 23.0) / 4.2, 2)) * 0.75;
+  // Bright ammonia zones & fine Equatorial Band thin stripe right at equator
+  const eqThinBand = Math.exp(-Math.pow((l - 0.5) / 1.1, 2)) * 0.32;
+  const ez = Math.exp(-Math.pow(l / 5.8, 2)) * 0.88 - eqThinBand;
+  const ntz = Math.exp(-Math.pow((l - 21.8) / 3.8, 2)) * 0.82;
+  const stz = Math.exp(-Math.pow((l + 23.6) / 3.6, 2)) * 0.78;
+  const nntz = Math.exp(-Math.pow((l - 35.5) / 3.0, 2)) * 0.58;
+  const sstz = Math.exp(-Math.pow((l + 36.8) / 3.0, 2)) * 0.60;
 
-  return clamp((neb + seb + ntb + stb + nntb + sstb) - (ez + ntz + stz), -1, 1);
+  // Fine turbulent ammonia cloud striation
+  const striation = Math.sin(l * 1.45 + fineWave * 5.0) * 0.14;
+  return clamp((neb + seb + ntb + stb + nntb + sstb + n3tb + s3tb) - (ez + ntz + stz + nntz + sstz) + striation, -1, 1);
 }
 
-// Oval storms [latDeg, lonDeg, rLat, rLon, type] (type 2 = Great Red Spot, 1 = White Oval BA/string)
+// Oval storms & dark barges [latDeg, lonDeg, rLat, rLon, type] (2 = GRS, 1 = White Oval, -1 = NEB Dark Barge)
 const STORMS = [
-  [-21.5, 32.0, 6.8, 13.5, 2],   // Great Red Spot (oval collar & red anticyclone!)
-  [-32.5, -18.0, 3.2, 5.2, 1],   // Oval BA (Red Spot Jr / White Oval)
-  [-33.5, 86.0, 2.5, 4.0, 1],    // Southern String of Pearls white ovals
-  [-34.0, 118.0, 2.4, 3.8, 1],
-  [-33.0, 152.0, 2.5, 4.0, 1],
-  [-33.5, -112.0, 2.5, 4.0, 1],
-  [21.0, -68.0, 2.8, 5.0, 1],    // Northern bright barge/oval
+  [-21.2, 32.0, 7.0, 14.0, 2],   // Great Red Spot
+  [-32.8, -18.0, 3.2, 5.4, 1],   // Oval BA
+  [-33.6, 86.0, 2.5, 4.1, 1],    // Southern String of Pearls
+  [-34.0, 118.0, 2.4, 3.9, 1],
+  [-33.0, 152.0, 2.5, 4.1, 1],
+  [-33.5, -112.0, 2.5, 4.1, 1],
+  [-32.5, -72.0, 2.2, 3.6, 1],
+  [21.2, -68.0, 2.7, 4.8, 1],
+  [16.5, -18.0, 1.8, 4.4, -1],   // North Equatorial Belt dark brown barges
+  [16.0, 72.0, 1.7, 4.2, -1],
+  [17.0, -142.0, 1.9, 4.6, -1],
 ];
 
 export function buildJupiterMap() {
   const size = JUPITER_W * JUPITER_H;
-  // band: -1..+1 (cream zone to dark belt), storm: 0..1 (GRS/white storms), festoon: 0..1 (bluish plumes)
   const band = new Float32Array(size);
   const storm = new Float32Array(size);
   const festoon = new Float32Array(size);
@@ -90,25 +101,37 @@ export function buildJupiterMap() {
       const vy = sinLat;
       const vz = cosLat * Math.cos(lonRad);
 
-      // Zonal streaky shear + Kelvin-Helmholtz wave ripples along belt boundaries
-      const stretchLon = lonRad * 3.0;
-      const shearNoise = valueNoise2D(stretchLon + vx * 3.0 + 12.0, latDeg * 0.25 + 8.0) - 0.5;
-      const fineEddy = fbm3D(vx * 2.2, vy * 4.5, vz * 2.2) - 0.5;
+      // Stretched east-west zonal eddies + curly Kelvin-Helmholtz boundary shear
+      const stretchLon = lonRad * 3.8;
+      const shearNoise = valueNoise2D(stretchLon + vx * 3.4 + 12.0, latDeg * 0.34 + 8.0) - 0.5;
+      const curlNoise = valueNoise2D(lonRad * 8.5 + vx * 5.0 + 4.1, latDeg * 0.72 - 19.2) - 0.5;
+      const fineEddy = fbm3D(vx * 2.5, vy * 5.5, vz * 2.5) - 0.5;
 
-      let b = bandProfile(latDeg, shearNoise * 1.45 + fineEddy * 0.9);
-      b = clamp(b + fineEddy * 0.38, -1, 1);
+      // Turbulent white/dark chevron wake trailing westward behind the Great Red Spot (-26..-13 deg lat, -28..+20 lon)
+      let grsWake = 0;
+      let dlW = lonDeg - 10.0;
+      if (dlW > 180) dlW -= 360;
+      if (dlW < -180) dlW += 360;
+      if (latDeg > -27 && latDeg < -12 && dlW > -42 && dlW < 16) {
+        const wakeMask = Math.exp(-Math.pow((latDeg + 18.5) / 5.2, 2)) * clamp(1 - Math.abs(dlW + 10) / 34, 0, 1);
+        grsWake = Math.sin(dlW * 0.45 + curlNoise * 5.5 + latDeg * 0.7) * wakeMask * 0.52;
+      }
 
-      // Equatorial Zone blue-grey hot spots / trailing festoons just south of NEB (~3..8 deg)
+      let b = bandProfile(latDeg, shearNoise * 1.65 + fineEddy * 0.95 + grsWake * 0.6, curlNoise + fineEddy);
+      b = clamp(b + fineEddy * 0.46 + curlNoise * 0.22 + grsWake * 0.45, -1, 1);
+
+      // Curved trailing Equatorial Blue-Grey Festoons swept along from NEB southern edge (~2..9 deg N)
       let fVal = 0;
-      if (latDeg > 1.5 && latDeg < 9.5) {
-        const festWave = Math.sin(lonRad * 11.0 + shearNoise * 4.0);
-        if (festWave > 0.35) {
-          const latMask = Math.exp(-Math.pow((latDeg - 5.2 + (festWave - 0.35) * 3.0) / 2.2, 2));
-          fVal = clamp((festWave - 0.35) * 1.6 * latMask, 0, 1);
+      if (latDeg > 1.2 && latDeg < 9.5) {
+        const slantLon = lonRad + (9.0 - latDeg) * 0.042; // Diagonal chevron sweep
+        const festWave = Math.sin(slantLon * 9.0 + shearNoise * 3.2);
+        if (festWave > 0.46) {
+          const latMask = Math.exp(-Math.pow((latDeg - (6.8 - (festWave - 0.46) * 6.5)) / 1.85, 2));
+          fVal = clamp((festWave - 0.46) * 2.1 * latMask, 0, 1);
         }
       }
 
-      // Stamp Storms (Great Red Spot + White Ovals)
+      // Stamp Storms (Great Red Spot + White Ovals + Dark Barges)
       let sVal = 0;
       for (let i = 0; i < STORMS.length; i++) {
         const [sLat, sLon, rLat, rLon, type] = STORMS[i];
@@ -116,25 +139,26 @@ export function buildJupiterMap() {
         if (dl > 180) dl -= 360;
         if (dl < -180) dl += 360;
         const dlat = latDeg - sLat;
-        if (Math.abs(dlat) > rLat * 1.6 || Math.abs(dl) > rLon * 1.6) continue;
+        if (Math.abs(dlat) > rLat * 1.7 || Math.abs(dl) > rLon * 1.7) continue;
 
         const r = Math.hypot(dl / rLon, dlat / rLat);
         if (type === 2) {
-          // Great Red Spot: bright cream collar ring around oval brick-red swirling vortex!
-          if (r < 1.38) {
-            if (r < 0.88) {
-              // Inside red vortex with subtle spiral eddy ring
-              const swirl = Math.sin(r * 10.0 + Math.atan2(dlat / rLat, dl / rLon) * 2.0) * 0.14;
-              sVal = clamp(0.76 + swirl + (1 - r / 0.88) * 0.24, 0.55, 1.0);
+          // Great Red Spot: ragged scalloped cream hollow + multi-ring crimson-salmon swirling anticyclone
+          const rWarp = r + curlNoise * 0.09;
+          if (rWarp < 1.38) {
+            if (rWarp < 0.88) {
+              const theta = Math.atan2(dlat / rLat, dl / rLon);
+              const spiral = Math.sin(rWarp * 14.0 + theta * 2.0 + curlNoise * 2.0) * 0.18;
+              sVal = clamp(0.76 + spiral + (1 - rWarp / 0.88) * 0.26, 0.56, 1.0);
             } else {
-              // Bright cream hollow surrounding GRS
-              const ringT = (r - 0.88) / 0.5;
-              b = clamp(b - (1 - ringT) * 1.15, -1, 1);
+              const ringT = (rWarp - 0.88) / 0.5;
+              b = clamp(b - (1 - ringT) * 1.25, -1, 1);
             }
           }
-        } else if (r < 1.05) {
-          // Bright White Oval storm
-          b = clamp(b - (1 - r / 1.05) * 1.1, -1, 1);
+        } else if (type === -1 && r < 1.05) {
+          b = clamp(b + (1 - r / 1.05) * 0.95, -1, 1);
+        } else if (r < 1.08) {
+          b = clamp(b - (1 - r / 1.08) * 1.15, -1, 1);
         }
       }
 

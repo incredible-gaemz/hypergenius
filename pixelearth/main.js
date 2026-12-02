@@ -4,9 +4,11 @@ import { buildMarsMap } from './marsData.js';
 import { buildMercuryMap } from './mercuryData.js';
 import { buildNeptuneMap } from './neptuneData.js';
 import { getPaletteForBody, PALETTES, PALETTE_BY_ID } from './palettes.js';
+import { buildPlutoMap } from './plutoData.js';
 import { EarthRenderer } from './renderer.js';
 import { buildSaturnMap } from './saturnData.js';
 import { SolarSystemView } from './solarSystem.js';
+import { buildSunMap } from './sunData.js';
 import { buildUranusMap } from './uranusData.js';
 import { buildVenusMap } from './venusData.js';
 
@@ -32,6 +34,8 @@ const DEFAULT_SETTINGS = {
   saturnRings: true,
   uranusRings: true,
   neptuneStorms: true,
+  plutoFrost: true,
+  sunSpots: true,
   lighting: true,
   dither: true,
   cityLights: true,
@@ -277,6 +281,8 @@ const jupiterStormsBtn = createToggle(earthToggles, 'jupiterStorms', 'Storms');
 const neptuneStormsBtn = createToggle(earthToggles, 'neptuneStorms', 'Storms');
 const saturnRingsBtn = createToggle(earthToggles, 'saturnRings', 'Rings');
 const uranusRingsBtn = createToggle(earthToggles, 'uranusRings', 'Rings');
+const plutoFrostBtn = createToggle(earthToggles, 'plutoFrost', 'Frost');
+const sunSpotsBtn = createToggle(earthToggles, 'sunSpots', 'Spots');
 const planetAtmosBtn = createToggle(earthToggles, 'atmos', 'Atmos');
 createToggle(earthToggles, 'grid', 'Grid');
 
@@ -293,7 +299,7 @@ createSlider(skySliders, { key: 'cloudDetail', label: 'Detail', min: 1, max: 3, 
 
 // Tab 3: Cosmos & Lighting
 const cosmosToggles = document.getElementById('cosmosToggles');
-createToggle(cosmosToggles, 'lighting', 'Light');
+const lightBtn = createToggle(cosmosToggles, 'lighting', 'Light');
 createToggle(cosmosToggles, 'dither', 'Dither');
 const cityBtn = createToggle(cosmosToggles, 'cityLights', 'Cities');
 createToggle(cosmosToggles, 'stars', 'Stars');
@@ -301,8 +307,8 @@ const moonBtn = createToggle(cosmosToggles, 'moon', 'Moon');
 createToggle(cosmosToggles, 'twinkle', 'Twinkle');
 
 const cosmosSliders = document.getElementById('cosmosSliders');
-createSlider(cosmosSliders, { key: 'sunAngle', label: 'Sun', min: 0, max: 360, step: 2, format: (v) => `${v}°` });
-createSlider(cosmosSliders, { key: 'shadingBands', label: 'Bands', min: 2, max: 8, step: 1, format: (v) => String(v) });
+const sunAngleRow = createSlider(cosmosSliders, { key: 'sunAngle', label: 'Sun', min: 0, max: 360, step: 2, format: (v) => `${v}°` });
+const bandsRow = createSlider(cosmosSliders, { key: 'shadingBands', label: 'Bands', min: 2, max: 8, step: 1, format: (v) => String(v) });
 createSlider(cosmosSliders, { key: 'starCount', label: 'Stars', min: 0, max: 520, step: 20, format: (v) => String(v) });
 const orbitRow = createSlider(cosmosSliders, { key: 'moonSpeed', label: 'Orbit', min: 0, max: 3.0, step: 0.05, format: (v) => v.toFixed(2) });
 
@@ -338,6 +344,8 @@ const BODY_LABELS = {
   saturn: 'Saturn',
   uranus: 'Uranus',
   neptune: 'Neptune',
+  pluto: 'Pluto',
+  sun: 'Sun',
 };
 
 function syncBodyUI() {
@@ -350,15 +358,17 @@ function syncBodyUI() {
   const isSaturn = body === 'saturn';
   const isUranus = body === 'uranus';
   const isNeptune = body === 'neptune';
+  const isPluto = body === 'pluto';
+  const isSun = body === 'sun';
 
   tabEarth.textContent = BODY_LABELS[body] || 'Planet';
   tabSky.hidden = !isEarth;
   tabRow.classList.toggle('two-tabs', !isEarth);
 
   seaRow.hidden = !isEarth;
-  venusWindRow.hidden = !(isVenus || isJupiter || isSaturn || isUranus || isNeptune);
+  venusWindRow.hidden = !(isVenus || isJupiter || isSaturn || isUranus || isNeptune || isSun);
   const windLabel = venusWindRow.querySelector('label');
-  if (windLabel) windLabel.textContent = (isJupiter || isSaturn || isUranus || isNeptune) ? 'Shear' : 'Wind';
+  if (windLabel) windLabel.textContent = isSun ? 'Flare' : (isJupiter || isSaturn || isUranus || isNeptune) ? 'Shear' : 'Wind';
   marsDustRow.hidden = !isMars;
   iceBtn.hidden = !(isEarth || isMars);
   mercuryRaysBtn.hidden = !isMercury;
@@ -367,13 +377,19 @@ function syncBodyUI() {
   neptuneStormsBtn.hidden = !isNeptune;
   saturnRingsBtn.hidden = !isSaturn;
   uranusRingsBtn.hidden = !isUranus;
-  planetAtmosBtn.hidden = !(isVenus || isMars || isJupiter || isSaturn || isUranus || isNeptune);
-  earthToggles.classList.toggle('three-toggle', isVenus || isMars || isJupiter || isSaturn || isUranus || isNeptune);
+  plutoFrostBtn.hidden = !isPluto;
+  sunSpotsBtn.hidden = !isSun;
+  planetAtmosBtn.textContent = isSun ? 'Corona' : 'Atmos';
+  planetAtmosBtn.hidden = !(isVenus || isMars || isJupiter || isSaturn || isUranus || isNeptune || isPluto || isSun);
+  earthToggles.classList.toggle('three-toggle', isVenus || isMars || isJupiter || isSaturn || isUranus || isNeptune || isPluto || isSun);
 
+  lightBtn.hidden = isSun;
   cityBtn.hidden = !isEarth;
-  moonBtn.hidden = !(isEarth || isJupiter || isSaturn || isUranus || isNeptune);
-  moonBtn.textContent = (isJupiter || isSaturn || isUranus || isNeptune) ? 'Moons' : 'Moon';
-  orbitRow.hidden = !(isEarth || isJupiter || isSaturn || isUranus || isNeptune);
+  moonBtn.hidden = !(isEarth || isJupiter || isSaturn || isUranus || isNeptune || isPluto);
+  moonBtn.textContent = (isJupiter || isSaturn || isUranus || isNeptune || isPluto) ? 'Moons' : 'Moon';
+  sunAngleRow.hidden = isSun;
+  bandsRow.hidden = isSun;
+  orbitRow.hidden = !(isEarth || isJupiter || isSaturn || isUranus || isNeptune || isPluto);
 
   if (!isEarth && tabSky.getAttribute('aria-selected') === 'true') {
     tabs[0].btn.click();
@@ -399,6 +415,10 @@ function switchBody(bodyId) {
     renderer.setUranusMap(buildUranusMap());
   } else if (bodyId === 'neptune' && !renderer.neptuneMap) {
     renderer.setNeptuneMap(buildNeptuneMap());
+  } else if (bodyId === 'pluto' && !renderer.plutoMap) {
+    renderer.setPlutoMap(buildPlutoMap());
+  } else if (bodyId === 'sun' && !renderer.sunMap) {
+    renderer.setSunMap(buildSunMap());
   }
   state.body = bodyId;
   state.velYaw = 0;
@@ -446,6 +466,18 @@ function switchBody(bodyId) {
     settings.tilt = 28.3;
     settings.spinSpeed = 0.62;
     settings.zoom = 0.85;
+  } else if (bodyId === 'pluto') {
+    state.viewYaw = -0.25;
+    state.viewPitch = 0.22;
+    settings.tilt = 24.5;
+    settings.spinSpeed = -0.32;
+    settings.zoom = 0.90;
+  } else if (bodyId === 'sun') {
+    state.viewYaw = 0.25;
+    state.viewPitch = 0.15;
+    settings.tilt = 7.2;
+    settings.spinSpeed = 0.38;
+    settings.zoom = 0.80;
   } else {
     state.viewYaw = -1.25;
     state.viewPitch = 0.28;
@@ -511,8 +543,8 @@ if (!('closedBy' in HTMLDialogElement.prototype)) {
 
 btnReset.addEventListener('click', () => {
   Object.assign(settings, DEFAULT_SETTINGS);
-  state.viewYaw = state.body === 'mercury' ? 0.25 : state.body === 'venus' ? 0.35 : state.body === 'mars' ? 1.05 : state.body === 'jupiter' ? -0.55 : state.body === 'saturn' ? 0.32 : state.body === 'uranus' ? 0.65 : state.body === 'neptune' ? -0.42 : -1.25;
-  state.viewPitch = state.body === 'mercury' ? 0.18 : state.body === 'venus' ? 0.20 : state.body === 'mars' ? 0.22 : state.body === 'jupiter' ? 0.16 : state.body === 'saturn' ? 0.32 : state.body === 'uranus' ? 0.20 : state.body === 'neptune' ? 0.22 : 0.28;
+  state.viewYaw = state.body === 'mercury' ? 0.25 : state.body === 'venus' ? 0.35 : state.body === 'mars' ? 1.05 : state.body === 'jupiter' ? -0.55 : state.body === 'saturn' ? 0.32 : state.body === 'uranus' ? 0.65 : state.body === 'neptune' ? -0.42 : state.body === 'pluto' ? -0.25 : state.body === 'sun' ? 0.25 : -1.25;
+  state.viewPitch = state.body === 'mercury' ? 0.18 : state.body === 'venus' ? 0.20 : state.body === 'mars' ? 0.22 : state.body === 'jupiter' ? 0.16 : state.body === 'saturn' ? 0.32 : state.body === 'uranus' ? 0.20 : state.body === 'neptune' ? 0.22 : state.body === 'pluto' ? 0.22 : state.body === 'sun' ? 0.15 : 0.28;
   if (state.body === 'mercury') settings.tilt = 0;
   else if (state.body === 'venus') {
     settings.tilt = 2.6;
@@ -536,6 +568,14 @@ btnReset.addEventListener('click', () => {
     settings.tilt = 28.3;
     settings.spinSpeed = 0.62;
     settings.zoom = 0.85;
+  } else if (state.body === 'pluto') {
+    settings.tilt = 24.5;
+    settings.spinSpeed = -0.32;
+    settings.zoom = 0.90;
+  } else if (state.body === 'sun') {
+    settings.tilt = 7.2;
+    settings.spinSpeed = 0.38;
+    settings.zoom = 0.80;
   }
   state.earthSpin = 0;
   state.velYaw = 0;

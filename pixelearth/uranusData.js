@@ -1,4 +1,4 @@
-// High-resolution (1024x512) icy cyan atmospheric bands, polar hood, and bright methane clouds of Uranus
+// High-resolution (1024x512) icy cyan zonal bands, North Polar Collar, and methane storm wisps of Uranus
 export const URANUS_W = 1024;
 export const URANUS_H = 512;
 
@@ -26,6 +26,16 @@ function valueNoise2D(x, y) {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 
+// Curated discrete bright methane storm clouds seen by Hubble & JWST [latDeg, lonDeg, rLat, rLon]
+const METHANE_CLOUDS = [
+  [36.0, 28.0, 3.2, 8.5],
+  [28.0, -72.0, 2.8, 7.0],
+  [44.0, 128.0, 3.0, 9.2],
+  [-32.0, -142.0, 2.6, 6.8],
+  [18.0, -16.0, 2.4, 7.6],
+  [-22.0, 84.0, 2.5, 6.4],
+];
+
 export function buildUranusMap() {
   const size = URANUS_W * URANUS_H;
   const band = new Float32Array(size);
@@ -40,27 +50,42 @@ export function buildUranusMap() {
 
     for (let x = 0; x < URANUS_W; x++) {
       const lonRad = ((x + 0.5) / URANUS_W - 0.5) * Math.PI * 2;
+      const lonDeg = lonRad * 57.2957795;
       const vx = cosLat * Math.sin(lonRad);
       const vy = sinLat;
       const vz = cosLat * Math.cos(lonRad);
 
       const n = valueNoise2D(vx * 7.5 + vz * 3.0 + 11.1, vy * 7.5 - vx * 2.4 + 6.7) - 0.5;
-      const micro = valueNoise2D(vx * 18.0 + 4.2, vy * 18.0 + vz * 12.0) - 0.5;
+      const micro = valueNoise2D(vx * 22.0 + 4.2, vy * 22.0 + vz * 14.0) - 0.5;
+      const fineZone = Math.sin((latDeg + n * 4.2) * 0.24) * 0.34;
+      const eqGlow = -Math.exp(-Math.pow(latDeg / 16.0, 2)) * 0.22;
+      const midBelt = Math.exp(-Math.pow((Math.abs(latDeg) - 28.0) / 8.0, 2)) * 0.32;
 
-      // Subtle icy aquamarine zonal striping + brighter polar hood (north/south asymmetry like Voyager/JWST)
-      let bVal = Math.sin((latDeg + n * 4.5) * 0.14) * 0.28 + micro * 0.18;
-      if (latDeg > 42) {
-        // Bright pale polar cap hood
-        bVal -= clamp((latDeg - 42) / 36, 0, 1) * 0.65;
-      } else if (latDeg < -55) {
-        bVal += clamp((-latDeg - 55) / 30, 0, 1) * 0.25;
+      // Distinctive Voyager/JWST North Polar Hood + bright edge Collar (~38..62N)
+      let bVal = fineZone + eqGlow + midBelt + micro * 0.22;
+      if (latDeg > 38) {
+        const collar = Math.exp(-Math.pow((latDeg - 44.0) / 5.5, 2)) * 0.42;
+        bVal -= clamp((latDeg - 38) / 34, 0, 1) * 0.68 + collar;
+      } else if (latDeg < -50) {
+        bVal += clamp((-latDeg - 50) / 28, 0, 1) * 0.34;
       }
 
-      // Bright high-altitude methane storm flecks (bright wispy spots around mid-latitudes)
-      const cSpot = valueNoise2D(lonRad * 4.8 + vx * 3.2 + 23.0, latDeg * 0.35 + 14.0);
+      // Bright high-altitude methane wispy storm arcs & spots
+      const cSpot = valueNoise2D(lonRad * 5.2 + vx * 3.4 + 23.0, latDeg * 0.45 + 14.0);
       let cVal = 0;
-      if (cSpot > 0.72 && Math.abs(latDeg) > 15 && Math.abs(latDeg) < 62) {
-        cVal = clamp((cSpot - 0.72) * 3.6, 0, 1);
+      if (cSpot > 0.70 && Math.abs(latDeg) > 12 && Math.abs(latDeg) < 62) {
+        cVal = clamp((cSpot - 0.70) * 3.5, 0, 1);
+      }
+
+      for (let i = 0; i < METHANE_CLOUDS.length; i++) {
+        const [mLat, mLon, rLat, rLon] = METHANE_CLOUDS[i];
+        let dl = lonDeg - mLon;
+        if (dl > 180) dl -= 360;
+        if (dl < -180) dl += 360;
+        const r = Math.hypot(dl / rLon, (latDeg - mLat) / rLat);
+        if (r < 1.0) {
+          cVal = Math.max(cVal, clamp(1 - r * 0.8 + micro * 0.35, 0, 1));
+        }
       }
 
       const idx = rowOff + x;
