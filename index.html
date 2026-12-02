@@ -139,24 +139,49 @@
         .profile-badge {
             display: none;
             flex-direction: column;
-            gap: 2px;
+            gap: 3px;
             background: var(--bg-surface);
             border: 2px solid var(--border-subtle);
-            padding: 0.35rem 0.7rem;
+            border-left: 4px solid var(--accent-purple);
+            padding: 0.4rem 0.8rem;
             border-radius: 0;
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 0.75rem;
-            box-shadow: 2px 2px 0 var(--pixel-shadow);
+            font-family: 'Silkscreen', monospace;
+            box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.06), 3px 3px 0 var(--pixel-shadow);
+            transition: transform 0.08s steps(2), box-shadow 0.08s steps(2), border-color 0.08s, background-color 0.08s;
+        }
+
+        .profile-badge:hover {
+            background: var(--bg-surface-hover);
+            border-color: var(--accent-purple);
+            transform: translate(-1px, -1px);
+            box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.08), 4px 4px 0 var(--accent-purple);
+        }
+
+        .profile-badge:active {
+            transform: translate(2px, 2px);
+            box-shadow: 1px 1px 0 var(--pixel-shadow);
+        }
+
+        .profile-badge:focus-visible {
+            outline: 2px solid var(--accent-purple);
+            outline-offset: 2px;
         }
 
         #profile-name {
+            font-family: 'Silkscreen', monospace;
+            font-size: 0.78rem;
             font-weight: 700;
+            letter-spacing: 0.02em;
+            line-height: 1.2;
             color: var(--accent-purple);
         }
 
         #profile-rank {
-            opacity: 0.75;
-            font-size: 0.7rem;
+            font-family: 'Silkscreen', monospace;
+            font-size: 0.62rem;
+            letter-spacing: 0.02em;
+            line-height: 1.2;
+            color: var(--text-muted);
         }
 
         .header-actions {
@@ -184,7 +209,7 @@
             background: var(--bg-surface);
             color: var(--text-main);
             border: 2px solid var(--border-subtle);
-            box-shadow: 3px 3px 0 var(--pixel-shadow);
+            box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.1), 3px 3px 0 var(--pixel-shadow);
             transition: transform 0.08s steps(2), box-shadow 0.08s steps(2), border-color 0.08s, background-color 0.08s;
         }
 
@@ -192,7 +217,7 @@
             border-color: var(--text-main);
             background: var(--bg-surface-hover);
             transform: translate(-1px, -1px);
-            box-shadow: 4px 4px 0 var(--pixel-shadow);
+            box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.14), 4px 4px 0 var(--pixel-shadow);
         }
 
         .nav-btn:active {
@@ -283,9 +308,10 @@
             font-size: clamp(1.85rem, 3.8vw, 2.75rem);
             font-weight: 700;
             margin: 0 0 0.65rem 0;
-            letter-spacing: 0.01em;
+            letter-spacing: 0.02em;
             line-height: 1.15;
             color: var(--text-main);
+            text-shadow: 3px 3px 0 var(--pixel-shadow);
         }
 
         p.hero-subtitle {
@@ -315,7 +341,7 @@
             border-radius: 0;
             text-decoration: none;
             color: var(--text-main);
-            box-shadow: 4px 4px 0 var(--pixel-shadow);
+            box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.05), 4px 4px 0 var(--pixel-shadow);
             transition: transform 0.1s steps(2), border-color 0.1s, box-shadow 0.1s steps(2);
             position: relative;
         }
@@ -590,7 +616,7 @@
 
 <header class="site-header">
     <div class="header-inner">
-        <div id="profile-badge" class="profile-badge">
+        <div id="profile-badge" class="profile-badge" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
             <span id="profile-name"></span>
             <span id="profile-rank"></span>
         </div>
