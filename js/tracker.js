@@ -96,7 +96,8 @@ const PROJECT_NAMES = {
     'snake': 'Snake 3D',
     'fun fishing': 'Fun Fishing',
     'coin-cleaning': 'Coin Cleaning (Restoration Studio)',
-    'coin-restoration': 'Coin Cleaning (Restoration Studio)'
+    'coin-restoration': 'Coin Cleaning (Restoration Studio)',
+    'pixeltopo': 'PixelTopo'
 };
 
 function getDisplayProjectName(rawName) {

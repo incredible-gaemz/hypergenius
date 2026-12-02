@@ -1,0 +1,84 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: "DM Sans", system-ui, -apple-system, sans-serif;
+  }
+}
+
+.pixel-canvas {
+  image-rendering: -moz-crisp-edges;
+  image-rendering: -webkit-crisp-edges;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.font-mono-tabular {
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Crisp sharp pixel-aligned range slider */
+.topo-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 20px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.topo-slider:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+
+.topo-slider::-webkit-slider-runnable-track {
+  width: 100%;
+  height: 2px;
+  background: var(--ui-track);
+}
+
+.topo-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 10px;
+  height: 14px;
+  margin-top: -6px;
+  background: var(--ui-accent);
+  border: none;
+  border-radius: 0;
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.topo-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+
+.topo-slider::-moz-range-track {
+  width: 100%;
+  height: 2px;
+  background: var(--ui-track);
+  border: none;
+}
+
+.topo-slider::-moz-range-thumb {
+  width: 10px;
+  height: 14px;
+  background: var(--ui-accent);
+  border: none;
+  border-radius: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-transition {
+    transition-duration: 0.01ms !important;
+  }
+}
