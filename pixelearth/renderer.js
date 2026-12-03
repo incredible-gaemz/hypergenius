@@ -1752,6 +1752,34 @@ export class EarthRenderer {
     const hasShield = bClass === 'machine' && shieldFlash > 0.04;
     const cp = isCustom ? this.customPosBuf : null;
 
+    const toLocalVec = (vx, vy, vz) => {
+      const wy1 = vy * cosP + vz * sinP;
+      const wz1 = -vy * sinP + vz * cosP;
+      const wx = vx * cosVY + wz1 * sinVY;
+      const wz = -vx * sinVY + wz1 * cosVY;
+      const wy = wy1;
+      const ex0 = wx * cosT - wy * sinT;
+      const ey0 = wx * sinT + wy * cosT;
+      return [ex0 * cosS + wz * sinS, ey0, -ex0 * sinS + wz * cosS];
+    };
+    const [vRx, vRy, vRz] = toLocalVec(1, 0, 0);
+    const [vUx, vUy, vUz] = toLocalVec(0, 1, 0);
+    const [vFx, vFy, vFz] = toLocalVec(0, 0, -1);
+
+    const sampleBurn = (dx0, dy0, dz0) => {
+      const latR = Math.asin(clamp(dy0, -1, 1));
+      const lonR = Math.atan2(dx0, dz0);
+      const fx = (((lonR / (Math.PI * 2) + 0.5) * DMG_W - 0.5) % DMG_W + DMG_W) % DMG_W;
+      const fy = clamp((0.5 - latR / Math.PI) * DMG_H - 0.5, 0, DMG_H - 1.001);
+      const x0 = Math.floor(fx), y0 = Math.floor(fy);
+      const x1 = (x0 + 1) % DMG_W, y1 = Math.min(DMG_H - 1, y0 + 1);
+      const tx = fx - x0, ty = fy - y0;
+      const r0 = y0 * DMG_W, r1 = y1 * DMG_W;
+      const b0 = burn[r0 + x0] * (1 - tx) + burn[r0 + x1] * tx;
+      const b1 = burn[r1 + x0] * (1 - tx) + burn[r1 + x1] * tx;
+      return b0 * (1 - ty) + b1 * ty;
+    };
+
     for (let py = minY; py <= maxY; py++) {
       const dy = -(py + 0.5 - pCy);
       const dySq = dy * dy;
@@ -1774,6 +1802,8 @@ export class EarthRenderer {
         const rNormSq = rSq / pRSq;
         const nz = isCustom ? clamp(zVal / Math.max(0.1, pDepthScale), 0, 1) : Math.sqrt(Math.max(0, 1 - rNormSq));
         let ex, ey, ez, texX, texY;
+        const nx = dx / pR;
+        const ny = dy / pR;
         if (cp) {
           const p3 = (rowOff + px) * 3;
           const hx = cp[p3];
@@ -1785,8 +1815,6 @@ export class EarthRenderer {
           ez = hz / hLen;
           [texX, texY] = localPosToDmgUV(bodyId, hx, hy, hz);
         } else {
-          const nx = dx / pR;
-          const ny = dy / pR;
           const wy1 = ny * cosP + nz * sinP;
           const wz1 = -ny * sinP + nz * cosP;
           const wx = nx * cosVY + wz1 * sinVY;
@@ -1803,12 +1831,12 @@ export class EarthRenderer {
           texX = ((Math.floor((lonRad / (Math.PI * 2) + 0.5) * DMG_W) % DMG_W) + DMG_W) % DMG_W;
           texY = clamp(Math.floor((0.5 - latRad / Math.PI) * DMG_H), 0, DMG_H - 1);
         }
-        const dIdx = texY * DMG_W + texX;
+        let dIdx = texY * DMG_W + texX;
 
-        const bVal = burn[dIdx];
-        const hVal = heat[dIdx];
-        const fVal = freeze[dIdx];
-        const cVal = crack[dIdx];
+        let bVal = burn[dIdx];
+        let hVal = heat[dIdx];
+        let fVal = freeze[dIdx];
+        let cVal = crack[dIdx];
         if (bVal < 0.025 && hVal < 0.03 && fVal < 0.04 && cVal < 0.06) {
           if (!isMoon && !isCustom && settings.atmos && !isFluid && rNormSq > 0.68) {
             const gB = dmg.burnRatio || 0;
@@ -1833,11 +1861,104 @@ export class EarthRenderer {
           continue;
         }
 
-        // Continuous 3D chord-depth excavation & multi-strata planetary interior breakthrough
-        const excavDepth = bVal * 0.34;
+        // Continuous 3D chord-depth raymarch (gives straight-on holes true inward perspective cliff walls & parallax!)
         const chord = isCustom
           ? Math.max(0.45, (bodyId === 'ex_torus' ? 1.15 : bodyId === 'ex_cube' ? 1.55 : 0.72) * (0.45 + 0.55 * nz))
           : Math.max(0.06, 2.0 * nz);
+        let excavDepth = bVal * 0.34;
+        let hitX = ex * Math.max(0.15, 1.0 - Math.min(0.85, excavDepth));
+        let hitY = ey * Math.max(0.15, 1.0 - Math.min(0.85, excavDepth));
+        let hitZ = ez * Math.max(0.15, 1.0 - Math.min(0.85, excavDepth));
+        let pitShadow = 1.0;
+
+        if (!isCustom && !isFluid && bVal >= 0.08 && fVal <= bVal * 0.82) {
+          let rdx = vRx * (nx * 0.32) + vUx * (ny * 0.32) + vFx;
+          let rdy = vRy * (nx * 0.32) + vUy * (ny * 0.32) + vFy;
+          let rdz = vRz * (nx * 0.32) + vUz * (ny * 0.32) + vFz;
+          const rdl = Math.hypot(rdx, rdy, rdz) || 1;
+          rdx /= rdl; rdy /= rdl; rdz /= rdl;
+
+          const halfChord = chord * 0.5;
+          const maxMarch = Math.min(chord, Math.max(0.24, bVal * 0.38));
+          const steps = 10;
+          const dt = maxMarch / steps;
+          let hitT = -1;
+          let hitEx = ex, hitEy = ey, hitEz = ez;
+          let curSx = ex, curSy = ey, curSz = ez;
+
+          for (let s = 1; s <= steps; s++) {
+            const t = s * dt;
+            const px3 = ex + rdx * t;
+            const py3 = ey + rdy * t;
+            const pz3 = ez + rdz * t;
+            const pr = Math.hypot(px3, py3, pz3);
+            if (pr >= 0.04) {
+              curSx = px3 / pr; curSy = py3 / pr; curSz = pz3 / pr;
+            }
+            const wallCut = sampleBurn(curSx, curSy, curSz) * 0.34;
+            const isSolid = t <= halfChord
+              ? (t >= wallCut)
+              : (excavDepth < chord && (chord - t) >= wallCut);
+            if (isSolid) {
+              // Midpoint bisection refinement for razor-sharp curved crater cliff walls
+              const tMid = t - dt * 0.5;
+              const mx3 = ex + rdx * tMid, my3 = ey + rdy * tMid, mz3 = ez + rdz * tMid;
+              const mr = Math.hypot(mx3, my3, mz3);
+              const msx = mr >= 0.04 ? mx3 / mr : curSx;
+              const msy = mr >= 0.04 ? my3 / mr : curSy;
+              const msz = mr >= 0.04 ? mz3 / mr : curSz;
+              const midCut = sampleBurn(msx, msy, msz) * 0.34;
+              const midSolid = tMid <= halfChord
+                ? (tMid >= midCut)
+                : (excavDepth < chord && (chord - tMid) >= midCut);
+              if (midSolid) {
+                hitT = tMid;
+                hitEx = msx; hitEy = msy; hitEz = msz;
+              } else {
+                hitT = t;
+                hitEx = curSx; hitEy = curSy; hitEz = curSz;
+              }
+              break;
+            }
+          }
+
+          if (hitT >= 0) {
+            excavDepth = hitT;
+            ex = hitEx; ey = hitEy; ez = hitEz;
+            hitX = ex * Math.max(0.08, 1.0 - Math.min(0.92, hitT));
+            hitY = ey * Math.max(0.08, 1.0 - Math.min(0.92, hitT));
+            hitZ = ez * Math.max(0.08, 1.0 - Math.min(0.92, hitT));
+            const hLat = Math.asin(clamp(ey, -1, 1));
+            const hLon = Math.atan2(ex, ez);
+            texX = ((Math.floor((hLon / (Math.PI * 2) + 0.5) * DMG_W) % DMG_W) + DMG_W) % DMG_W;
+            texY = clamp(Math.floor((0.5 - hLat / Math.PI) * DMG_H), 0, DMG_H - 1);
+            dIdx = texY * DMG_W + texX;
+            bVal = Math.max(bVal * 0.45, sampleBurn(ex, ey, ez));
+            hVal = heat[dIdx];
+            fVal = freeze[dIdx];
+            cVal = crack[dIdx];
+
+            // 3D directional cast shadow inside the pit from overhanging rim walls
+            if (settings.lighting && hitT > 0.06) {
+              for (let ss = 1; ss <= 3; ss++) {
+                const sd = ss * 0.11;
+                const qx = hitX + sunEx * sd;
+                const qy = hitY + sunEy * sd;
+                const qz = hitZ + sunEz * sd;
+                const qr = Math.hypot(qx, qy, qz);
+                if (qr < 0.995 && (1.0 - qr) > sampleBurn(qx / qr, qy / qr, qz / qr) * 0.34 + 0.014) {
+                  pitShadow = 0.24;
+                  break;
+                }
+              }
+            }
+          } else if (excavDepth >= chord) {
+            u32[rowOff + px] = packABGR(pal.spaceBg[0], pal.spaceBg[1], pal.spaceBg[2]);
+            zBuf[rowOff + px] = -99;
+            continue;
+          }
+        }
+
         const holeCarve = !isFluid && excavDepth >= chord;
         if (holeCarve) {
           u32[rowOff + px] = packABGR(pal.spaceBg[0], pal.spaceBg[1], pal.spaceBg[2]);
@@ -2022,11 +2143,12 @@ export class EarthRenderer {
             isEmissive = true;
             dmgMix = 0.94;
           } else if (bVal > 0.12 || cVal > 0.18) {
-            // Stepped 3D surface crater & fractured upper mantle basalt terraces
-            const terrace = Math.floor(Math.min(3.2, bVal) * 4) / 4;
+            // Stepped 3D surface crater & stratified cliff walls descending into upper mantle
+            const terrace = Math.floor(Math.min(3.5, bVal) * 4) / 4;
             const depthDarken = terrace * 14;
             const ejectaBoost = bVal < 0.28 && wallSlope > 0.04 ? 14 : 0;
-            const tone = clamp(56 - depthDarken + ejectaBoost + pitSlope * 145 + (texHash(texX, texY) - 0.5) * 16, 8, 152);
+            const strata = (wallSlope > 0.14 && ((Math.floor(excavDepth * 18) & 1) === 1)) ? 0.82 : 1.0;
+            const tone = clamp((62 - depthDarken + ejectaBoost + pitSlope * 155 + (texHash(texX, texY) - 0.5) * 16) * strata, 8, 162);
             cr = tone;
             cg = Math.round(tone * (excavDepth >= 0.20 ? 0.72 : 0.84));
             cb = Math.round(tone * (excavDepth >= 0.20 ? 0.66 : 0.80));
@@ -2043,13 +2165,22 @@ export class EarthRenderer {
           }
         }
 
-        if (!isEmissive && settings.lighting) {
-          const effNdotL = clamp(ndotl + slopeDot * 2.4 + bayer * (0.9 / bands), -0.35, 1.15);
-          const litQ = Math.round(clamp(effNdotL + 0.14, 0, 1) * bands) / bands;
-          const lit = clamp(0.08 + litQ * 0.92, 0.06, 1.0);
-          cr = Math.round(pal.nightTint[0] + (cr - pal.nightTint[0]) * lit);
-          cg = Math.round(pal.nightTint[1] + (cg - pal.nightTint[1]) * lit);
-          cb = Math.round(pal.nightTint[2] + (cb - pal.nightTint[2]) * lit);
+        if (!isEmissive) {
+          const depthAO = bVal > 0.12 ? clamp(1.0 - excavDepth * 0.58, 0.24, 1.0) : 1.0;
+          const wallShade = isCustom && excavDepth > 0.14 && slopeDot < -0.10 ? 0.38 : pitShadow;
+          if (settings.lighting) {
+            const effNdotL = clamp(ndotl + slopeDot * 2.4 + bayer * (0.9 / bands), -0.35, 1.15);
+            const litQ = Math.round(clamp(effNdotL + 0.14, 0, 1) * bands) / bands;
+            const lit = clamp((0.08 + litQ * 0.92) * wallShade * depthAO, 0.05, 1.0);
+            cr = Math.round(pal.nightTint[0] + (cr - pal.nightTint[0]) * lit);
+            cg = Math.round(pal.nightTint[1] + (cg - pal.nightTint[1]) * lit);
+            cb = Math.round(pal.nightTint[2] + (cb - pal.nightTint[2]) * lit);
+          } else if (wallShade * depthAO < 0.98) {
+            const k = wallShade * depthAO;
+            cr = Math.round(cr * k);
+            cg = Math.round(cg * k);
+            cb = Math.round(cb * k);
+          }
         }
 
         r = Math.round(r + (cr - r) * dmgMix);
