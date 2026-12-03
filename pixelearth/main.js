@@ -597,8 +597,6 @@ function syncExoticLockUI() {
   btn.classList.toggle('locked', locked);
   btn.setAttribute('aria-disabled', String(locked));
   btn.title = locked ? 'Destroy a planet (0%) to unlock' : 'Exotic Worlds';
-  const lockIcon = btn.querySelector('.sys-lock-icon');
-  if (lockIcon) lockIcon.style.display = locked ? '' : 'none';
 }
 
 function selectSystemTab(systemId) {
@@ -623,21 +621,7 @@ for (const sys of STAR_SYSTEMS) {
   btn.className = 'sys-tab-btn';
   btn.setAttribute('role', 'tab');
   btn.setAttribute('aria-selected', String(sys.id === 'sol'));
-  if (sys.id === 'exotic') {
-    const svgNS = 'http://www.w3.org/2000/svg';
-    const icon = document.createElementNS(svgNS, 'svg');
-    icon.setAttribute('viewBox', '0 0 10 10');
-    icon.setAttribute('aria-hidden', 'true');
-    icon.setAttribute('class', 'sys-lock-icon');
-    const path = document.createElementNS(svgNS, 'path');
-    path.setAttribute('fill', 'currentColor');
-    path.setAttribute('d', 'M3 4V3a2 2 0 0 1 4 0v1h1v5H2V4h1zm1 0h2V3a1 1 0 0 0-2 0v1z');
-    icon.appendChild(path);
-    btn.appendChild(icon);
-    btn.appendChild(document.createTextNode(sys.label));
-  } else {
-    btn.textContent = sys.label;
-  }
+  btn.textContent = sys.label;
   btn.addEventListener('click', () => {
     selectSystemTab(sys.id);
   });

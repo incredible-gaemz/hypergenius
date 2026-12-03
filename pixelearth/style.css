@@ -608,7 +608,7 @@ dialog.system-dialog::backdrop {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  min-width: 0;
   height: 24px;
   padding: 0 4px;
   background: var(--ui-btn-bg);
@@ -623,22 +623,6 @@ dialog.system-dialog::backdrop {
   overflow: hidden;
   text-overflow: ellipsis;
   cursor: pointer;
-}
-
-.sys-tab-btn.locked {
-  opacity: 0.58;
-  cursor: not-allowed;
-}
-
-.sys-tab-btn.locked:hover {
-  color: var(--ui-muted);
-  border-color: var(--ui-border);
-}
-
-.sys-lock-icon {
-  flex: 0 0 auto;
-  width: 9px;
-  height: 9px;
 }
 
 .unlock-toast {
@@ -663,6 +647,14 @@ dialog.system-dialog::backdrop {
 .sys-tab-btn:hover {
   color: var(--ui-text);
   border-color: var(--ui-text);
+}
+
+.sys-tab-btn.locked,
+.sys-tab-btn.locked:hover {
+  opacity: 0.42;
+  color: var(--ui-muted);
+  border-color: var(--ui-border);
+  cursor: not-allowed;
 }
 
 .sys-tab-btn[aria-selected="true"] {
