@@ -1923,7 +1923,9 @@ export class EarthRenderer {
           rdx /= rdl; rdy /= rdl; rdz /= rdl;
 
           const halfChord = chord * 0.5;
-          const maxMarch = Math.min(chord, Math.max(0.24, bVal * 0.38));
+          const maxMarch = excavDepth >= chord
+            ? chord
+            : Math.min(halfChord, Math.max(0.24, bVal * 0.34));
           const steps = 10;
           const dt = maxMarch / steps;
           let hitT = -1;

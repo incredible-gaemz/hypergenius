@@ -990,7 +990,7 @@ export class WeaponsEngine {
       const centerBurn = this.stampCrater(dmgKey, ex, ey, ez, {
         rad: (isMoon ? 0.14 : bClass === 'gas' ? 0.15 : 0.105) * wSize,
         burnAdd: (isSubstep ? 0.14 : 0.24) * wPower,
-        deepStep: isSubstep ? 0 : 0.72 * drillDt * wPower,
+        deepStep: isSubstep ? 0 : 0.48 * drillDt * wPower,
         maxBurn: 24.0,
         heatAdd: 1.0,
         crackRad: (bClass === 'gas' ? 0.21 : 0.12) * wSize,

@@ -768,7 +768,12 @@
         const SITE_ANNOUNCEMENTS = [
             {
                 tag: "NOTE",
+                important: true,
                 message: "Hello everyone!!! thank you for playing on my site! I will be adding some things soon and you may have already noticed the change to a better sharp pixel theme. If you are reading this, please fill out this short form on this link right here: https://forms.gle/HhkeithTLEZRCyeW6 Messages like this might pop up in the future as I continue to add and improve this site."
+            },
+            {
+                tag: "BETA",
+                message: "Check out pixel earth! Its in beta right now so don't expect much."
             }
         ];
 
@@ -854,8 +859,15 @@
         });
 
         if (container.children.length > 0 && backdrop) {
-            const latest = recent[recent.length - 1];
-            const spotlightKey = "hg12_spotlight_" + hashMessage(latest.tag, latest.message.trim());
+            const latestImportant = [...recent].reverse().find(item => {
+                if (!item.important) return false;
+                try {
+                    return localStorage.getItem(hashMessage(item.tag, item.message.trim())) !== "1";
+                } catch (e) { return true; }
+            });
+            if (!latestImportant) return;
+
+            const spotlightKey = "hg12_spotlight_" + hashMessage(latestImportant.tag, latestImportant.message.trim());
             let spotlightSeen = false;
             try {
                 spotlightSeen = localStorage.getItem(spotlightKey) === "1";
@@ -931,6 +943,19 @@
             <div class="project-content">
                 <h2 class="project-title">Slopcraft 3D</h2>
                 <p class="project-desc">A 3D voxel-based building game bringing creative block-building to the web.</p>
+                <div class="card-footer">
+                    <span class="project-arrow">&rarr;</span>
+                </div>
+            </div>
+        </a>
+
+        <a href="pixelearth/index.html" class="project-card" data-category="3d">
+            <div class="card-media">
+                <img src="screenshot_pixelearth.png" alt="PixelEarth" class="project-image" onerror="this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22280%22 height=%22160%22%3E%3Crect width=%22100%25%22 height=%22100%25%22 fill=%22%2318181b%22/%3E%3C/svg%3E'">
+            </div>
+            <div class="project-content">
+                <h2 class="project-title">PixelEarth</h2>
+                <p class="project-desc">Interactive 3D pixel-art globe with real continents, drifting clouds, night city lights, moon, and stars.</p>
                 <div class="card-footer">
                     <span class="project-arrow">&rarr;</span>
                 </div>
@@ -1035,19 +1060,6 @@
             <div class="project-content">
                 <h2 class="project-title">PixelTopo</h2>
                 <p class="project-desc">Animated pixel-art topography map with interactive elevation ripples, palettes, PNG export, and live controls.</p>
-                <div class="card-footer">
-                    <span class="project-arrow">&rarr;</span>
-                </div>
-            </div>
-        </a>
-
-        <a href="pixelearth/index.html" class="project-card" data-category="3d">
-            <div class="card-media">
-                <img src="screenshot_pixelearth.png" alt="PixelEarth" class="project-image" onerror="this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22280%22 height=%22160%22%3E%3Crect width=%22100%25%22 height=%22100%25%22 fill=%22%2318181b%22/%3E%3C/svg%3E'">
-            </div>
-            <div class="project-content">
-                <h2 class="project-title">PixelEarth</h2>
-                <p class="project-desc">Interactive 3D pixel-art globe with real continents, drifting clouds, night city lights, moon, and stars.</p>
                 <div class="card-footer">
                     <span class="project-arrow">&rarr;</span>
                 </div>
