@@ -190,7 +190,7 @@ function buildCrateredWorld(seedStart, ridgeFreq, canyonCut, basinCount, craterC
   return { elev, dark, rays, width: EX_W, height: EX_H };
 }
 
-function buildBandedGiant(seedOff, storms, bandFreq = 1.15) {
+function buildBandedGiant(seedOff, storms, bandFreq = 1.15, mode = 'standard') {
   const size = EX_W * EX_H;
   const band = new Float32Array(size);
   const storm = new Float32Array(size);
@@ -209,19 +209,42 @@ function buildBandedGiant(seedOff, storms, bandFreq = 1.15) {
       const vz = cL * colCosLon[x];
       const wave = valueNoise2D(lonRad * 4.2 + vx * 2.5 + seedOff, latD * 0.28 + 9.4) - 0.5;
       const fine = fbm3D(vx * 2.4, vy * 4.8, vz * 2.4, seedOff, 1.0) - 0.5;
-      const l = latD + wave * 3.8;
-      let bVal = clamp(Math.sin(l * 0.14 * bandFreq) * 0.68 + Math.sin(l * 0.36 * bandFreq + fine * 3.5) * 0.24 + fine * 0.34, -1, 1);
-      if (Math.abs(l) > 62) bVal = clamp(bVal + (Math.abs(l) - 62) * 0.02, -1, 1);
+      let bVal;
+      if (mode === 'chevron') {
+        // Supersonic Y/V chevron cloud plumes & deep hot thermal cloud rifts
+        const chevLat = Math.abs(latD) * 0.95 + Math.cos(lonRad * 2.0 + wave * 3.4) * 18.0;
+        const plume = Math.sin(lonRad * 3.0 - Math.abs(latD) * 0.11 + fine * 4.5);
+        bVal = clamp(Math.sin(chevLat * 0.17 * bandFreq) * 0.68 + plume * 0.48 + fine * 0.46, -1, 1);
+      } else if (mode === 'cyclone') {
+        // Diagonal shear waves & billowing deep-atmosphere storm cells
+        const tiltCoord = latD * 0.21 + Math.sin(lonRad * 2.0 + latD * 0.06) * 1.8 + wave * 4.8;
+        const cell = fbm3D(vx * 4.4, vy * 4.4, vz * 4.4, seedOff + 7.1, 1.2) - 0.5;
+        bVal = clamp(Math.sin(tiltCoord * bandFreq) * 0.72 + Math.cos(tiltCoord * 2.3 + cell * 5.2) * 0.36 + cell * 0.48, -1, 1);
+      } else {
+        const l = latD + wave * 3.8;
+        bVal = clamp(Math.sin(l * 0.14 * bandFreq) * 0.68 + Math.sin(l * 0.36 * bandFreq + fine * 3.5) * 0.24 + fine * 0.34, -1, 1);
+        if (Math.abs(l) > 62) bVal = clamp(bVal + (Math.abs(l) - 62) * 0.02, -1, 1);
+      }
 
       let sVal = 0;
       for (const [sLat, sLon, rLat, rLon] of storms) {
         let dl = lonDeg - sLon;
         if (dl > 180) dl -= 360;
         if (dl < -180) dl += 360;
-        const r = Math.hypot(dl / rLon, (latD - sLat) / rLat);
-        if (r < 1.2) {
-          if (r < 0.85) sVal = clamp((1 - r / 0.85) * 0.9 + 0.3, 0, 1);
-          else bVal = clamp(bVal - (1 - (r - 0.85) / 0.35) * 0.75, -1, 1);
+        const nx = dl / rLon;
+        const ny = (latD - sLat) / rLat;
+        const r = Math.hypot(nx, ny);
+        if (r < 1.32) {
+          if (mode === 'cyclone') {
+            const ang = Math.atan2(ny, nx);
+            const arm = Math.sin(ang * 2.0 + r * 8.2 + fine * 2.2);
+            if (r < 0.28) sVal = Math.max(sVal, 0.98);
+            else if (r < 1.15 && arm > -0.15) sVal = Math.max(sVal, clamp((1 - r / 1.15) * (0.62 + arm * 0.45), 0, 1));
+            else bVal = clamp(bVal - (1 - r / 1.32) * 0.75, -1, 1);
+          } else {
+            if (r < 0.88) sVal = Math.max(sVal, clamp((1 - r / 0.88) * 0.95 + 0.34, 0, 1));
+            else bVal = clamp(bVal - (1 - (r - 0.88) / 0.40) * 0.82, -1, 1);
+          }
         }
       }
       const idx = rowOff + x;
@@ -240,8 +263,8 @@ export function buildK186bMap() {
   return buildCrateredWorld(186002, 12.5, 0.09, 3, 210, true);
 }
 export function buildK186cMap() {
-  // Sulfuric/amber super-heated thick Venusian clouds
-  return buildBandedGiant(18.6, [[12, 30, 5.5, 11], [-20, -64, 4.8, 9.5]], 0.95);
+  // Super-heated amber/sulfuric chevron cloud decks with bright front vortex & glowing sub-cloud thermal rifts
+  return buildBandedGiant(18.6, [[10, -24, 8.5, 16], [-20, 68, 6.5, 12]], 0.95, 'chevron');
 }
 export function buildK186dMap() {
   // Rust-amber rocky Super-Earth with volcanic scarps & basins
@@ -404,8 +427,8 @@ export function buildPersephoneMap() {
 }
 
 export function buildPerchtaMap() {
-  // Solar Smash Perchta: swirling deep sapphire & frost-white cloudy gas giant with massive cyan vortices
-  return buildBandedGiant(48.2, [[14, -22, 7.5, 14], [-18, 72, 6.2, 12], [28, 145, 5.0, 10]], 1.08);
+  // Solar Smash Perchta: swirling deep sapphire & frost-white cloudy gas giant with prominent spiral cyan hurricanes
+  return buildBandedGiant(48.2, [[10, 22, 13.0, 21], [-18, -82, 9.5, 15], [26, 132, 8.0, 14]], 1.08, 'cyclone');
 }
 
 export function buildGhostMap() {

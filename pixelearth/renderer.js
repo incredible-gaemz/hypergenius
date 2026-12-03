@@ -2301,9 +2301,9 @@ export class EarthRenderer {
     } : null;
 
     const bandExCfg = !exMap ? null : activeBody === 'k186_c' ? {
-      map: exMap, cream: pal.k186cCream, gold: pal.k186cGold, band: pal.k186cBand, dark: pal.k186cDark, spot: pal.k186cCream, atmos: pal.k186cAtmos, hotNight: false,
+      map: exMap, mode: 'chevron', cream: pal.k186cCream, gold: pal.k186cGold, band: pal.k186cBand, dark: pal.k186cDark, spot: pal.k186cCream, atmos: pal.k186cAtmos, hotNight: true,
     } : isPerchta ? {
-      map: exMap, cream: pal.perchWhite, gold: pal.perchSky, band: pal.perchAzure, dark: pal.perchDeep, spot: pal.perchWhite, atmos: pal.perchAtmos, hotNight: false,
+      map: exMap, mode: 'cyclone', cream: pal.perchWhite, gold: pal.perchSky, band: pal.perchAzure, dark: pal.perchDeep, spot: pal.perchWhite, atmos: pal.perchAtmos, hotNight: false, polarAurora: [112, 246, 255],
     } : null;
 
     const terraExCfg = !exMap ? null : activeBody === 'k186_f' ? {
@@ -3800,17 +3800,25 @@ export class EarthRenderer {
         }
 
         if (bandExCfg) {
-          const shearMag = (settings.jupShear / 100) * 0.60;
-          const uShift = lonRad + (state.cloudDrift - state.earthSpin * 0.08) * (0.32 + shearMag * Math.cos(latRad * 8.5) * 0.35);
+          const shearMag = ((settings.jupShear ?? 50) / 100) * 0.60;
+          const jetCurve = bandExCfg.mode === 'chevron' ? Math.abs(latRad) * 3.8 : Math.cos(latRad * 8.5);
+          const uShift = lonRad + (state.cloudDrift - state.earthSpin * 0.08) * (0.32 + shearMag * jetCurve * 0.35);
           const u = ((uShift / (Math.PI * 2) + 0.5) % 1 + 1) % 1 * EX_W;
           const v = (0.5 - latRad / Math.PI) * EX_H;
-          const texX = Math.floor(u) % EX_W;
+          const texX = ((Math.floor(u) % EX_W) + EX_W) % EX_W;
           const texY = clamp(Math.floor(v), 0, EX_H - 1);
           const texIdx = texY * EX_W + texX;
 
           const bVal = clamp(bandExCfg.map.band[texIdx] + (settings.dither ? bayer * 0.14 : 0), -1, 1);
-          const sVal = settings.jupStorms ? bandExCfg.map.storm[texIdx] : 0;
-          const base = sVal > 0.32 ? bandExCfg.spot : Math.abs(latDeg) > 66 ? (bVal > 0.3 ? bandExCfg.dark : bandExCfg.band) : bVal < -0.25 ? bandExCfg.cream : bVal < 0.08 ? bandExCfg.gold : bVal < 0.45 ? bandExCfg.band : bandExCfg.dark;
+          const sVal = settings.jupiterStorms ? bandExCfg.map.storm[texIdx] : 0;
+          const polarAurora = bandExCfg.polarAurora && Math.abs(latDeg) > 64 && Math.sin(lonRad * 5.0 + state.cloudDrift * 2.0 + bVal * 3.0) > 0.18;
+          const base = polarAurora
+            ? bandExCfg.polarAurora
+            : sVal > 0.28
+              ? bandExCfg.spot
+              : Math.abs(latDeg) > 66
+                ? (bVal > 0.25 ? bandExCfg.dark : bandExCfg.band)
+                : bVal < -0.14 ? bandExCfg.cream : bVal < 0.14 ? bandExCfg.gold : bVal < 0.44 ? bandExCfg.band : bandExCfg.dark;
           let r = base[0], g = base[1], bl = base[2];
           const grain = (texHash(texX, texY) - 0.5) * 14;
           r = clamp(r + grain, 0, 255); g = clamp(g + grain, 0, 255); bl = clamp(bl + grain, 0, 255);
@@ -3819,16 +3827,16 @@ export class EarthRenderer {
             const gRgb = mixGridColor(r, g, bl, latRad, lonRad, latDeg, pal.gridColor, 0.52, 0.28);
             if (gRgb) [r, g, bl] = gRgb;
           }
-          if (settings.lighting) {
+          if (settings.lighting && !polarAurora) {
             const litQ = clamp(Math.round((clamp((ndotl + 0.06) * 1.12, 0, 1) + (settings.dither ? bayer * (1.1 / bands) : 0)) * bands) / bands, 0, 1);
             const surfLit = 0.04 + litQ * 0.96;
             r = Math.round(pal.nightTint[0] + (r - pal.nightTint[0]) * surfLit);
             g = Math.round(pal.nightTint[1] + (g - pal.nightTint[1]) * surfLit);
             bl = Math.round(pal.nightTint[2] + (bl - pal.nightTint[2]) * surfLit);
-            if (bandExCfg.hotNight && bVal > 0.1 && ndotl < 0.1) {
-              const ember = clamp((-ndotl + 0.1) * 0.42 * bVal, 0, 0.35);
-              r = Math.min(255, Math.round(r + base[0] * ember));
-              g = Math.min(255, Math.round(g + base[1] * ember));
+            if (bandExCfg.hotNight && bVal > 0.16 && ndotl < 0.12) {
+              const ember = clamp((-ndotl + 0.12) * 0.55 * bVal, 0, 0.45);
+              r = Math.min(255, Math.round(r + 255 * ember));
+              g = Math.min(255, Math.round(g + 128 * ember));
             }
           }
           u32[rowOff + px] = packABGR(r, g, bl);

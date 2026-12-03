@@ -731,8 +731,13 @@ export class SolarSystemView {
         else if (bSig < -0.25) baseCol = b.high || b.color;
         else baseCol = b.color;
       } else if (kind === 'cloud') {
-        const chev = noise2(ex * 2.6 + Math.abs(ey) * 1.4, ey * 3.4);
-        baseCol = chev > 0.56 ? b.band : b.color;
+        const chev = Math.sin(ex * 3.8 - Math.abs(ey) * 4.2 + (noise2(ex * 2.8, ey * 3.4) - 0.5) * 2.2);
+        if (b.id === 'k186_c' && nx > 0.18 && chev < -0.45) {
+          baseCol = [255, 134, 42];
+          emissive = true;
+        } else {
+          baseCol = chev > 0.22 ? b.band : chev < -0.35 ? b.shade : b.color;
+        }
       } else if (kind === 'mars') {
         const terrain = noise2(ex * 3.2 + 7.1, ey * 3.2 + ez * 2.4);
         const valles = Math.abs(ny + 0.12) < 0.11 && Math.abs(nx - 0.05) < 0.34;
@@ -802,11 +807,18 @@ export class SolarSystemView {
           if (cont > 0.44 && vein < 0.07) emissive = true;
         }
       } else if (kind === 'perchta') {
-        // Solar Smash Perchta: swirling sapphire-azure gas giant with frost-white clouds
-        const w = (noise2(ex * 2.6 + 4.1, ey * 4.2) - 0.5) * 0.22;
-        const bSig = Math.sin(lat * 4.8 + w * 4.0);
-        const vortex = Math.hypot((nx - 0.16) / 0.22, (ny + 0.14) / 0.14) < 1.0;
-        baseCol = vortex || bSig > 0.42 ? (b.band || [186, 232, 255]) : bSig < -0.25 ? (b.bandDark || b.shade) : b.color;
+        // Solar Smash Perchta: diagonal sapphire shear storms, spiral hurricane & cyan polar aurora
+        const w = (noise2(ex * 2.8 + 4.1, ey * 4.2) - 0.5) * 0.28;
+        const diag = Math.sin(lat * 4.2 + nx * 1.4 + w * 4.0);
+        const vx = (nx - 0.16) / 0.26, vy = (ny + 0.12) / 0.18;
+        const vr = Math.hypot(vx, vy);
+        const arm = vr < 1.0 && Math.sin(Math.atan2(vy, vx) * 2 + vr * 6.5) > 0;
+        if (Math.abs(ey) > 0.78 && Math.sin(nx * 5 + this.t) > 0.1) {
+          baseCol = [112, 246, 255];
+          emissive = true;
+        } else {
+          baseCol = arm || diag > 0.45 ? (b.band || [186, 232, 255]) : diag < -0.25 ? (b.bandDark || b.shade) : b.color;
+        }
       } else if (kind === 'ghost') {
         // Spectral Ghost Planet: glowing phantom turquoise wisps & void seas
         const n = noise2(ex * 3.0 + 6.1, ey * 3.0 + ez * 2.4);

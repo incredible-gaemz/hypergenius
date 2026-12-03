@@ -58,6 +58,7 @@ function getProjectName() {
     if (path.includes('paths.html')) return 'paths.html';
     if (parts.length <= 2 || (parts.length === 3 && parts[1] === '')) return 'Home';
     let name = decodeURIComponent(parts[parts.length - 2]) || 'Home';
+    if (name === 'hypergenius' || name === 'hyper') return 'Home';
     if (name.toLowerCase() === 'hyper' || name.toLowerCase() === 'hyper-main') return 'Home';
     return name;
 }

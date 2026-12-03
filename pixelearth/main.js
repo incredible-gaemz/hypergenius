@@ -48,7 +48,7 @@ const DEFAULT_SETTINGS = {
   palette: 'normal',
   pixelSize: 4,
   zoom: 1.0,
-  spinSpeed: 0.35,
+  spinSpeed: 0.25,
   tilt: 23.4,
   clouds: true,
   cloudShadows: true,
