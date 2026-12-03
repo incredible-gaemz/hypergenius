@@ -25,7 +25,7 @@ import { SUN_H, SUN_W } from './sunData.js';
 import { T1_H, T1_W } from './trappistData.js';
 import { URANUS_H, URANUS_W } from './uranusData.js';
 import { VENUS_H, VENUS_W } from './venusData.js';
-import { DMG_H, DMG_W, getBodyClass, getCustomSpinMul } from './weapons.js';
+import { DMG_H, DMG_W, getBodyClass, getCustomSpinMul, localPosToDmgUV } from './weapons.js';
 
 // Randomized 3D orbital planes (inclination + ascending node longitude) for Jupiter & Saturn moons
 const GALILEAN_MOONS = [
@@ -306,6 +306,7 @@ export class EarthRenderer {
     this.imageData = null;
     this.u32 = null;
     this.zBuf = null; // Stores focused-unit depth for exact occlusion across planet, rings, and moons
+    this.customPosBuf = null; // Stores Planet-Local (hx, hy, hz) per pixel for custom 3D raycasted bodies
     this.lastMoonHits = [];
     this.lastPlanetHit = null;
 
@@ -1054,8 +1055,17 @@ export class EarthRenderer {
     }
   }
 
+  ensureCustomPosBuf() {
+    const need = this.bw * this.bh * 3;
+    if (!this.customPosBuf || this.customPosBuf.length !== need) {
+      this.customPosBuf = new Float32Array(need);
+    }
+    return this.customPosBuf;
+  }
+
   drawCooperStation(pal, settings, R, cx, cy, cosVY, sinVY, cosP, sinP, cosT, sinT, spinAngle, sunWx, sunWy, sunWz) {
     const { bw, bh, u32, zBuf } = this;
+    const cp = this.ensureCustomPosBuf();
     const outerPx = Math.ceil(R * 1.25);
     const minX = Math.max(0, Math.floor(cx - outerPx));
     const maxX = Math.min(bw - 1, Math.ceil(cx + outerPx));
@@ -1205,6 +1215,8 @@ export class EarthRenderer {
 
         u32[rowOff + px] = packABGR(r, g, bl);
         zBuf[rowOff + px] = 2.5 - bestT;
+        const p3 = (rowOff + px) * 3;
+        cp[p3] = hx; cp[p3 + 1] = hy; cp[p3 + 2] = hz;
       }
     }
   }
@@ -1282,6 +1294,7 @@ export class EarthRenderer {
 
   drawRingworld(pal, settings, R, cx, cy, cosVY, sinVY, cosP, sinP, cosT, sinT, spinAngle, solarT) {
     const { bw, bh, u32, zBuf } = this;
+    const cp = this.ensureCustomPosBuf();
     const cosS = Math.cos(spinAngle * 0.7), sinS = Math.sin(spinAngle * 0.7);
     const rOuter = 1.18;
     const rInner = 1.05;
@@ -1414,12 +1427,15 @@ export class EarthRenderer {
         }
         u32[rowOff + px] = packABGR(r, g, bl);
         zBuf[rowOff + px] = 4.5 - bestT;
+        const p3 = (rowOff + px) * 3;
+        cp[p3] = hx; cp[p3 + 1] = hy; cp[p3 + 2] = hz;
       }
     }
   }
 
   drawStarworld(pal, settings, R, cx, cy, cosVY, sinVY, cosP, sinP, cosT, sinT, spinAngle, sunWx, sunWy, sunWz) {
     const { bw, bh, u32, zBuf, earthMap } = this;
+    const cp = this.ensureCustomPosBuf();
     const cosS = Math.cos(spinAngle * 0.8), sinS = Math.sin(spinAngle * 0.8);
     const boundPx = Math.ceil(R * 1.18);
     const minX = Math.max(0, Math.floor(cx - boundPx));
@@ -1521,12 +1537,15 @@ export class EarthRenderer {
         }
         u32[rowOff + px] = packABGR(r, g, bl);
         zBuf[rowOff + px] = 4.5 - t;
+        const p3 = (rowOff + px) * 3;
+        cp[p3] = hx; cp[p3 + 1] = hy; cp[p3 + 2] = hz;
       }
     }
   }
 
   drawCubeWorld(pal, settings, R, cx, cy, cosVY, sinVY, cosP, sinP, cosT, sinT, spinAngle, sunWx, sunWy, sunWz) {
     const { bw, bh, u32, zBuf, earthMap } = this;
+    const cp = this.ensureCustomPosBuf();
     const { land, elev, biome, city } = earthMap;
     const cosS = Math.cos(spinAngle), sinS = Math.sin(spinAngle);
     const halfBox = 0.68;
@@ -1617,12 +1636,15 @@ export class EarthRenderer {
         }
         u32[rowOff + px] = packABGR(r, g, bl);
         zBuf[rowOff + px] = 4.5 - tNear;
+        const p3 = (rowOff + px) * 3;
+        cp[p3] = hx; cp[p3 + 1] = hy; cp[p3 + 2] = hz;
       }
     }
   }
 
   drawTorusWorld(pal, settings, R, cx, cy, cosVY, sinVY, cosP, sinP, cosT, sinT, spinAngle, sunWx, sunWy, sunWz) {
     const { bw, bh, u32, zBuf, earthMap } = this;
+    const cp = this.ensureCustomPosBuf();
     const { elev, biome } = earthMap;
     const cosS = Math.cos(spinAngle), sinS = Math.sin(spinAngle);
     const rMaj = 0.72, rMin = 0.34;
@@ -1710,11 +1732,13 @@ export class EarthRenderer {
         }
         u32[rowOff + px] = packABGR(r, g, bl);
         zBuf[rowOff + px] = 4.5 - t;
+        const p3 = (rowOff + px) * 3;
+        cp[p3] = hx; cp[p3 + 1] = hy; cp[p3 + 2] = hz;
       }
     }
   }
 
-  applyPlanetDamagePass(dmg, bClass, shieldFlash, pal, settings, pCx, pCy, pR, pFz, pDepthScale, cosVY, sinVY, cosP, sinP, cosT, sinT, cosS, sinS, sunEx, sunEy, sunEz, isMoon = false, isCustom = false) {
+  applyPlanetDamagePass(dmg, bClass, shieldFlash, pal, settings, pCx, pCy, pR, pFz, pDepthScale, cosVY, sinVY, cosP, sinP, cosT, sinT, cosS, sinS, sunEx, sunEy, sunEz, isMoon = false, isCustom = false, bodyId = '') {
     const { bw, bh, u32, zBuf } = this;
     const { burn, heat, freeze, crack } = dmg;
     const rPx = isCustom ? Math.ceil(pR * 1.28) : Math.ceil(pR + 2);
@@ -1726,6 +1750,7 @@ export class EarthRenderer {
     const bands = Math.max(2, settings.shadingBands);
     const isFluid = bClass === 'gas' || bClass === 'ghost';
     const hasShield = bClass === 'machine' && shieldFlash > 0.04;
+    const cp = isCustom ? this.customPosBuf : null;
 
     for (let py = minY; py <= maxY; py++) {
       const dy = -(py + 0.5 - pCy);
@@ -1746,28 +1771,38 @@ export class EarthRenderer {
           if (zVal < pFz - 0.1) continue;
         }
 
-        const nx = dx / pR;
-        const ny = dy / pR;
         const rNormSq = rSq / pRSq;
-        const nz = isCustom ? zVal / Math.max(0.1, pDepthScale) : Math.sqrt(Math.max(0, 1 - rNormSq));
-        const wy1 = ny * cosP + nz * sinP;
-        const wz1 = -ny * sinP + nz * cosP;
-        const wx = nx * cosVY + wz1 * sinVY;
-        const wz = -nx * sinVY + wz1 * cosVY;
-        const wy = wy1;
-        const ex0 = wx * cosT - wy * sinT;
-        const eyRaw = wx * sinT + wy * cosT;
-        const exRaw = ex0 * cosS + wz * sinS;
-        const ezRaw = -ex0 * sinS + wz * cosS;
-        const vLen = isCustom ? (Math.hypot(exRaw, eyRaw, ezRaw) || 1) : 1;
-        const ex = exRaw / vLen;
-        const ey = eyRaw / vLen;
-        const ez = ezRaw / vLen;
+        const nz = isCustom ? clamp(zVal / Math.max(0.1, pDepthScale), 0, 1) : Math.sqrt(Math.max(0, 1 - rNormSq));
+        let ex, ey, ez, texX, texY;
+        if (cp) {
+          const p3 = (rowOff + px) * 3;
+          const hx = cp[p3];
+          const hy = cp[p3 + 1];
+          const hz = cp[p3 + 2];
+          const hLen = Math.hypot(hx, hy, hz) || 1;
+          ex = hx / hLen;
+          ey = hy / hLen;
+          ez = hz / hLen;
+          [texX, texY] = localPosToDmgUV(bodyId, hx, hy, hz);
+        } else {
+          const nx = dx / pR;
+          const ny = dy / pR;
+          const wy1 = ny * cosP + nz * sinP;
+          const wz1 = -ny * sinP + nz * cosP;
+          const wx = nx * cosVY + wz1 * sinVY;
+          const wz = -nx * sinVY + wz1 * cosVY;
+          const wy = wy1;
+          const ex0 = wx * cosT - wy * sinT;
+          const eyRaw = wx * sinT + wy * cosT;
+          ex = ex0 * cosS + wz * sinS;
+          ey = eyRaw;
+          ez = -ex0 * sinS + wz * cosS;
 
-        const latRad = Math.asin(clamp(ey, -1, 1));
-        const lonRad = Math.atan2(ex, ez);
-        const texX = ((Math.floor((lonRad / (Math.PI * 2) + 0.5) * DMG_W) % DMG_W) + DMG_W) % DMG_W;
-        const texY = clamp(Math.floor((0.5 - latRad / Math.PI) * DMG_H), 0, DMG_H - 1);
+          const latRad = Math.asin(clamp(ey, -1, 1));
+          const lonRad = Math.atan2(ex, ez);
+          texX = ((Math.floor((lonRad / (Math.PI * 2) + 0.5) * DMG_W) % DMG_W) + DMG_W) % DMG_W;
+          texY = clamp(Math.floor((0.5 - latRad / Math.PI) * DMG_H), 0, DMG_H - 1);
+        }
         const dIdx = texY * DMG_W + texX;
 
         const bVal = burn[dIdx];
@@ -1775,7 +1810,7 @@ export class EarthRenderer {
         const fVal = freeze[dIdx];
         const cVal = crack[dIdx];
         if (bVal < 0.025 && hVal < 0.03 && fVal < 0.04 && cVal < 0.06) {
-          if (!isMoon && settings.atmos && !isFluid && rNormSq > 0.68) {
+          if (!isMoon && !isCustom && settings.atmos && !isFluid && rNormSq > 0.68) {
             const gB = dmg.burnRatio || 0;
             const gF = dmg.freezeRatio || 0;
             const gH = dmg.heatLevel || 0;
@@ -1798,21 +1833,21 @@ export class EarthRenderer {
           continue;
         }
 
-        // 3D limb silhouette & deep-burrow borehole carving on solid worlds & moons
-        const rNorm = Math.sqrt(rNormSq);
-        const carveDepth = Math.min(0.42, Math.max(0, bVal - 0.34) * 0.19 + cVal * 0.025);
-        const carveCut = 1.0 - carveDepth;
-        const holeCarve = isCustom
-          ? (!isFluid && bVal > 1.25)
-          : (!isFluid && bVal > 0.42 && rNorm > carveCut);
+        // Continuous 3D chord-depth excavation & multi-strata planetary interior breakthrough
+        const excavDepth = bVal * 0.34;
+        const chord = isCustom
+          ? Math.max(0.45, (bodyId === 'ex_torus' ? 1.15 : bodyId === 'ex_cube' ? 1.55 : 0.72) * (0.45 + 0.55 * nz))
+          : Math.max(0.06, 2.0 * nz);
+        const holeCarve = !isFluid && excavDepth >= chord;
         if (holeCarve) {
           u32[rowOff + px] = packABGR(pal.spaceBg[0], pal.spaceBg[1], pal.spaceBg[2]);
           zBuf[rowOff + px] = -99;
           continue;
         }
-        const limbLip = isCustom
-          ? (!isFluid && bVal > 1.05)
-          : (!isFluid && bVal > 0.42 && rNorm > carveCut - 0.035);
+        const chordMargin = chord - excavDepth;
+        const coreZone = !isFluid && (excavDepth >= 0.96 || chordMargin < 0.24);
+        const deepMantle = !isFluid && excavDepth >= 0.48;
+        const limbLip = coreZone || (!isFluid && chordMargin < 0.40 && bVal > 0.36);
 
         const bayer = settings.dither ? BAYER_4X4[py4 + (px & 3)] / 16 - 0.5 : 0;
         const cur = u32[rowOff + px];
@@ -1829,6 +1864,9 @@ export class EarthRenderer {
           if (bClass === 'lava') {
             // Cooling molten lava crust solidifies into dark basalt plates with frosty blue seams
             iceCol = facet ? [126, 206, 246] : [36, 40, 50];
+          } else if (bClass === 'gas') {
+            const swirlCryo = noise3D(ex * 8.5, ey * 15.0, ez * 8.5);
+            iceCol = (swirlCryo > 0.54 || fVal > 0.72) ? [220, 248, 255] : [88, 176, 236];
           } else if (bClass === 'ghost') {
             iceCol = facet ? [210, 255, 246] : [98, 214, 218];
           } else {
@@ -1867,11 +1905,27 @@ export class EarthRenderer {
 
         if (bClass === 'gas') {
           const eddy = Math.abs(noise3D(ex * 10.5, ey * 10.5, ez * 10.5) - 0.5) * 2;
-          const stormMix = clamp((bVal * 0.78 + hVal * 0.92 + bayer * 0.14), 0, 1);
-          const col = (hVal > 0.45 && eddy < 0.52)
-            ? [255, 224, 148]
-            : bVal > 0.42 ? [196, 76, 36] : [86, 46, 52];
-          const mix = clamp(stormMix * 0.72, 0.14, 0.88);
+          const swirl = noise3D(ex * 6.5 + ey * 1.4, ey * 14.0, ez * 6.5 - ex * 1.4);
+          const stormEye = bVal >= 2.05;
+          const lightning = (cVal > 0.16 || hVal > 0.28) && eddy < (0.28 + Math.min(0.24, cVal * 0.25));
+          let col, mix;
+          if (stormEye && eddy > 0.34) {
+            // Deep churned vortex eye punched into lower atmosphere
+            col = [34, 18, 48];
+            mix = 0.90;
+          } else if (lightning) {
+            // High-voltage atmospheric lightning & ionized hydrogen plasma
+            col = hVal > 0.55 ? [218, 248, 255] : [164, 128, 255];
+            mix = 0.94;
+          } else if (hVal > 0.35 || bVal > 1.25) {
+            // Ignited hydrogen firestorm & luminous eyewall
+            col = swirl > 0.52 ? [255, 224, 118] : [255, 112, 34];
+            mix = clamp(0.62 + hVal * 0.35 + bVal * 0.16, 0.58, 0.96);
+          } else {
+            // Churning scorched cloud bands & crimson cyclone collar
+            col = swirl > 0.5 ? [214, 82, 42] : [98, 42, 62];
+            mix = clamp(bVal * 0.65 + cVal * 0.38 + hVal * 0.45 + bayer * 0.12, 0.24, 0.88);
+          }
           r = Math.round(r + (col[0] - r) * mix);
           g = Math.round(g + (col[1] - g) * mix);
           bl = Math.round(bl + (col[2] - bl) * mix);
@@ -1900,15 +1954,16 @@ export class EarthRenderer {
         let cr = r, cg = g, cb = bl;
         let isEmissive = false;
         let dmgMix = clamp(bVal * 1.45 + cVal * 0.65 + hVal * 0.5, 0.2, 0.98);
+        const pitSlope = clamp(slopeDot, -0.65, 0.65);
 
         if (bClass === 'machine') {
           const gridLine = ((texX + texY) % 4 === 0 || Math.abs(texX - texY) % 5 === 0);
-          if (isHotFlash || (inCorePit && gridLine)) {
-            cr = 216; cg = 252; cb = 255; isEmissive = true; dmgMix = 0.96;
-          } else if ((onVein || bVal > 0.48) && gridLine) {
-            cr = 62; cg = 224; cb = 255; isEmissive = true; dmgMix = 0.92;
+          if (isHotFlash || coreZone || (inCorePit && gridLine)) {
+            cr = 216; cg = 252; cb = 255; isEmissive = true; dmgMix = 0.98;
+          } else if (deepMantle || ((onVein || bVal > 0.48) && gridLine)) {
+            cr = 62; cg = 224; cb = 255; isEmissive = true; dmgMix = 0.94;
           } else {
-            const plateTone = clamp(48 + slopeDot * 125 + (gridLine ? -12 : 8) + (texHash(texX, texY) - 0.5) * 14, 16, 128);
+            const plateTone = clamp(48 + pitSlope * 125 + (gridLine ? -12 : 8) + (texHash(texX, texY) - 0.5) * 14, 16, 128);
             cr = Math.round(plateTone * 0.84);
             cg = Math.round(plateTone * 0.94);
             cb = Math.round(plateTone * 1.12);
@@ -1921,49 +1976,60 @@ export class EarthRenderer {
             isEmissive = true;
           }
         } else if (bClass === 'crystal') {
-          if (isHotFlash || inCorePit) {
-            cr = 236; cg = 198; cb = 255; isEmissive = true; dmgMix = 0.95;
-          } else if (onVein || limbLip) {
-            cr = 104; cg = 246; cb = 255; isEmissive = true; dmgMix = 0.90;
+          if (isHotFlash || coreZone || inCorePit) {
+            cr = 236; cg = 198; cb = 255; isEmissive = true; dmgMix = 0.97;
+          } else if (deepMantle || onVein || limbLip) {
+            cr = 104; cg = 246; cb = 255; isEmissive = true; dmgMix = 0.92;
           } else {
-            const shade = clamp(66 + slopeDot * 115 + (texHash(texX, texY) - 0.5) * 26, 22, 168);
+            const shade = clamp(66 + pitSlope * 115 + (texHash(texX, texY) - 0.5) * 26, 22, 168);
             cr = Math.round(shade * 0.48);
             cg = Math.round(shade * 0.88);
             cb = Math.min(255, Math.round(shade * 1.24));
           }
         } else if (bClass === 'persephone') {
-          if (isHotFlash || inCorePit) {
-            cr = 180; cg = 255; cb = 246; isEmissive = true; dmgMix = 0.96;
-          } else if (onVein || limbLip) {
-            cr = 246; cg = 84; cb = 255; isEmissive = true; dmgMix = 0.92;
+          if (isHotFlash || coreZone || inCorePit) {
+            cr = 180; cg = 255; cb = 246; isEmissive = true; dmgMix = 0.97;
+          } else if (deepMantle || onVein || limbLip) {
+            cr = 246; cg = 84; cb = 255; isEmissive = true; dmgMix = 0.93;
           } else {
-            const shade = clamp(42 + slopeDot * 105 + (texHash(texX, texY) - 0.5) * 16, 14, 118);
+            const shade = clamp(42 + pitSlope * 105 + (texHash(texX, texY) - 0.5) * 16, 14, 118);
             cr = Math.round(shade * 1.12);
             cg = Math.round(shade * 0.62);
             cb = Math.round(shade * 1.18);
           }
         } else {
-          // Standard rocky / terrestrial / lunar / lava worlds: stepped 3D obsidian craters, deep burrows & thin magma fissures
-          const isDeepBore = bVal > 1.15;
-          const boreGlow = bVal > 1.65 && (crackRidge < 0.46 || texHash(texX, texY) > 0.42);
-          if (isHotFlash || boreGlow || (inCorePit && hVal > 0.25)) {
-            cr = 255; cg = 244; cb = 172; isEmissive = true; dmgMix = 0.98;
-          } else if (onVein || limbLip || (isDeepBore && crackRidge < 0.34)) {
-            const veinHot = clamp(hVal * 0.9 + Math.min(1.4, bVal) * 0.45 + (limbLip || isDeepBore ? 0.35 : 0) + bayer * 0.14, 0, 1);
-            cr = veinHot > 0.62 ? 255 : 196;
-            cg = veinHot > 0.62 ? 124 : 46;
+          // Continuous 3D multi-strata interior: stepped surface crust -> fractured upper mantle -> convecting magma mantle -> incandescent core
+          const convect = noise3D(ex * 12.5, ey * 12.5, ez * 12.5);
+          if (isHotFlash || coreZone || (inCorePit && hVal > 0.25)) {
+            const bright = convect > 0.44 || coreZone;
+            cr = 255;
+            cg = bright ? 246 : 216;
+            cb = bright ? 178 : 112;
+            isEmissive = true;
+            dmgMix = 0.99;
+          } else if (deepMantle) {
+            const hotCell = convect > 0.48 + bayer * 0.14;
+            cr = hotCell ? 255 : 196;
+            cg = hotCell ? 132 : 48;
+            cb = hotCell ? 30 : 18;
+            isEmissive = true;
+            dmgMix = 0.96;
+          } else if (onVein || limbLip || (excavDepth >= 0.20 && crackRidge < 0.40)) {
+            const veinHot = clamp(hVal * 0.9 + Math.min(1.4, bVal) * 0.45 + (limbLip ? 0.35 : 0) + bayer * 0.14, 0, 1);
+            cr = veinHot > 0.62 ? 255 : 204;
+            cg = veinHot > 0.62 ? 124 : 50;
             cb = veinHot > 0.62 ? 28 : 18;
             isEmissive = true;
             dmgMix = 0.94;
           } else if (bVal > 0.12 || cVal > 0.18) {
-            // Stepped 3D crater / deep borehole wall & dark basalt interior
-            const terrace = Math.floor(Math.min(2.4, bVal) * 5) / 5;
-            const depthDarken = terrace * 20;
+            // Stepped 3D surface crater & fractured upper mantle basalt terraces
+            const terrace = Math.floor(Math.min(3.2, bVal) * 4) / 4;
+            const depthDarken = terrace * 14;
             const ejectaBoost = bVal < 0.28 && wallSlope > 0.04 ? 14 : 0;
-            const tone = clamp(56 - depthDarken + ejectaBoost + slopeDot * 165 + (texHash(texX, texY) - 0.5) * 16, 8, 152);
+            const tone = clamp(56 - depthDarken + ejectaBoost + pitSlope * 145 + (texHash(texX, texY) - 0.5) * 16, 8, 152);
             cr = tone;
-            cg = Math.round(tone * 0.84);
-            cb = Math.round(tone * 0.80);
+            cg = Math.round(tone * (excavDepth >= 0.20 ? 0.72 : 0.84));
+            cb = Math.round(tone * (excavDepth >= 0.20 ? 0.66 : 0.80));
           } else if (bVal > 0.025 || hVal > 0.03) {
             // Outer atmospheric scorch, ash dust & thermal blast haze over clouds/oceans
             const ashHot = clamp(hVal * 1.4, 0, 1);
@@ -4243,7 +4309,7 @@ export class EarthRenderer {
       this.applyPlanetDamagePass(
         activeDmg, activeBodyClass, weapons ? weapons.shieldFlash : 0,
         pal, settings, pCx, pCy, pR, pFz, pDepthScale,
-        cosVY, sinVY, cosP, sinP, cosT, sinT, cSD, sSD, sEx, sy0, sEz, false, isCustomDmg
+        cosVY, sinVY, cosP, sinP, cosT, sinT, cSD, sSD, sEx, sy0, sEz, false, isCustomDmg, state.body
       );
     }
     if (weapons) {

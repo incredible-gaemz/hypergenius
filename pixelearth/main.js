@@ -79,6 +79,9 @@ const DEFAULT_SETTINGS = {
   twinkle: true,
   starCount: 300,
   moonSpeed: 0.65,
+  weaponSize: 1.0,
+  weaponStrength: 1.0,
+  weaponSpeed: 1.0,
 };
 
 function loadSettings() {
@@ -216,16 +219,8 @@ const integrityFillEl = document.getElementById('integrityFill');
 const btnRepair = document.getElementById('btnRepair');
 const btnSfx = document.getElementById('btnSfx');
 
-let weaponsUnlocked = false;
 let weaponsOpen = false;
 let activeWeapon = 'orbit';
-const WEAPON_UNLOCK_BODIES = new Set(['ex_cube', 'ex_torus']);
-
-function unlockWeapons() {
-  if (weaponsUnlocked) return;
-  weaponsUnlocked = true;
-  btnWeapons.hidden = false;
-}
 
 function syncIntegrityUI(pct = weapons.getIntactPct(state.body)) {
   integrityPctEl.textContent = `${pct}%`;
@@ -235,7 +230,6 @@ function syncIntegrityUI(pct = weapons.getIntactPct(state.body)) {
 weapons.onIntegrityChange = syncIntegrityUI;
 
 function setWeaponsOpen(open) {
-  if (!weaponsUnlocked) open = false;
   weaponsOpen = open;
   weaponsDrawer.hidden = !open;
   btnWeapons.setAttribute('aria-expanded', String(open));
@@ -464,6 +458,13 @@ function createToggle(container, key, labelText) {
 }
 
 renderPaletteGrid();
+
+const weaponsSliders = document.getElementById('weaponsSliders');
+if (weaponsSliders) {
+  createSlider(weaponsSliders, { key: 'weaponSize', label: 'Size', min: 0.5, max: 2.5, step: 0.1, format: (v) => `${v.toFixed(1)}x` });
+  createSlider(weaponsSliders, { key: 'weaponStrength', label: 'Power', min: 0.5, max: 3.0, step: 0.1, format: (v) => `${v.toFixed(1)}x` });
+  createSlider(weaponsSliders, { key: 'weaponSpeed', label: 'Speed', min: 0.5, max: 2.5, step: 0.1, format: (v) => `${v.toFixed(1)}x` });
+}
 
 // Tab 1: Body
 const earthSliders = document.getElementById('earthSliders');
@@ -930,7 +931,6 @@ function switchBody(bodyId) {
   syncBodyUI();
   syncMoonPill();
   weapons.clearTransients();
-  if (WEAPON_UNLOCK_BODIES.has(bodyId)) unlockWeapons();
   syncIntegrityUI();
   if (systemDialog.open) systemDialog.close();
   renderNow();
@@ -1092,12 +1092,12 @@ canvas.addEventListener('pointerdown', (e) => {
     if (wDef && wDef.continuous) {
       isDragging = true;
       dragMode = 'beam';
-      weapons.fireWeapon(activeWeapon, e.clientX, e.clientY, renderer, state, settings);
+      weapons.fireWeapon(activeWeapon, e.clientX, e.clientY, renderer, state, settings, false);
       canvas.setPointerCapture(e.pointerId);
       renderNow();
       return;
     }
-    if (weapons.fireWeapon(activeWeapon, e.clientX, e.clientY, renderer, state, settings)) {
+    if (weapons.fireWeapon(activeWeapon, e.clientX, e.clientY, renderer, state, settings, false)) {
       renderNow();
       return;
     }
@@ -1125,7 +1125,16 @@ canvas.addEventListener('pointermove', (e) => {
     return;
   }
   if (dragMode === 'beam') {
-    weapons.fireWeapon(activeWeapon, e.clientX, e.clientY, renderer, state, settings);
+    const dxB = e.clientX - lastX;
+    const dyB = e.clientY - lastY;
+    const distB = Math.hypot(dxB, dyB);
+    const steps = Math.max(1, Math.min(24, Math.ceil(distB / 6)));
+    for (let s = 1; s <= steps; s++) {
+      const t = s / steps;
+      weapons.fireWeapon(activeWeapon, lastX + dxB * t, lastY + dyB * t, renderer, state, settings, s < steps);
+    }
+    lastX = e.clientX;
+    lastY = e.clientY;
     renderNow();
     return;
   }
