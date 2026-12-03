@@ -130,7 +130,7 @@ function getCookie(name) {
 const isHome = getProjectName() === 'Home';
 const projectName = getProjectName();
 
-const DEV_USERNAMES = ['hypergenius12', 'ptechlocal'];
+const DEV_USERNAMES = ['hypergenius12', 'developer12'];
 
 function isDevName(name) {
     if (!name) return false;
@@ -164,6 +164,22 @@ if (isDevName(username)) {
     localStorage.removeItem('hyper_is_temp');
     setCookie('hyper_is_temp', '', -1);
 }
+
+// One-time name reset after leaderboard fix: non-dev visitors re-claim their name
+try {
+    if (localStorage.getItem('hyper_name_reset_v2') !== '1') {
+        localStorage.setItem('hyper_name_reset_v2', '1');
+        if (username && !isDevName(username)) {
+            localStorage.setItem('hyper_prev_username', username);
+            localStorage.removeItem('hyper_username');
+            localStorage.removeItem('hyper_is_temp');
+            setCookie('hyper_username', '', -1);
+            setCookie('hyper_is_temp', '', -1);
+            username = null;
+            isTemp = false;
+        }
+    }
+} catch (e) {}
 
 if (!username) {
     username = `user_${Math.floor(Math.random() * 10000000)}`;
@@ -247,14 +263,53 @@ function getReferrerSource() {
         }
     }
 
-    // 2. Initial presence timestamp
+    // 2. Initial presence timestamp & leaderboard username sync
     if (username) {
         try {
+            // Migrate legacy ptechlocal doc to developer12
+            if (username.toLowerCase() === 'developer12') {
+                const legacyRef = doc(db, 'users', 'ptechlocal');
+                const legacySnap = await getDoc(legacyRef);
+                if (legacySnap.exists()) {
+                    const legacyData = legacySnap.data();
+                    await setDoc(doc(db, 'users', 'developer12'), {
+                        username: 'Developer12',
+                        totalTime: legacyData.totalTime || 0,
+                        projects: legacyData.projects || {},
+                        lastActive: Date.now(),
+                        currentProject: projectName
+                    }, { merge: true });
+                    await deleteDoc(legacyRef);
+                }
+            }
+
+            const prevName = localStorage.getItem('hyper_prev_username');
+            if (prevName && prevName.toLowerCase() !== username.toLowerCase()) {
+                const prevRef = doc(db, 'users', prevName.toLowerCase());
+                const prevSnap = await getDoc(prevRef);
+                if (prevSnap.exists()) {
+                    const prevData = prevSnap.data();
+                    await setDoc(doc(db, 'users', username.toLowerCase()), {
+                        username: username,
+                        totalTime: prevData.totalTime || 0,
+                        projects: prevData.projects || {},
+                        lastActive: Date.now(),
+                        currentProject: projectName
+                    }, { merge: true });
+                    await deleteDoc(prevRef);
+                }
+                localStorage.removeItem('hyper_prev_username');
+            }
+
             await setDoc(doc(db, 'users', username.toLowerCase()), {
                 username: username,
                 lastActive: Date.now(),
                 currentProject: projectName
             }, { merge: true });
+
+            if (document.getElementById('leaderboard-content')) {
+                loadLeaderboard();
+            }
         } catch(e) {}
     }
 })();
@@ -293,8 +348,8 @@ if (isHome) {
                 const userSnap = await getDoc(userRef);
 
                 // Check developer / admin usernames
-                const RESERVED = ['hypergenius12', 'hypergenius', 'ptechlocal'];
-                const isTryingReserved = RESERVED.includes(targetKey) || RESERVED.includes(stripped) || stripped.startsWith('hypergenius') || stripped.startsWith('ptechlocal');
+                const RESERVED = ['hypergenius12', 'hypergenius', 'developer12'];
+                const isTryingReserved = RESERVED.includes(targetKey) || RESERVED.includes(stripped) || stripped.startsWith('hypergenius') || stripped.startsWith('developer12');
 
                 if (isTryingReserved) {
                     // Decoy passcode prompt - has NO correct answer to prevent anyone from claiming developer identities
@@ -321,7 +376,7 @@ if (isHome) {
                 }
 
                 let oldData = { totalTime: 0, projects: {} };
-                if (isTemp && username) {
+                if (username && username.toLowerCase() !== targetKey) {
                     try {
                         const oldRef = doc(db, 'users', username.toLowerCase());
                         const oldSnap = await getDoc(oldRef);
@@ -345,6 +400,7 @@ if (isHome) {
                     }, { merge: true });
                 } else {
                     await setDoc(userRef, {
+                        username: normalized,
                         lastActive: Date.now(),
                         currentProject: projectName
                     }, { merge: true });
@@ -559,7 +615,7 @@ function renderPublicLeaderboard(container, users) {
     }
 }
 
-// --- Render Developer Dashboard (hypergenius12 & ptechlocal) ---
+// --- Render Developer Dashboard (hypergenius12 & Developer12) ---
 function renderDevDashboard(container, users, globalStats = {}) {
     const now = Date.now();
     const { popularGames, totalEverSeconds } = aggregateProjectData(users);
@@ -1139,11 +1195,34 @@ async function updateProfileBadge() {
         const userRef = doc(db, 'users', username.toLowerCase());
         const userSnap = await getDoc(userRef);
         if (userSnap.exists()) {
-            let totalTime = userSnap.data().totalTime || 0;
+            const myData = userSnap.data();
+            const totalTime = myData.totalTime || 0;
+            const MAX_VALID_TIME = 365 * 24 * 3600;
             const coll = collection(db, 'users');
-            const q = query(coll, where('totalTime', '>', totalTime));
-            const snapshot = await getCountFromServer(q);
-            let rank = snapshot.data().count + 1;
+            const topQ = query(coll, orderBy('totalTime', 'desc'), limit(150));
+            const topSnap = await getDocs(topQ);
+            let rank = 1;
+            let found = false;
+            topSnap.forEach(d => {
+                if (found) return;
+                const u = d.data();
+                const uTime = u.totalTime || 0;
+                if (uTime > MAX_VALID_TIME) return;
+                const isMe = d.id === username.toLowerCase();
+                const isDev = isDevName(u.username || d.id);
+                if (uTime < 15 && !isMe && !isDev) return;
+                if (u.optOut && !isMe && !isDev) return;
+                if (isMe) {
+                    found = true;
+                } else {
+                    rank++;
+                }
+            });
+            if (!found) {
+                const q = query(coll, where('totalTime', '>', totalTime));
+                const snapshot = await getCountFromServer(q);
+                rank = snapshot.data().count + 1;
+            }
             rankEl.innerText = `Global Rank: #${rank}`;
         } else {
             rankEl.innerText = `Global Rank: --`;
