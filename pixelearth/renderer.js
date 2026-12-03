@@ -771,9 +771,15 @@ export class EarthRenderer {
           toneShift += bumpSlope * 16;
         }
 
-        const r = Math.round(nr + (clamp(baseColor[0] + toneShift, 0, 255) - nr) * shade);
-        const g = Math.round(ng + (clamp(baseColor[1] + toneShift, 0, 255) - ng) * shade);
-        const b = Math.round(nb + (clamp(baseColor[2] + toneShift, 0, 255) - nb) * shade);
+        let r = Math.round(nr + (clamp(baseColor[0] + toneShift, 0, 255) - nr) * shade);
+        let g = Math.round(ng + (clamp(baseColor[1] + toneShift, 0, 255) - ng) * shade);
+        let b = Math.round(nb + (clamp(baseColor[2] + toneShift, 0, 255) - nb) * shade);
+        if (pixelDepth < 0 && zBuf[rowOff + px] > -15 && zBuf[rowOff + px] < -8) {
+          const ac = u32[rowOff + px];
+          r = Math.round(r * 0.52 + (ac & 255) * 0.48);
+          g = Math.round(g * 0.52 + ((ac >>> 8) & 255) * 0.48);
+          b = Math.round(b * 0.52 + ((ac >>> 16) & 255) * 0.48);
+        }
         u32[rowOff + px] = packABGR(r, g, b);
         zBuf[rowOff + px] = pixelDepth;
       }
@@ -2065,21 +2071,23 @@ export class EarthRenderer {
           }
           const lightning = (cVal > 0.20 || hVal > 0.36) && eddy < (0.24 + Math.min(0.18, cVal * 0.20));
           if (lightning) {
-            const lCol = hVal > 0.58 ? [218, 248, 255] : [164, 128, 255];
-            r = Math.round(r + (lCol[0] - r) * 0.85);
-            g = Math.round(g + (lCol[1] - g) * 0.85);
-            bl = Math.round(bl + (lCol[2] - bl) * 0.85);
+            const lr = Math.min(255, r + 95);
+            const lg = Math.min(255, g + 95);
+            const lb = Math.min(255, bl + 100);
+            r = Math.round(r + (lr - r) * 0.78);
+            g = Math.round(g + (lg - g) * 0.78);
+            bl = Math.round(bl + (lb - bl) * 0.78);
           } else if (bVal > 0.95) {
-            // Stripped deep atmospheric trough & turbulent vortex collar
+            // Stripped deep atmospheric trough matching the planet's own gas palette
             const voidMix = clamp((bVal - 0.95) * 0.55 + bayer * 0.10, 0.12, 0.72);
-            r = Math.round(r + (34 - r) * voidMix);
-            g = Math.round(g + (24 - g) * voidMix);
-            bl = Math.round(bl + (48 - bl) * voidMix);
+            r = Math.round(r * (1 - voidMix * 0.62));
+            g = Math.round(g * (1 - voidMix * 0.62));
+            bl = Math.round(bl * (1 - voidMix * 0.62));
           } else if (hVal > 0.42) {
-            const shockMix = clamp((hVal - 0.42) * 0.75, 0.10, 0.55);
+            const shockMix = clamp((hVal - 0.42) * 0.70, 0.10, 0.50);
             r = Math.round(r + (255 - r) * shockMix);
-            g = Math.round(g + (168 - g) * shockMix);
-            bl = Math.round(bl + (88 - bl) * shockMix);
+            g = Math.round(g + (212 - g) * shockMix);
+            bl = Math.round(bl + (148 - bl) * shockMix);
           }
           u32[rowOff + px] = packABGR(r, g, bl);
           continue;
