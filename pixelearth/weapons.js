@@ -729,6 +729,7 @@ export class WeaponsEngine {
       burnAdd = 0.72,
       deepStep = 0,
       maxBurn = 24.0,
+      minBurn = 0,
       heatAdd = 0.95,
       freezeAdd = 0,
       crackRad = 0,
@@ -807,6 +808,9 @@ export class WeaponsEngine {
               // Additive impact cratering: repeat strikes continue digging deeper through crust, mantle, and core
               const stackMul = nextB < 0.95 ? 1.0 : 0.72;
               nextB = Math.min(capBurn, nextB + effBurn * Math.pow(t, 0.68) * stackMul);
+            }
+            if (minBurn > 0) {
+              nextB = Math.max(nextB, minBurn * Math.pow(t, 0.35));
             }
             burn[idx] = nextB;
             if (t > 0.72 && nextB > maxCenterBurn) maxCenterBurn = nextB;
@@ -986,20 +990,20 @@ export class WeaponsEngine {
       const centerBurn = this.stampCrater(dmgKey, ex, ey, ez, {
         rad: (isMoon ? 0.14 : bClass === 'gas' ? 0.15 : 0.105) * wSize,
         burnAdd: (isSubstep ? 0.14 : 0.24) * wPower,
-        deepStep: isSubstep ? 0 : 1.25 * drillDt * wPower,
+        deepStep: isSubstep ? 0 : 0.72 * drillDt * wPower,
         maxBurn: 24.0,
         heatAdd: 1.0,
         crackRad: (bClass === 'gas' ? 0.21 : 0.12) * wSize,
         meltFreeze: true,
       });
-      // When excavation pierces the chord along the beam (including thin planet edges OR center core!), burn matching exit hole on the far side!
+      // Only once excavation actually breaks all the way through the full chord, open the matching exit hole on the far side!
       const isSphereBody = isMoon || getCustomSpinMul(bodyId) === null;
-      const exitThresh = isSphereBody ? Math.max(0.65, chordLen / 0.34 - 0.55) : 4.1;
+      const exitThresh = isSphereBody ? Math.max(0.65, chordLen / 0.34) : 4.6;
       if (!isSubstep && bClass !== 'gas' && bodyId !== 'ex_torus' && centerBurn >= exitThresh) {
         this.stampCrater(dmgKey, exitEx, exitEy, exitEz, {
           rad: (isMoon ? 0.12 : 0.095) * wSize,
-          burnAdd: Math.max(0.32 * wPower, centerBurn * 0.60),
-          deepStep: 1.55 * drillDt * wPower,
+          burnAdd: 0.24 * wPower,
+          minBurn: centerBurn,
           maxBurn: 24.0,
           heatAdd: 0.98,
           meltFreeze: true,
@@ -1076,6 +1080,7 @@ export class WeaponsEngine {
       this.stampCrater(targetKey, exitEx, exitEy, exitEz, {
         rad: (isMoon ? 0.36 : 0.24) * sizeMul,
         burnAdd: centerBurn * 0.92,
+        minBurn: centerBurn,
         maxBurn: 24.0,
         heatAdd: 0.92,
         meltFreeze: true,

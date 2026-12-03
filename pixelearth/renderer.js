@@ -786,7 +786,7 @@ export class EarthRenderer {
     }
   }
 
-  drawPlanetaryRings(pal, settings, ringMode, R, cx, cy, cosVY, sinVY, cosP, sinP, cosT, sinT, sunWx, sunWy, sunWz, pfz = 0, pDepthScale = 1) {
+  drawPlanetaryRings(pal, settings, ringMode, R, cx, cy, cosVY, sinVY, cosP, sinP, cosT, sinT, sunWx, sunWy, sunWz, pfz = 0, pDepthScale = 1, ringDisrupt = 0) {
     const isUranus = ringMode === 'uranus' || ringMode === true;
     const isIgnis = ringMode === 'ignis';
     const isNyx = ringMode === 'nyx';
@@ -834,8 +834,14 @@ export class EarthRenderer {
         // Z-buffer occlusion against planet sphere & closer moons
         if (zRingWorld <= zBuf[rowOff + px]) continue;
 
-        const rDist = Math.sqrt(rSq);
+        let rDist = Math.sqrt(rSq);
         const bayer = BAYER_4X4[py4 + (px & 3)] / 16 - 0.5;
+        if (ringDisrupt > 0.02) {
+          const ang = Math.atan2(sy, sx);
+          const turb = noise3D(sx * 5.5, sy * 5.5, zRing * 5.5);
+          if (turb < ringDisrupt * 0.52) continue;
+          rDist += Math.sin(ang * 5.0 + rDist * 16.0) * 0.08 * ringDisrupt;
+        }
 
         let ringCol, alpha;
         if (isIgnis) {
@@ -4470,7 +4476,10 @@ export class EarthRenderer {
     }
     if (pVisible && (isSaturn || isUranus || isNyx)) {
       const ringMode = isUranus ? 'uranus' : isNyx ? 'nyx' : 'saturn';
-      this.drawPlanetaryRings(pal, settings, ringMode, pR, pCx, pCy, cosVY, sinVY, cosP, sinP, cosT, sinT, sunWx, sunWy, sunWz, pFz, pDepthScale);
+      const ringDisrupt = activeDmg && activeDmg.hasAny
+        ? clamp((activeDmg.burnRatio || 0) * 4.2 + (activeDmg.heatLevel || 0) * 1.4, 0, 1)
+        : 0;
+      this.drawPlanetaryRings(pal, settings, ringMode, pR, pCx, pCy, cosVY, sinVY, cosP, sinP, cosT, sinT, sunWx, sunWy, sunWz, pFz, pDepthScale, ringDisrupt);
     }
 
     // 3d. Persistent 3D Planet Destruction Cratering / Magma / Cryo Glaze + Live Weapon Effects
