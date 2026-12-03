@@ -403,6 +403,7 @@ export class WeaponsEngine {
         massScale: 1.0,
         tempShift: 0.0, // -1 (shrunk/cold) .. 0 (normal) .. +1.0 (superhot blue hypergiant -> supernova)
         novaState: 'idle', // 'idle' | 'collapse' | 'remnant'
+        remnantType: null, // 'neutron' (80%) | 'blackhole' (20%)
         novaTimer: 0,
         nebulaR: 0,
       };
@@ -630,10 +631,10 @@ export class WeaponsEngine {
     const st = this.getStarState(bodyId, true);
     if (!st || st.novaState !== 'idle') return;
     st.tempShift = clamp(st.tempShift + deltaTemp, -1.0, 1.05);
-    st.massScale = clamp(st.massScale + deltaScale, 0.36, 1.68);
+    st.massScale = clamp(st.massScale + deltaScale, 0.66, 1.85);
     if (this.onIntegrityChange) this.onIntegrityChange(this.getIntactPct(bodyId));
 
-    if (st.tempShift >= 0.98 || st.massScale >= 1.62) {
+    if (st.tempShift >= 0.98 || st.massScale >= 1.80) {
       this.triggerSupernova(bodyId, st);
     } else if (deltaTemp < 0) {
       this.spawnSparks(ex, ey, ez, 4, 'steam');
@@ -743,8 +744,10 @@ export class WeaponsEngine {
     const bodyId = state.body;
     const bClass = isMoon ? 'terra' : getBodyClass(bodyId);
 
-    // Special Black Hole Absorption & Gravitational Lensing Physics
-    if (!isMoon && bClass === 'blackhole') {
+    // Special Black Hole Absorption & Gravitational Lensing Physics (including 20% Black Hole supernova remnants!)
+    const starStNow = !isMoon && bClass === 'star' ? this.getStarState(bodyId, false) : null;
+    const isCollapsedBH = Boolean(starStNow && starStNow.novaState === 'remnant' && starStNow.remnantType === 'blackhole');
+    if (!isMoon && (bClass === 'blackhole' || isCollapsedBH)) {
       this.bhSurge = clamp(this.bhSurge + (weaponId === 'meteor' ? 0.65 : 0.16), 0, 1.45);
       if (weaponId === 'laser' || weaponId === 'freeze') {
         this.activeBeam = { kind: weaponId, bodyClass: 'blackhole', ex, ey, ez, moonIndex: -1, until: performance.now() + 115 };
@@ -795,18 +798,23 @@ export class WeaponsEngine {
       }
     }
 
-    // Special Stellar Heating (Grow -> Blue -> Supernova) vs Cryo Shrinking Physics
+    // Special Stellar Heating (Slow Swell -> Blue Hypergiant -> Supernova) vs Cryo Shrinking + Sunspot Physics
     if (!isMoon && bClass === 'star') {
-      const st = this.getStarState(bodyId, true);
+      this.getStarState(bodyId, true);
       if (weaponId === 'laser') {
         this.activeBeam = { kind: 'laser', ex, ey, ez, moonIndex: -1, until: performance.now() + 115 };
-        this.applyStarEnergy(bodyId, 0.0045, 0.0032, ex, ey, ez);
+        this.applyStarEnergy(bodyId, 0.0022, 0.0014, ex, ey, ez);
+        const stMap = this.getDamageMap(dmgKey, false);
+        if (stMap && stMap.hasAny) {
+          this.stampCrater(dmgKey, ex, ey, ez, { rad: 0.18, burnAdd: 0.02, heatAdd: 0, meltFreeze: true });
+        }
         this.audio.beamStep('laser');
         return true;
       }
       if (weaponId === 'freeze') {
         this.activeBeam = { kind: 'freeze', ex, ey, ez, moonIndex: -1, until: performance.now() + 115 };
-        this.applyStarEnergy(bodyId, -0.005, -0.0035, ex, ey, ez);
+        this.applyStarEnergy(bodyId, -0.0030, -0.0009, ex, ey, ez);
+        this.stampCrater(dmgKey, ex, ey, ez, { rad: 0.16, freezeAdd: 0.48 });
         this.audio.beamStep('freeze');
         return true;
       }
@@ -864,7 +872,7 @@ export class WeaponsEngine {
     const targetKey = dmgKey || bodyId;
 
     if (!isMoon && bClass === 'star') {
-      this.applyStarEnergy(bodyId, 0.14, 0.09, ex, ey, ez);
+      this.applyStarEnergy(bodyId, 0.095, 0.058, ex, ey, ez);
       this.shockwaves.push({ ex, ey, ez, moonIndex: -1, radius: 0.06, maxRadius: 0.65, age: 0, life: 0.55, col: [140, 232, 255] });
       this.shakeAmp = Math.max(this.shakeAmp, 0.038);
       this.audio.playBoom(1.15, true);
@@ -955,16 +963,17 @@ export class WeaponsEngine {
     if (st) {
       if (st.novaState === 'collapse') {
         st.novaTimer += d;
-        st.massScale = Math.max(0.18, st.massScale - d * 1.65);
-        if (st.novaTimer >= 0.78) {
+        st.massScale = Math.max(0.18, st.massScale - d * 1.45);
+        if (st.novaTimer >= 0.88) {
           st.novaState = 'remnant';
+          st.remnantType = Math.random() < 0.20 ? 'blackhole' : 'neutron';
           st.novaTimer = 0;
-          st.massScale = 0.22; // Dense Pulsar / Neutron core
-          st.nebulaR = 0.35;
-          this.flashAlpha = 0.88;
-          this.shakeAmp = 0.085;
-          this.audio.playBoom(1.9, 'supernova');
-          for (let k = 0; k < 6; k++) {
+          st.massScale = st.remnantType === 'blackhole' ? 0.85 : 0.22; // 20% Black Hole, 80% Neutron Pulsar
+          st.nebulaR = 0.28;
+          this.flashAlpha = 0.92;
+          this.shakeAmp = 0.092;
+          this.audio.playBoom(2.0, 'supernova');
+          for (let k = 0; k < 7; k++) {
             const theta = Math.random() * Math.PI * 2;
             const z = Math.random() * 2 - 1;
             const r = Math.sqrt(Math.max(0, 1 - z * z));
@@ -973,7 +982,9 @@ export class WeaponsEngine {
         }
       } else if (st.novaState === 'remnant') {
         st.novaTimer += d;
-        st.nebulaR = Math.min(2.6, st.nebulaR + d * 0.85);
+        // Fast blast expansion that decelerates and slowly fades away over ~9 seconds
+        const expRate = Math.max(0.12, 1.35 * Math.exp(-st.novaTimer * 0.36));
+        st.nebulaR = Math.min(3.4, st.nebulaR + d * expRate);
       }
     }
 
@@ -1110,60 +1121,84 @@ export class WeaponsEngine {
       }
     };
 
-    // Volumetric Supernova Remnant Nebula Shell & Relativistic Pulsar Polar Jets
+    // Volumetric Supernova Remnant Nebula Shell, Blast Shock Flash & Pulsar Polar Jets (smoothly fades over ~9s)
     const st = this.getStarState(state.body, false);
     if (st && st.novaState === 'remnant') {
-      const baseR = Math.max(12, Math.min(bw, bh) * 0.36 * settings.zoom);
-      const nebOuter = baseR * st.nebulaR * 1.15;
-      const nebInner = baseR * Math.max(0.28, st.nebulaR * 0.38);
-      const minX = Math.max(0, Math.floor(cx - nebOuter));
-      const maxX = Math.min(bw - 1, Math.ceil(cx + nebOuter));
-      const minY = Math.max(0, Math.floor(cy - nebOuter));
-      const maxY = Math.min(bh - 1, Math.ceil(cy + nebOuter));
-      const nebCols = [[76, 224, 255], [208, 92, 248], [255, 138, 62]];
-      const jetAng = state.time * 2.8 + state.viewYaw * 0.7;
-      const jx = Math.cos(jetAng), jy = Math.sin(jetAng);
+      const nebFade = clamp(1 - Math.max(0, st.novaTimer - 2.6) / 6.4, 0, 1);
+      const isNeutron = st.remnantType !== 'blackhole';
+      if (nebFade > 0.015 || isNeutron) {
+        const baseR = Math.max(12, Math.min(bw, bh) * 0.36 * settings.zoom);
+        const nebOuter = baseR * st.nebulaR * 1.18;
+        const nebInner = baseR * Math.max(0.24, st.nebulaR * 0.34);
+        const boundR = nebFade > 0.015 ? nebOuter : baseR * 1.45;
+        const minX = Math.max(0, Math.floor(cx - boundR));
+        const maxX = Math.min(bw - 1, Math.ceil(cx + boundR));
+        const minY = Math.max(0, Math.floor(cy - boundR));
+        const maxY = Math.min(bh - 1, Math.ceil(cy + boundR));
+        const jetAng = state.time * 2.8 + state.viewYaw * 0.7;
+        const jx = Math.cos(jetAng), jy = Math.sin(jetAng);
+        const blastPulse = clamp(1 - st.novaTimer / 1.45, 0, 1);
+        const jetStrength = isNeutron ? clamp(0.32 + nebFade * 0.56, 0.32, 0.88) : 0;
 
-      for (let py = minY; py <= maxY; py++) {
-        const dy = py + 0.5 - cy;
-        const rowOff = py * bw;
-        for (let px = minX; px <= maxX; px++) {
-          if (zBuf[rowOff + px] > 0.05) continue;
-          const dx = px + 0.5 - cx;
-          const r = Math.hypot(dx, dy);
-          if (r < baseR * 0.22 || r > nebOuter) continue;
+        const lerp3 = (a, b, t) => [
+          a[0] + (b[0] - a[0]) * t,
+          a[1] + (b[1] - a[1]) * t,
+          a[2] + (b[2] - a[2]) * t,
+        ];
+        const cCore = [205, 248, 255];
+        const cInner = [76, 218, 255];
+        const cMid = [196, 88, 248];
+        const cOuter = [255, 134, 52];
 
-          // 1. Relativistic sweeping Pulsar Jets
-          const par = dx * jx + dy * jy;
-          const perp = Math.abs(dx * -jy + dy * jx);
-          const jetFade = Math.exp(-r / (baseR * 1.2)) * Math.max(0, 1 - perp / (2.2 + r * 0.05));
+        for (let py = minY; py <= maxY; py++) {
+          const dy = py + 0.5 - cy;
+          const rowOff = py * bw;
+          for (let px = minX; px <= maxX; px++) {
+            if (zBuf[rowOff + px] > 0.05) continue;
+            const dx = px + 0.5 - cx;
+            const r = Math.hypot(dx, dy);
+            if (r < baseR * 0.22 || r > boundR) continue;
 
-          // 2. Filamentary Nebula Shell
-          let shellAlpha = 0;
-          let shellCol = nebCols[0];
-          if (r >= nebInner * 0.65 && r <= nebOuter) {
-            const a = Math.atan2(dy, dx);
-            const wob = Math.sin(a * 5 + state.time * 0.6) * 0.14 + Math.cos(a * 9 - state.time * 0.4) * 0.08;
-            const normR = (r - nebInner * (0.85 + wob)) / Math.max(8, nebOuter - nebInner);
-            if (normR >= 0 && normR <= 1) {
-              const band = Math.sin(normR * Math.PI);
-              const filament = 0.55 + 0.45 * Math.sin(a * 11 + normR * 7 + state.time);
-              shellAlpha = band * filament * 0.44;
-              shellCol = normR < 0.36 ? nebCols[0] : normR < 0.72 ? nebCols[1] : nebCols[2];
+            // 1. Relativistic sweeping Pulsar Jets (Neutron Star remnant only)
+            let jetFade = 0;
+            if (isNeutron && r < baseR * 1.55) {
+              const perp = Math.abs(dx * -jy + dy * jx);
+              jetFade = Math.exp(-r / (baseR * 0.92)) * Math.max(0, 1 - perp / (2.0 + r * 0.045)) * jetStrength;
             }
-          }
 
-          const dither = (((px * 3 + py * 5) & 3) / 4 - 0.5) * 0.12;
-          const totA = clamp(Math.max(shellAlpha, jetFade * 0.78) + dither, 0, 0.85);
-          if (totA <= 0.08) continue;
-          const col = jetFade * 0.78 > shellAlpha ? [172, 244, 255] : shellCol;
-          const cur = u32[rowOff + px];
-          const br = cur & 255, bg = (cur >>> 8) & 255, bb = (cur >>> 16) & 255;
-          u32[rowOff + px] = packABGR(
-            Math.round(br + (col[0] - br) * totA),
-            Math.round(bg + (col[1] - bg) * totA),
-            Math.round(bb + (col[2] - bb) * totA)
-          );
+            // 2. Smooth turbulent volumetric Nebula shell + initial blast wave ring
+            let shellAlpha = 0;
+            let shellCol = cInner;
+            if (nebFade > 0.015 && r >= nebInner * 0.55 && r <= nebOuter) {
+              const a = Math.atan2(dy, dx);
+              const wisp1 = Math.sin(a * 3.0 - state.time * 0.45 + Math.cos(a * 2.0) * 1.2);
+              const wisp2 = Math.cos(a * 5.0 + state.time * 0.32 - (r / Math.max(12, nebOuter)) * 4.5);
+              const nWarp = wisp1 * 0.14 + wisp2 * 0.09;
+              const normR = (r - nebInner * (0.78 + nWarp)) / Math.max(8, nebOuter - nebInner);
+              if (normR >= 0 && normR <= 1) {
+                const env = Math.pow(Math.sin(normR * Math.PI), 0.78);
+                const clump = clamp(0.52 + 0.28 * Math.sin(a * 4 + normR * 5 + state.time * 0.6) + 0.22 * Math.cos(dx * 0.07 - dy * 0.06), 0.14, 1.0);
+                const shockRing = Math.exp(-Math.pow((normR - 0.86) * 8.5, 2)) * blastPulse;
+                shellAlpha = (env * clump * 0.54 + shockRing * 0.58) * nebFade;
+                if (normR < 0.25) shellCol = lerp3(cCore, cInner, normR / 0.25);
+                else if (normR < 0.60) shellCol = lerp3(cInner, cMid, (normR - 0.25) / 0.35);
+                else shellCol = lerp3(cMid, cOuter, (normR - 0.60) / 0.40);
+                if (shockRing > 0.2) shellCol = lerp3(shellCol, [255, 248, 214], clamp(shockRing * 0.7, 0, 0.8));
+              }
+            }
+
+            const dither = (((px * 3 + py * 5) & 3) / 4 - 0.5) * 0.10;
+            const totA = clamp(Math.max(shellAlpha, jetFade) + dither, 0, 0.88);
+            if (totA <= 0.06) continue;
+            const col = jetFade > shellAlpha ? [178, 246, 255] : shellCol;
+            const cur = u32[rowOff + px];
+            const br = cur & 255, bg = (cur >>> 8) & 255, bb = (cur >>> 16) & 255;
+            u32[rowOff + px] = packABGR(
+              Math.round(br + (col[0] - br) * totA),
+              Math.round(bg + (col[1] - bg) * totA),
+              Math.round(bb + (col[2] - bb) * totA)
+            );
+          }
         }
       }
     }

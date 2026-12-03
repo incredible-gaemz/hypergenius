@@ -2061,9 +2061,12 @@ export class EarthRenderer {
     } : null;
 
     const starSt = (weapons && starCfg) ? weapons.getStarState(state.body, false) : null;
+    const starRemnantBH = Boolean(starCfg && starSt && starSt.novaState === 'remnant' && starSt.remnantType === 'blackhole');
     let starScale = 1.0;
     if (starCfg && starSt) {
-      if (starSt.novaState === 'remnant') {
+      if (starRemnantBH) {
+        starScale = 0.85;
+      } else if (starSt.novaState === 'remnant') {
         starScale = 0.24;
         starCfg = {
           ...starCfg,
@@ -2084,11 +2087,15 @@ export class EarthRenderer {
           const cool = clamp(-starSt.tempShift, 0, 1);
           starCfg = {
             ...starCfg,
+            coolAmt: cool,
             promGain: starCfg.promGain * (1 - cool * 0.55),
+            spotCut: Math.max(0.16, starCfg.spotCut - cool * 0.44),
+            penCut: Math.max(0.04, starCfg.penCut - cool * 0.22),
             core: mixRgb(starCfg.core, [255, 132, 64], cool),
             bright: mixRgb(starCfg.bright, [202, 56, 24], cool),
             mid: mixRgb(starCfg.mid, [126, 24, 16], cool),
             rim: mixRgb(starCfg.rim, [72, 14, 14], cool),
+            spot: mixRgb(starCfg.spot, [34, 8, 12], cool),
             corona: mixRgb(starCfg.corona, [132, 34, 22], cool),
           };
         } else if (starSt.tempShift > 0.02) {
@@ -2235,7 +2242,7 @@ export class EarthRenderer {
     const globalFreeze = activeDmg ? (activeDmg.freezeRatio || 0) : 0;
     const globalHeat = activeDmg ? (activeDmg.heatLevel || 0) : 0;
 
-    const isCustomShape = isBlackHole || isCooper || isRingworld || isStarworld || isCube || isTorus;
+    const isCustomShape = isBlackHole || starRemnantBH || isCooper || isRingworld || isStarworld || isCube || isTorus;
     // Sphere bounding circle (Mercury/T1h/k186b/k186e airless; stars wide corona; planets atmosphere limb)
     const hasAtmos = !isMercury && !isT1h && !isCustomShape && activeBody !== 'k186_b' && activeBody !== 'k186_e' && settings.atmos;
     const baseAtmosFrac = starCfg ? starCfg.atmosFrac : isVenus ? (settings.venusClouds ? 0.075 : 0.04) : isT1b ? 0.055 : isT1c ? 0.048 : isT1d ? 0.052 : isT1e ? 0.064 : isT1f ? 0.055 : isT1g ? 0.045 : bandExCfg ? 0.058 : isAdranos ? 0.055 : isMachine ? 0.062 : isPersephone ? 0.068 : isNyx ? 0.052 : isGhost ? 0.095 : isMiller ? 0.064 : isMann ? 0.062 : terraExCfg ? 0.062 : craterExCfg ? 0.036 : isMars ? 0.042 : isJupiter ? 0.052 : isSaturn ? 0.05 : isUranus ? 0.055 : isNeptune ? 0.06 : isPluto ? 0.045 : 0.06;
@@ -2263,8 +2270,8 @@ export class EarthRenderer {
     }
     const solarT = state.time * (0.24 + settings.cloudWind * 0.65);
 
-    if (isBlackHole) {
-      this.drawGargantua(pal, settings, pR, pCx, pCy, cosVY, sinVY, cosP, sinP, cosT, sinT, state.earthSpin, solarT, weapons ? weapons.bhSurge : 0);
+    if (isBlackHole || starRemnantBH) {
+      this.drawGargantua(pal, settings, pR, pCx, pCy, cosVY, sinVY, cosP, sinP, cosT, sinT, state.earthSpin * (starRemnantBH ? 2.4 : 1), solarT, weapons ? Math.max(starRemnantBH ? 0.45 : 0, weapons.bhSurge) : 0);
     } else if (isCooper) {
       this.drawCooperStation(pal, settings, pR, pCx, pCy, cosVY, sinVY, cosP, sinP, cosT, sinT, state.earthSpin, sunWx, sunWy, sunWz);
     } else if (isRingworld) {
@@ -3062,7 +3069,17 @@ export class EarthRenderer {
           const cell2 = noise3D(ex * f2 - solarT * 0.82, ey * f2 + solarT * 0.62, ez * f2);
           const granule = cell1 * 0.64 + cell2 * 0.36;
 
-          const spotVal = settings.sunSpots ? starCfg.map.spot[texIdx] : 0;
+          const coolAmt = starCfg.coolAmt || 0;
+          let fSpot = 0;
+          if (activeDmg && activeDmg.hasAny) {
+            const dxD = ((Math.floor((lonRad / (Math.PI * 2) + 0.5) * DMG_W) % DMG_W) + DMG_W) % DMG_W;
+            const dyD = clamp(Math.floor((0.5 - latRad / Math.PI) * DMG_H), 0, DMG_H - 1);
+            fSpot = activeDmg.freeze[dyD * DMG_W + dxD] * 0.92;
+          }
+          const coolCellSpot = coolAmt > 0.04
+            ? clamp(coolAmt * (noise3D(ex * 5.6 + solarT * 0.08, ey * 5.6, ez * 5.6) * 1.15 - 0.14), 0, 0.92)
+            : 0;
+          const spotVal = Math.max(settings.sunSpots ? starCfg.map.spot[texIdx] : 0, fSpot, coolCellSpot);
           const facVal = settings.sunSpots ? starCfg.map.facula[texIdx] : 0;
 
           let r, g, bl;
