@@ -434,14 +434,46 @@ export class EarthRenderer {
   }
 
   drawStars(pal, settings, cosVY, sinVY, cosP, sinP, time) {
+    const { bw, bh, u32 } = this;
+    const [bgR, bgG, bgB] = pal.spaceBg;
+
+    // Subtle dithered deep-space galactic dust band (visible behind planets & through carved holes!)
+    if (settings.stars) {
+      const bandNx = cosVY * 0.42 + sinVY * 0.25;
+      const bandNy = cosP * 0.78 - sinP * 0.35;
+      for (let py = 0; py < bh; py += 2) {
+        const ny = (py / bh - 0.5) * 2;
+        const rowOff = py * bw;
+        for (let px = 0; px < bw; px += 2) {
+          const nx = (px / bw - 0.5) * 2;
+          const gDist = Math.abs(nx * bandNx + ny * bandNy);
+          if (gDist > 0.65) continue;
+          const neb = Math.max(0, 1 - gDist / 0.65);
+          const wisp = noise3D(nx * 2.4 + cosVY * 0.6, ny * 2.4 + sinP * 0.6, 1.7);
+          const glow = neb * neb * wisp * 0.22;
+          if (glow > 0.03) {
+            const col = packABGR(
+              Math.min(255, Math.round(bgR + 28 * glow)),
+              Math.min(255, Math.round(bgG + 36 * glow)),
+              Math.min(255, Math.round(bgB + 62 * glow))
+            );
+            u32[rowOff + px] = col;
+            if (px + 1 < bw) u32[rowOff + px + 1] = col;
+            if (py + 1 < bh) {
+              u32[rowOff + bw + px] = col;
+              if (px + 1 < bw) u32[rowOff + bw + px + 1] = col;
+            }
+          }
+        }
+      }
+    }
+
     const count = clamp(settings.starCount, 0, this.stars.length);
     if (!settings.stars || count === 0) return;
 
-    const { bw, bh, u32 } = this;
     const halfW = bw * 0.5;
     const halfH = bh * 0.5;
     const scale = Math.max(bw, bh) * 0.72;
-    const [bgR, bgG, bgB] = pal.spaceBg;
     const isMonochrome = false;
 
     // Transform World -> Camera/View Space: rotate Y by -viewYaw, then X by -viewPitch
@@ -2016,29 +2048,39 @@ export class EarthRenderer {
         if (bClass === 'gas') {
           const eddy = Math.abs(noise3D(ex * 10.5, ey * 10.5, ez * 10.5) - 0.5) * 2;
           const swirl = noise3D(ex * 6.5 + ey * 1.4, ey * 14.0, ez * 6.5 - ex * 1.4);
-          const stormEye = bVal >= 2.05;
-          const lightning = (cVal > 0.16 || hVal > 0.28) && eddy < (0.28 + Math.min(0.24, cVal * 0.25));
-          let col, mix;
-          if (stormEye && eddy > 0.34) {
-            // Deep churned vortex eye punched into lower atmosphere
-            col = [34, 18, 48];
-            mix = 0.90;
-          } else if (lightning) {
-            // High-voltage atmospheric lightning & ionized hydrogen plasma
-            col = hVal > 0.55 ? [218, 248, 255] : [164, 128, 255];
-            mix = 0.94;
-          } else if (hVal > 0.35 || bVal > 1.25) {
-            // Ignited hydrogen firestorm & luminous eyewall
-            col = swirl > 0.52 ? [255, 224, 118] : [255, 112, 34];
-            mix = clamp(0.62 + hVal * 0.35 + bVal * 0.16, 0.58, 0.96);
-          } else {
-            // Churning scorched cloud bands & crimson cyclone collar
-            col = swirl > 0.5 ? [214, 82, 42] : [98, 42, 62];
-            mix = clamp(bVal * 0.65 + cVal * 0.38 + hVal * 0.45 + bayer * 0.12, 0.24, 0.88);
+          if (bVal >= 2.15 || (bVal >= 1.55 && nz < 0.48) || (bVal >= 1.35 && eddy > 0.62)) {
+            u32[rowOff + px] = bgU32 ? bgU32[rowOff + px] : packABGR(pal.spaceBg[0], pal.spaceBg[1], pal.spaceBg[2]);
+            zBuf[rowOff + px] = -99;
+            continue;
           }
-          r = Math.round(r + (col[0] - r) * mix);
-          g = Math.round(g + (col[1] - g) * mix);
-          bl = Math.round(bl + (col[2] - bl) * mix);
+          // Mess up gas flow by swirling/displacing nearby cloud pixels & adding turbulent storm eddies
+          const flowPush = clamp(bVal * 1.8 + cVal * 1.4 + hVal * 1.2, 0, 3.2);
+          const sx = clamp(Math.round(px + (swirl - 0.5) * 3.5 * flowPush), 0, bw - 1);
+          const sy = clamp(Math.round(py + (eddy - 0.5) * 2.5 * flowPush), 0, bh - 1);
+          if (zBuf[sy * bw + sx] > -10) {
+            const sc = u32[sy * bw + sx];
+            r = Math.round(r * 0.35 + (sc & 255) * 0.65);
+            g = Math.round(g * 0.35 + ((sc >>> 8) & 255) * 0.65);
+            bl = Math.round(bl * 0.35 + ((sc >>> 16) & 255) * 0.65);
+          }
+          const lightning = (cVal > 0.20 || hVal > 0.36) && eddy < (0.24 + Math.min(0.18, cVal * 0.20));
+          if (lightning) {
+            const lCol = hVal > 0.58 ? [218, 248, 255] : [164, 128, 255];
+            r = Math.round(r + (lCol[0] - r) * 0.85);
+            g = Math.round(g + (lCol[1] - g) * 0.85);
+            bl = Math.round(bl + (lCol[2] - bl) * 0.85);
+          } else if (bVal > 0.95) {
+            // Stripped deep atmospheric trough & turbulent vortex collar
+            const voidMix = clamp((bVal - 0.95) * 0.55 + bayer * 0.10, 0.12, 0.72);
+            r = Math.round(r + (34 - r) * voidMix);
+            g = Math.round(g + (24 - g) * voidMix);
+            bl = Math.round(bl + (48 - bl) * voidMix);
+          } else if (hVal > 0.42) {
+            const shockMix = clamp((hVal - 0.42) * 0.75, 0.10, 0.55);
+            r = Math.round(r + (255 - r) * shockMix);
+            g = Math.round(g + (168 - g) * shockMix);
+            bl = Math.round(bl + (88 - bl) * shockMix);
+          }
           u32[rowOff + px] = packABGR(r, g, bl);
           continue;
         }
@@ -2400,7 +2442,13 @@ export class EarthRenderer {
     const pPersp = camDist / Math.max(0.28, camDist - pFz);
     const pCx = cx + pFx * R * pPersp;
     const pCy = cy - pFy * R * pPersp;
-    const pR = R * mag * pPersp * (starCfg ? starScale : 1);
+    const activeDmg = weapons ? weapons.getDamageMap(state.body, false) : null;
+    const activeBodyClass = getBodyClass(state.body);
+    const gasScale = (activeBodyClass === 'gas' && activeDmg && activeDmg.gasMass !== undefined)
+      ? activeDmg.gasMass
+      : 1.0;
+
+    const pR = R * mag * pPersp * (starCfg ? starScale : gasScale);
     const pDepthScale = pR / R;
     this.lastPlanetHit = pVisible ? { cx: pCx, cy: pCy, r: pR, z: pFz + pDepthScale } : null;
     this.lastMoonHits = [];
@@ -2414,8 +2462,6 @@ export class EarthRenderer {
     const cloudThreshold = 0.84 - (settings.cloudCover / 100) * 0.54;
     const cloudScale = 3.2;
 
-    const activeDmg = weapons ? weapons.getDamageMap(state.body, false) : null;
-    const activeBodyClass = getBodyClass(state.body);
     const dmgFrac = activeDmg ? clamp(1 - activeDmg.intactPct / 100, 0, 1) : 0;
     const globalBurn = activeDmg ? (activeDmg.burnRatio || 0) : 0;
     const globalFreeze = activeDmg ? (activeDmg.freezeRatio || 0) : 0;

@@ -753,7 +753,7 @@ export class WeaponsEngine {
       maxY = Math.min(DMG_H - 1, Math.ceil((0.5 - (cLat - dLatB) / Math.PI) * DMG_H));
     }
 
-    const effBurn = burnAdd;
+    const effBurn = bClass === 'gas' ? burnAdd * 0.42 : burnAdd;
     const capBurn = bClass === 'gas' ? Math.max(4.5, maxBurn) : maxBurn;
     const effCrack = bClass === 'gas' ? crackRad * 0.85 : crackRad;
     let maxCenterBurn = 0;
@@ -841,6 +841,9 @@ export class WeaponsEngine {
     dmg.burnRatio = clamp(burnSum / (total * 0.38), 0, 1);
     dmg.freezeRatio = clamp(freezeSum / (total * 0.38), 0, 1);
     dmg.heatLevel = clamp(heatSum / (total * 0.14), 0, 1);
+    if (bClass === 'gas' && burnAdd > 0) {
+      dmg.gasMass = clamp((dmg.gasMass ?? 1.0) - Math.min(0.0045, effBurn * 0.0022), 0.56, 1.0);
+    }
     dmg.intactPct = Math.max(0, Math.round(100 - (damagedSum / (total * 0.56)) * 100));
     if (this.onIntegrityChange) this.onIntegrityChange(dmg.intactPct);
     return maxCenterBurn;
