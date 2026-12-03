@@ -496,6 +496,7 @@ export class WeaponsEngine {
       const padR = Math.max(m.r + 1.5, 4.5);
       if (dxM * dxM + dyM * dyM <= padR * padR) {
         if (pHit && m.z < pHit.z && zAtClick > m.z + 0.08) continue;
+        if (m.r >= 4.5 && dxM * dxM + dyM * dyM <= m.r * m.r && zAtClick <= -9.0) continue;
         const nx = clamp(dxM / Math.max(2, m.r), -1, 1);
         const ny = clamp(dyM / Math.max(2, m.r), -1, 1);
         const nz = Math.sqrt(Math.max(0.02, 1 - Math.min(1, nx * nx + ny * ny)));
@@ -508,13 +509,25 @@ export class WeaponsEngine {
         const lx = wx * cosM + wz * sinM;
         const lz = -wx * sinM + wz * cosM;
         const len = Math.hypot(lx, wy1, lz) || 1;
+        const ex = lx / len, ey = wy1 / len, ez = lz / len;
+        const fwy = -sinP, fwz0 = -cosP;
+        const fwx = fwz0 * sinVY, fwz = fwz0 * cosVY;
+        const flx = fwx * cosM + fwz * sinM;
+        const flz = -fwx * sinM + fwz * cosM;
+        const chordLen = Math.max(0.08, -2.0 * (ex * flx + ey * fwy + ez * flz));
+        const ox = ex + flx * chordLen, oy = ey + fwy * chordLen, oz = ez + flz * chordLen;
+        const oL = Math.hypot(ox, oy, oz) || 1;
         return {
           isMoon: true,
           moonIndex: m.index,
           dmgKey: `${state.body}::moon_${m.index}`,
-          ex: lx / len,
-          ey: wy1 / len,
-          ez: lz / len,
+          ex,
+          ey,
+          ez,
+          chordLen,
+          exitEx: ox / oL,
+          exitEy: oy / oL,
+          exitEz: oz / oL,
           bufX: px,
           bufY: py,
         };
@@ -588,7 +601,7 @@ export class WeaponsEngine {
       nx = dx / pR;
       ny = dy / pR;
       const rSq = nx * nx + ny * ny;
-      if (rSq > 1.08) return null;
+      if (rSq > 1.02 || zAtClick <= -9.0) return null;
       nz = Math.sqrt(Math.max(0.02, 1 - Math.min(1, rSq)));
     }
 
@@ -606,14 +619,31 @@ export class WeaponsEngine {
     const ex = ex0 * cosS + wz * sinS;
     const ez = -ex0 * sinS + wz * cosS;
     const len = Math.hypot(ex, ey, ez) || 1;
+    const hx = ex / len, hy = ey / len, hz = ez / len;
+
+    // Geometric exit point along camera ray through planet/edge (so edge cuts & through-holes appear on the back side)
+    const fwy = -sinP, fwz0 = -cosP;
+    const fwx = fwz0 * sinVY, fwz = fwz0 * cosVY;
+    const fex0 = fwx * cosT - fwy * sinT;
+    const fey = fwx * sinT + fwy * cosT;
+    const fex = fex0 * cosS + fwz * sinS;
+    const fez = -fex0 * sinS + fwz * cosS;
+    const chordLen = Math.max(0.08, -2.0 * (hx * fex + hy * fey + hz * fez));
+    const ox = hx + fex * chordLen, oy = hy + fey * chordLen, oz = hz + fez * chordLen;
+    const oL = Math.hypot(ox, oy, oz) || 1;
+
     return {
       isMoon: false,
       moonIndex: -1,
       dmgKey: state.body,
-      ex: ex / len,
-      ey: ey / len,
-      ez: ez / len,
+      ex: hx,
+      ey: hy,
+      ez: hz,
       hitDist,
+      chordLen,
+      exitEx: ox / oL,
+      exitEy: oy / oL,
+      exitEz: oz / oL,
       bufX: px,
       bufY: py,
     };
@@ -843,7 +873,7 @@ export class WeaponsEngine {
     const hit = this.screenToPlanetHit(clientX, clientY, renderer, state, settings);
     if (!hit) return false;
 
-    const { ex, ey, ez, isMoon, moonIndex, dmgKey, hitDist = 1.0 } = hit;
+    const { ex, ey, ez, isMoon, moonIndex, dmgKey, hitDist = 1.0, chordLen = 2.0, exitEx = -ex, exitEy = -ey, exitEz = -ez } = hit;
     const bodyId = state.body;
     const bClass = isMoon ? 'terra' : getBodyClass(bodyId);
     const wSize = clamp(settings.weaponSize ?? 1.0, 0.4, 3.0);
@@ -959,11 +989,13 @@ export class WeaponsEngine {
         crackRad: (bClass === 'gas' ? 0.21 : 0.12) * wSize,
         meltFreeze: true,
       });
-      // When excavation nears planet chord core (> 4.1), burn an exit tunnel out the opposite hemisphere!
-      if (!isSubstep && bClass !== 'gas' && bodyId !== 'ex_torus' && centerBurn >= 4.1) {
-        this.stampCrater(dmgKey, -ex, -ey, -ez, {
-          rad: (isMoon ? 0.12 : 0.088) * wSize,
-          burnAdd: 0.26 * wPower,
+      // When excavation pierces the chord along the beam (including thin planet edges OR center core!), burn matching exit hole on the far side!
+      const isSphereBody = isMoon || getCustomSpinMul(bodyId) === null;
+      const exitThresh = isSphereBody ? Math.max(0.65, chordLen / 0.34 - 0.55) : 4.1;
+      if (!isSubstep && bClass !== 'gas' && bodyId !== 'ex_torus' && centerBurn >= exitThresh) {
+        this.stampCrater(dmgKey, exitEx, exitEy, exitEz, {
+          rad: (isMoon ? 0.12 : 0.095) * wSize,
+          burnAdd: Math.max(0.32 * wPower, centerBurn * 0.60),
           deepStep: 1.55 * drillDt * wPower,
           maxBurn: 24.0,
           heatAdd: 0.98,
@@ -992,7 +1024,10 @@ export class WeaponsEngine {
     }
 
     if (weaponId === 'meteor') {
-      this.projectiles.push({ kind: 'meteor', bodyId, dmgKey, moonIndex, isMoon, sizeMul: wSize, powerMul: wPower, ex, ey, ez, hitDist, dist: 2.95, speed: 4.7 * wSpeed, seed: Math.random() * 10 });
+      this.projectiles.push({
+        kind: 'meteor', bodyId, dmgKey, moonIndex, isMoon, sizeMul: wSize, powerMul: wPower,
+        ex, ey, ez, hitDist, chordLen, exitEx, exitEy, exitEz, dist: 2.95, speed: 4.7 * wSpeed, seed: Math.random() * 10
+      });
       this.audio.playLaunch('meteor');
       return true;
     }
@@ -1001,7 +1036,10 @@ export class WeaponsEngine {
   }
 
   detonate(proj) {
-    const { bodyId, dmgKey, moonIndex = -1, isMoon = false, ex, ey, ez, hitDist = 1.0, sizeMul = 1.0, powerMul = 1.0 } = proj;
+    const {
+      bodyId, dmgKey, moonIndex = -1, isMoon = false, ex, ey, ez, hitDist = 1.0,
+      sizeMul = 1.0, powerMul = 1.0, chordLen = 2.0, exitEx = -ex, exitEy = -ey, exitEz = -ez
+    } = proj;
     const bClass = isMoon ? 'terra' : getBodyClass(bodyId);
     const targetKey = dmgKey || bodyId;
 
@@ -1023,7 +1061,7 @@ export class WeaponsEngine {
 
     const sparkKind = bClass === 'crystal' ? 'crystal' : bClass === 'persephone' ? 'persephone' : bClass === 'machine' ? 'spark' : 'meteor';
 
-    this.stampCrater(targetKey, ex, ey, ez, {
+    const centerBurn = this.stampCrater(targetKey, ex, ey, ez, {
       rad: (isMoon ? 0.46 : 0.31) * sizeMul,
       burnAdd: 1.05 * powerMul,
       maxBurn: 24.0,
@@ -1031,6 +1069,15 @@ export class WeaponsEngine {
       crackRad: (isMoon ? 0.72 : 0.52) * sizeMul,
       meltFreeze: true,
     });
+    if (bClass !== 'gas' && bodyId !== 'ex_torus' && (isMoon || getCustomSpinMul(bodyId) === null) && centerBurn * 0.34 >= chordLen) {
+      this.stampCrater(targetKey, exitEx, exitEy, exitEz, {
+        rad: (isMoon ? 0.36 : 0.24) * sizeMul,
+        burnAdd: centerBurn * 0.92,
+        maxBurn: 24.0,
+        heatAdd: 0.92,
+        meltFreeze: true,
+      });
+    }
     this.shockwaves.push({ ex, ey, ez, hitDist, moonIndex, radius: 0.05, maxRadius: 0.72 * sizeMul, age: 0, life: 0.68, col: shockCol });
     this.shockwaves.push({ ex, ey, ez, hitDist, moonIndex, radius: 0.02, maxRadius: 0.44 * sizeMul, age: 0, life: 0.48, col: [255, 148, 52] });
     this.spawnSparks(ex * hitDist, ey * hitDist, ez * hitDist, Math.round(44 * Math.min(1.6, 0.6 + 0.4 * sizeMul)), sparkKind, moonIndex);

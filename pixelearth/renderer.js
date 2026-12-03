@@ -305,6 +305,7 @@ export class EarthRenderer {
     this.bh = 0;
     this.imageData = null;
     this.u32 = null;
+    this.bgU32 = null;
     this.zBuf = null; // Stores focused-unit depth for exact occlusion across planet, rings, and moons
     this.customPosBuf = null; // Stores Planet-Local (hx, hy, hz) per pixel for custom 3D raycasted bodies
     this.lastMoonHits = [];
@@ -398,6 +399,7 @@ export class EarthRenderer {
       this.ctx.imageSmoothingEnabled = false;
       this.imageData = this.ctx.createImageData(bw, bh);
       this.u32 = new Uint32Array(this.imageData.data.buffer);
+      this.bgU32 = new Uint32Array(bw * bh);
       this.zBuf = new Float32Array(bw * bh);
     }
   }
@@ -1739,7 +1741,7 @@ export class EarthRenderer {
   }
 
   applyPlanetDamagePass(dmg, bClass, shieldFlash, pal, settings, pCx, pCy, pR, pFz, pDepthScale, cosVY, sinVY, cosP, sinP, cosT, sinT, cosS, sinS, sunEx, sunEy, sunEz, isMoon = false, isCustom = false, bodyId = '') {
-    const { bw, bh, u32, zBuf } = this;
+    const { bw, bh, u32, bgU32, zBuf } = this;
     const { burn, heat, freeze, crack } = dmg;
     const rPx = isCustom ? Math.ceil(pR * 1.28) : Math.ceil(pR + 2);
     const minX = Math.max(0, Math.floor(pCx - rPx));
@@ -1751,8 +1753,9 @@ export class EarthRenderer {
     const isFluid = bClass === 'gas' || bClass === 'ghost';
     const hasShield = bClass === 'machine' && shieldFlash > 0.04;
     const cp = isCustom ? this.customPosBuf : null;
+    const useParallax = Boolean(settings.parallaxDamage) && !isCustom && !isFluid;
 
-    const toLocalVec = (vx, vy, vz) => {
+    const toLocalVec = useParallax ? (vx, vy, vz) => {
       const wy1 = vy * cosP + vz * sinP;
       const wz1 = -vy * sinP + vz * cosP;
       const wx = vx * cosVY + wz1 * sinVY;
@@ -1761,12 +1764,12 @@ export class EarthRenderer {
       const ex0 = wx * cosT - wy * sinT;
       const ey0 = wx * sinT + wy * cosT;
       return [ex0 * cosS + wz * sinS, ey0, -ex0 * sinS + wz * cosS];
-    };
-    const [vRx, vRy, vRz] = toLocalVec(1, 0, 0);
-    const [vUx, vUy, vUz] = toLocalVec(0, 1, 0);
-    const [vFx, vFy, vFz] = toLocalVec(0, 0, -1);
+    } : null;
+    const [vRx, vRy, vRz] = useParallax ? toLocalVec(1, 0, 0) : [1, 0, 0];
+    const [vUx, vUy, vUz] = useParallax ? toLocalVec(0, 1, 0) : [0, 1, 0];
+    const [vFx, vFy, vFz] = useParallax ? toLocalVec(0, 0, -1) : [0, 0, -1];
 
-    const sampleBurn = (dx0, dy0, dz0) => {
+    const sampleBurn = useParallax ? (dx0, dy0, dz0) => {
       const latR = Math.asin(clamp(dy0, -1, 1));
       const lonR = Math.atan2(dx0, dz0);
       const fx = (((lonR / (Math.PI * 2) + 0.5) * DMG_W - 0.5) % DMG_W + DMG_W) % DMG_W;
@@ -1778,7 +1781,7 @@ export class EarthRenderer {
       const b0 = burn[r0 + x0] * (1 - tx) + burn[r0 + x1] * tx;
       const b1 = burn[r1 + x0] * (1 - tx) + burn[r1 + x1] * tx;
       return b0 * (1 - ty) + b1 * ty;
-    };
+    } : null;
 
     for (let py = minY; py <= maxY; py++) {
       const dy = -(py + 0.5 - pCy);
@@ -1861,17 +1864,14 @@ export class EarthRenderer {
           continue;
         }
 
-        // Continuous 3D chord-depth raymarch (gives straight-on holes true inward perspective cliff walls & parallax!)
+        // Continuous 3D chord-depth excavation & multi-strata planetary interior breakthrough
         const chord = isCustom
           ? Math.max(0.45, (bodyId === 'ex_torus' ? 1.15 : bodyId === 'ex_cube' ? 1.55 : 0.72) * (0.45 + 0.55 * nz))
           : Math.max(0.06, 2.0 * nz);
         let excavDepth = bVal * 0.34;
-        let hitX = ex * Math.max(0.15, 1.0 - Math.min(0.85, excavDepth));
-        let hitY = ey * Math.max(0.15, 1.0 - Math.min(0.85, excavDepth));
-        let hitZ = ez * Math.max(0.15, 1.0 - Math.min(0.85, excavDepth));
         let pitShadow = 1.0;
 
-        if (!isCustom && !isFluid && bVal >= 0.08 && fVal <= bVal * 0.82) {
+        if (useParallax && bVal >= 0.08 && fVal <= bVal * 0.82) {
           let rdx = vRx * (nx * 0.32) + vUx * (ny * 0.32) + vFx;
           let rdy = vRy * (nx * 0.32) + vUy * (ny * 0.32) + vFy;
           let rdz = vRz * (nx * 0.32) + vUz * (ny * 0.32) + vFz;
@@ -1896,11 +1896,8 @@ export class EarthRenderer {
               curSx = px3 / pr; curSy = py3 / pr; curSz = pz3 / pr;
             }
             const wallCut = sampleBurn(curSx, curSy, curSz) * 0.34;
-            const isSolid = t <= halfChord
-              ? (t >= wallCut)
-              : (excavDepth < chord && (chord - t) >= wallCut);
+            const isSolid = t <= halfChord ? (t >= wallCut) : (excavDepth < chord && (chord - t) >= wallCut);
             if (isSolid) {
-              // Midpoint bisection refinement for razor-sharp curved crater cliff walls
               const tMid = t - dt * 0.5;
               const mx3 = ex + rdx * tMid, my3 = ey + rdy * tMid, mz3 = ez + rdz * tMid;
               const mr = Math.hypot(mx3, my3, mz3);
@@ -1908,15 +1905,11 @@ export class EarthRenderer {
               const msy = mr >= 0.04 ? my3 / mr : curSy;
               const msz = mr >= 0.04 ? mz3 / mr : curSz;
               const midCut = sampleBurn(msx, msy, msz) * 0.34;
-              const midSolid = tMid <= halfChord
-                ? (tMid >= midCut)
-                : (excavDepth < chord && (chord - tMid) >= midCut);
+              const midSolid = tMid <= halfChord ? (tMid >= midCut) : (excavDepth < chord && (chord - tMid) >= midCut);
               if (midSolid) {
-                hitT = tMid;
-                hitEx = msx; hitEy = msy; hitEz = msz;
+                hitT = tMid; hitEx = msx; hitEy = msy; hitEz = msz;
               } else {
-                hitT = t;
-                hitEx = curSx; hitEy = curSy; hitEz = curSz;
+                hitT = t; hitEx = curSx; hitEy = curSy; hitEz = curSz;
               }
               break;
             }
@@ -1925,9 +1918,6 @@ export class EarthRenderer {
           if (hitT >= 0) {
             excavDepth = hitT;
             ex = hitEx; ey = hitEy; ez = hitEz;
-            hitX = ex * Math.max(0.08, 1.0 - Math.min(0.92, hitT));
-            hitY = ey * Math.max(0.08, 1.0 - Math.min(0.92, hitT));
-            hitZ = ez * Math.max(0.08, 1.0 - Math.min(0.92, hitT));
             const hLat = Math.asin(clamp(ey, -1, 1));
             const hLon = Math.atan2(ex, ez);
             texX = ((Math.floor((hLon / (Math.PI * 2) + 0.5) * DMG_W) % DMG_W) + DMG_W) % DMG_W;
@@ -1937,23 +1927,22 @@ export class EarthRenderer {
             hVal = heat[dIdx];
             fVal = freeze[dIdx];
             cVal = crack[dIdx];
-
-            // 3D directional cast shadow inside the pit from overhanging rim walls
             if (settings.lighting && hitT > 0.06) {
+              const hx = ex * Math.max(0.08, 1.0 - Math.min(0.92, hitT));
+              const hy = ey * Math.max(0.08, 1.0 - Math.min(0.92, hitT));
+              const hz = ez * Math.max(0.08, 1.0 - Math.min(0.92, hitT));
               for (let ss = 1; ss <= 3; ss++) {
                 const sd = ss * 0.11;
-                const qx = hitX + sunEx * sd;
-                const qy = hitY + sunEy * sd;
-                const qz = hitZ + sunEz * sd;
+                const qx = hx + sunEx * sd, qy = hy + sunEy * sd, qz = hz + sunEz * sd;
                 const qr = Math.hypot(qx, qy, qz);
                 if (qr < 0.995 && (1.0 - qr) > sampleBurn(qx / qr, qy / qr, qz / qr) * 0.34 + 0.014) {
-                  pitShadow = 0.24;
+                  pitShadow = 0.28;
                   break;
                 }
               }
             }
           } else if (excavDepth >= chord) {
-            u32[rowOff + px] = packABGR(pal.spaceBg[0], pal.spaceBg[1], pal.spaceBg[2]);
+            u32[rowOff + px] = bgU32 ? bgU32[rowOff + px] : packABGR(pal.spaceBg[0], pal.spaceBg[1], pal.spaceBg[2]);
             zBuf[rowOff + px] = -99;
             continue;
           }
@@ -1961,7 +1950,7 @@ export class EarthRenderer {
 
         const holeCarve = !isFluid && excavDepth >= chord;
         if (holeCarve) {
-          u32[rowOff + px] = packABGR(pal.spaceBg[0], pal.spaceBg[1], pal.spaceBg[2]);
+          u32[rowOff + px] = bgU32 ? bgU32[rowOff + px] : packABGR(pal.spaceBg[0], pal.spaceBg[1], pal.spaceBg[2]);
           zBuf[rowOff + px] = -99;
           continue;
         }
@@ -2143,12 +2132,12 @@ export class EarthRenderer {
             isEmissive = true;
             dmgMix = 0.94;
           } else if (bVal > 0.12 || cVal > 0.18) {
-            // Stepped 3D surface crater & stratified cliff walls descending into upper mantle
-            const terrace = Math.floor(Math.min(3.5, bVal) * 4) / 4;
+            // Stepped 3D surface crater & fractured upper mantle basalt terraces
+            const terrace = Math.floor(Math.min(3.2, bVal) * 4) / 4;
             const depthDarken = terrace * 14;
             const ejectaBoost = bVal < 0.28 && wallSlope > 0.04 ? 14 : 0;
-            const strata = (wallSlope > 0.14 && ((Math.floor(excavDepth * 18) & 1) === 1)) ? 0.82 : 1.0;
-            const tone = clamp((62 - depthDarken + ejectaBoost + pitSlope * 155 + (texHash(texX, texY) - 0.5) * 16) * strata, 8, 162);
+            const strata = (useParallax && wallSlope > 0.14 && ((Math.floor(excavDepth * 18) & 1) === 1)) ? 0.84 : 1.0;
+            const tone = clamp((56 - depthDarken + ejectaBoost + pitSlope * 145 + (texHash(texX, texY) - 0.5) * 16) * strata, 8, 156);
             cr = tone;
             cg = Math.round(tone * (excavDepth >= 0.20 ? 0.72 : 0.84));
             cb = Math.round(tone * (excavDepth >= 0.20 ? 0.66 : 0.80));
@@ -2165,22 +2154,14 @@ export class EarthRenderer {
           }
         }
 
-        if (!isEmissive) {
-          const depthAO = bVal > 0.12 ? clamp(1.0 - excavDepth * 0.58, 0.24, 1.0) : 1.0;
-          const wallShade = isCustom && excavDepth > 0.14 && slopeDot < -0.10 ? 0.38 : pitShadow;
-          if (settings.lighting) {
-            const effNdotL = clamp(ndotl + slopeDot * 2.4 + bayer * (0.9 / bands), -0.35, 1.15);
-            const litQ = Math.round(clamp(effNdotL + 0.14, 0, 1) * bands) / bands;
-            const lit = clamp((0.08 + litQ * 0.92) * wallShade * depthAO, 0.05, 1.0);
-            cr = Math.round(pal.nightTint[0] + (cr - pal.nightTint[0]) * lit);
-            cg = Math.round(pal.nightTint[1] + (cg - pal.nightTint[1]) * lit);
-            cb = Math.round(pal.nightTint[2] + (cb - pal.nightTint[2]) * lit);
-          } else if (wallShade * depthAO < 0.98) {
-            const k = wallShade * depthAO;
-            cr = Math.round(cr * k);
-            cg = Math.round(cg * k);
-            cb = Math.round(cb * k);
-          }
+        if (!isEmissive && settings.lighting) {
+          const effNdotL = clamp(ndotl + slopeDot * 2.4 + bayer * (0.9 / bands), -0.35, 1.15);
+          const litQ = Math.round(clamp(effNdotL + 0.14, 0, 1) * bands) / bands;
+          const depthAO = useParallax && bVal > 0.12 ? clamp(1.0 - excavDepth * 0.45, 0.34, 1.0) : 1.0;
+          const lit = clamp((0.08 + litQ * 0.92) * pitShadow * depthAO, 0.06, 1.0);
+          cr = Math.round(pal.nightTint[0] + (cr - pal.nightTint[0]) * lit);
+          cg = Math.round(pal.nightTint[1] + (cg - pal.nightTint[1]) * lit);
+          cb = Math.round(pal.nightTint[2] + (cb - pal.nightTint[2]) * lit);
         }
 
         r = Math.round(r + (cr - r) * dmgMix);
@@ -2378,8 +2359,9 @@ export class EarthRenderer {
     const sunEz = -sx0 * sinS + sunWz * cosS;
     const sunEy = sy0;
 
-    // 2. Render 3D Parallax Starfield in World Space
+    // 2. Render 3D Parallax Starfield in World Space & snapshot pure starry background for carved through-holes
     this.drawStars(pal, settings, cosVY, sinVY, cosP, sinP, state.time);
+    if (this.bgU32) this.bgU32.set(u32);
 
     // 2b. Unified 3D Camera Target & Magnification (Host Planet OR Clicked Moon Focus!)
     const camDist = 4.6;

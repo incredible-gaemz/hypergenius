@@ -82,6 +82,7 @@ const DEFAULT_SETTINGS = {
   weaponSize: 1.0,
   weaponStrength: 1.0,
   weaponSpeed: 1.0,
+  parallaxDamage: false,
 };
 
 function loadSettings() {
@@ -464,6 +465,7 @@ if (weaponsSliders) {
   createSlider(weaponsSliders, { key: 'weaponSize', label: 'Size', min: 0.5, max: 2.5, step: 0.1, format: (v) => `${v.toFixed(1)}x` });
   createSlider(weaponsSliders, { key: 'weaponStrength', label: 'Power', min: 0.5, max: 3.0, step: 0.1, format: (v) => `${v.toFixed(1)}x` });
   createSlider(weaponsSliders, { key: 'weaponSpeed', label: 'Speed', min: 0.5, max: 2.5, step: 0.1, format: (v) => `${v.toFixed(1)}x` });
+  createToggle(weaponsSliders, 'parallaxDamage', 'Parallax');
 }
 
 // Tab 1: Body
