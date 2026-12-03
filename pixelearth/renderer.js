@@ -12,13 +12,13 @@ import {
   MAP_W,
 } from './earthData.js';
 import { AC_H, AC_W } from './alphaCenData.js';
-import { EX_H, EX_W } from './extraSystemsData.js';
+import { EX_H, EX_W } from './extraSystemsData.js?v=ow2';
 import { JUPITER_H, JUPITER_W } from './jupiterData.js';
 import { MARS_H, MARS_W } from './marsData.js';
 import { MERCURY_H, MERCURY_W } from './mercuryData.js';
 import { getMoonTexture, MOON_H, MOON_W } from './moonData.js';
 import { NEPTUNE_H, NEPTUNE_W } from './neptuneData.js';
-import { PALETTES, PALETTE_BY_ID } from './palettes.js';
+import { PALETTES, PALETTE_BY_ID } from './palettes.js?v=ow2';
 import { PLUTO_H, PLUTO_W } from './plutoData.js';
 import { SATURN_H, SATURN_W } from './saturnData.js';
 import { SUN_H, SUN_W } from './sunData.js';
@@ -110,6 +110,30 @@ export function getMoonsForBody(bodyId, pal = PALETTE_BY_ID.normal) {
     return [{
       name: 'Edmunds I', dist: 1.80, speed: 0.86, phase: 0.45, incl: 0.22, node: 0.8,
       rFrac: 0.17, light: [218, 204, 192], dark: [126, 98, 82], seed: 27.4, kind: 'cratered',
+    }];
+  }
+  if (bodyId === 'ow_ember') {
+    return [{
+      name: 'Ash Twin', dist: 1.56, speed: 1.15, phase: 0.3, incl: 0.12, node: 0.4,
+      rFrac: 0.34, light: [242, 198, 108], dark: [158, 112, 48], seed: 42.1, kind: 'titan',
+    }];
+  }
+  if (bodyId === 'ow_hearth') {
+    return [{
+      name: 'Attlerock', dist: 1.78, speed: 0.96, phase: 0.5, incl: 0.18, node: 0.9,
+      rFrac: 0.18, light: [194, 198, 206], dark: [92, 98, 112], seed: 42.3, kind: 'cratered',
+    }];
+  }
+  if (bodyId === 'ow_brittle') {
+    return [{
+      name: "Hollow's Lantern", dist: 1.82, speed: 1.38, phase: 1.1, incl: -0.24, node: 1.4,
+      rFrac: 0.21, light: [106, 84, 72], dark: [42, 34, 34], hot: [255, 138, 36], seed: 42.5, kind: 'io',
+    }];
+  }
+  if (bodyId === 'ow_giants') {
+    return [{
+      name: 'Quantum Moon', dist: 2.15, speed: 0.84, phase: 2.2, incl: 0.28, node: 2.1,
+      rFrac: 0.14, light: [194, 184, 214], dark: [78, 70, 104], seed: 42.7, kind: 'europa',
     }];
   }
   return null;
@@ -2273,6 +2297,12 @@ export class EarthRenderer {
     const isGhost = activeBody === 'ex_ghost' && Boolean(exMap);
     const isMiller = activeBody === 'garg_miller' && Boolean(exMap);
     const isMann = activeBody === 'garg_mann' && Boolean(exMap);
+    const isOwSun = activeBody === 'ow_sun' && Boolean(exMap);
+    const isOwEmber = activeBody === 'ow_ember' && Boolean(exMap);
+    const isOwHearth = activeBody === 'ow_hearth' && Boolean(exMap);
+    const isOwBrittle = activeBody === 'ow_brittle' && Boolean(exMap);
+    const isOwGiants = activeBody === 'ow_giants' && Boolean(exMap);
+    const isOwBramble = activeBody === 'ow_bramble' && Boolean(exMap);
 
     let starCfg = isSun ? {
       map: sunMap, W: SUN_W, H: SUN_H, atmosFrac: 0.56, loopH: 0.07, promGain: 0.95,
@@ -2294,6 +2324,10 @@ export class EarthRenderer {
       map: exMap, W: EX_W, H: EX_H, atmosFrac: 0.64, loopH: 0.11, promGain: 1.12,
       freq1: 7.4, freq2: 16.0, spotCut: 0.66, penCut: 0.28, limbPow: 0.48,
       core: pal.adrStarCore, bright: pal.adrStarBright, mid: pal.adrStarBlue, rim: pal.adrStarRim, spot: pal.adrStarSpot, corona: pal.adrStarCorona,
+    } : isOwSun ? {
+      map: exMap, W: EX_W, H: EX_H, atmosFrac: 0.62, loopH: 0.09, promGain: 1.06,
+      freq1: 6.2, freq2: 13.8, spotCut: 0.64, penCut: 0.26, limbPow: 0.54,
+      core: pal.owStarCore, bright: pal.owStarBright, mid: pal.owStarOrange, rim: pal.owStarRim, spot: pal.sunSpot, corona: pal.owStarCorona,
     } : null;
 
     const starSt = (weapons && starCfg) ? weapons.getStarState(state.body, false) : null;
@@ -2486,14 +2520,14 @@ export class EarthRenderer {
     const isCustomShape = isBlackHole || starRemnantBH || isCooper || isRingworld || isStarworld || isCube || isTorus;
     // Sphere bounding circle (Mercury/T1h/k186b/k186e airless; stars wide corona; planets atmosphere limb)
     const hasAtmos = !isMercury && !isT1h && !isCustomShape && activeBody !== 'k186_b' && activeBody !== 'k186_e' && settings.atmos;
-    const baseAtmosFrac = starCfg ? starCfg.atmosFrac : isVenus ? (settings.venusClouds ? 0.075 : 0.04) : isT1b ? 0.055 : isT1c ? 0.048 : isT1d ? 0.052 : isT1e ? 0.064 : isT1f ? 0.055 : isT1g ? 0.045 : bandExCfg ? 0.058 : isAdranos ? 0.055 : isMachine ? 0.062 : isPersephone ? 0.068 : isNyx ? 0.052 : isGhost ? 0.095 : isMiller ? 0.064 : isMann ? 0.062 : terraExCfg ? 0.062 : craterExCfg ? 0.036 : isMars ? 0.042 : isJupiter ? 0.052 : isSaturn ? 0.05 : isUranus ? 0.055 : isNeptune ? 0.06 : isPluto ? 0.045 : 0.06;
+    const baseAtmosFrac = starCfg ? starCfg.atmosFrac : isVenus ? (settings.venusClouds ? 0.075 : 0.04) : isT1b ? 0.055 : isT1c ? 0.048 : isT1d ? 0.052 : isT1e ? 0.064 : isT1f ? 0.055 : isT1g ? 0.045 : bandExCfg ? 0.058 : isAdranos ? 0.055 : isMachine ? 0.062 : isPersephone ? 0.068 : isNyx ? 0.052 : isGhost ? 0.095 : isMiller ? 0.064 : isMann ? 0.062 : isOwEmber ? 0.048 : isOwHearth ? 0.064 : isOwBrittle ? 0.058 : isOwGiants ? 0.072 : isOwBramble ? 0.054 : terraExCfg ? 0.062 : craterExCfg ? 0.036 : isMars ? 0.042 : isJupiter ? 0.052 : isSaturn ? 0.05 : isUranus ? 0.055 : isNeptune ? 0.06 : isPluto ? 0.045 : 0.06;
     const atmosDmgScale = (starCfg || !activeDmg || !activeDmg.hasAny)
       ? 1.0
       : (globalFreeze > globalBurn
         ? 1.0 + globalFreeze * 0.34
         : clamp(1.0 - Math.max(0, dmgFrac - 0.25) * 0.62 + globalHeat * 0.55, 0.34, 1.48));
     const atmosPad = hasAtmos ? Math.max(2, Math.round(pR * baseAtmosFrac * atmosDmgScale)) : 0;
-    let atmosColor = starCfg ? starCfg.corona : isT1b ? pal.t1AtmosHot : isT1c ? pal.t1cAtmos : isT1d ? pal.t1dAtmos : isT1e ? pal.t1eAtmos : isT1f ? pal.t1fAtmos : isT1g ? pal.t1fAtmos : bandExCfg ? bandExCfg.atmos : isAdranos ? pal.ignisAtmos : isMachine ? pal.machAtmos : isPersephone ? pal.persAtmos : isNyx ? pal.nyxAtmos : isGhost ? pal.ghostAtmos : isMiller ? pal.millerAtmos : isMann ? pal.mannAtmos : terraExCfg ? terraExCfg.atmos : craterExCfg ? pal.k186dAtmos : isVenus ? pal.venusAtmos : isMars ? pal.marsAtmos : isJupiter ? pal.jupAtmos : isSaturn ? pal.satAtmos : isUranus ? pal.uraAtmos : isNeptune ? pal.nepAtmos : isPluto ? pal.pluAtmos : pal.atmos;
+    let atmosColor = starCfg ? starCfg.corona : isT1b ? pal.t1AtmosHot : isT1c ? pal.t1cAtmos : isT1d ? pal.t1dAtmos : isT1e ? pal.t1eAtmos : isT1f ? pal.t1fAtmos : isT1g ? pal.t1fAtmos : bandExCfg ? bandExCfg.atmos : isAdranos ? pal.ignisAtmos : isMachine ? pal.machAtmos : isPersephone ? pal.persAtmos : isNyx ? pal.nyxAtmos : isGhost ? pal.ghostAtmos : isMiller ? pal.millerAtmos : isMann ? pal.mannAtmos : isOwEmber ? pal.emberAtmos : isOwHearth ? pal.hearthAtmos : isOwBrittle ? pal.brittleAtmos : isOwGiants ? pal.giantsAtmos : isOwBramble ? pal.brambleAtmos : terraExCfg ? terraExCfg.atmos : craterExCfg ? pal.k186dAtmos : isVenus ? pal.venusAtmos : isMars ? pal.marsAtmos : isJupiter ? pal.jupAtmos : isSaturn ? pal.satAtmos : isUranus ? pal.uraAtmos : isNeptune ? pal.nepAtmos : isPluto ? pal.pluAtmos : pal.atmos;
     if (!starCfg && activeDmg && activeDmg.hasAny) {
       if (globalFreeze > globalBurn && globalFreeze > 0.03) {
         atmosColor = mixRgb(atmosColor, [196, 244, 255], clamp(globalFreeze * 2.4, 0, 0.88));
@@ -4158,6 +4192,225 @@ export class EarthRenderer {
             r = Math.round(pal.nightTint[0] + (r - pal.nightTint[0]) * sLit);
             g = Math.round(pal.nightTint[1] + (g - pal.nightTint[1]) * sLit);
             bl = Math.round(pal.nightTint[2] + (bl - pal.nightTint[2]) * sLit);
+          }
+          u32[rowOff + px] = packABGR(r, g, bl);
+          continue;
+        }
+
+        if (isOwEmber) {
+          const u = (lonRad / (Math.PI * 2) + 0.5) * EX_W;
+          const v = (0.5 - latRad / Math.PI) * EX_H;
+          const texX = ((Math.floor(u) % EX_W) + EX_W) % EX_W;
+          const texY = clamp(Math.floor(v), 0, EX_H - 1);
+          const texIdx = texY * EX_W + texX;
+          const eV = exMap.elev[texIdx];
+          const cV = exMap.canyon[texIdx];
+          const gV = exMap.glow[texIdx];
+          const base = cV > 0.42
+            ? pal.emberSand
+            : eV > 0.65
+              ? pal.emberHigh
+              : eV > 0.36
+                ? pal.emberRock
+                : pal.emberShade;
+          let r = base[0], g = base[1], bl = base[2];
+          if (gV > 0.25 && (!settings.lighting || ndotl < 0.28)) {
+            r = Math.round(r + (pal.emberGlow[0] - r) * gV * 0.78);
+            g = Math.round(g + (pal.emberGlow[1] - g) * gV * 0.78);
+            bl = Math.round(bl + (pal.emberGlow[2] - bl) * gV * 0.78);
+          } else {
+            const dEdX = exMap.elev[texY * EX_W + ((texX + 2) % EX_W)] - exMap.elev[texY * EX_W + ((texX - 2 + EX_W) % EX_W)];
+            const dEdY = exMap.elev[Math.max(0, texY - 2) * EX_W + texX] - exMap.elev[Math.min(EX_H - 1, texY + 2) * EX_W + texX];
+            const hLen = Math.hypot(ex, ez) || 1;
+            const slope = -(dEdX * ((sunEx * ez - sunEz * ex) / hLen) * 0.85 + dEdY * sunEy * 0.75);
+            const shift = settings.lighting ? clamp(slope * 155, -32, 32) : 0;
+            r = clamp(r + shift, 0, 255); g = clamp(g + shift, 0, 255); bl = clamp(bl + shift, 0, 255);
+            if (settings.lighting) {
+              const litQ = clamp(Math.round((clamp((ndotl + 0.06) * 1.12, 0, 1) + (settings.dither ? bayer * (1.1 / bands) : 0)) * bands) / bands, 0, 1);
+              const sLit = 0.04 + litQ * 0.96;
+              r = Math.round(pal.nightTint[0] + (r - pal.nightTint[0]) * sLit);
+              g = Math.round(pal.nightTint[1] + (g - pal.nightTint[1]) * sLit);
+              bl = Math.round(pal.nightTint[2] + (bl - pal.nightTint[2]) * sLit);
+            }
+          }
+          if (settings.grid) {
+            const gRgb = mixGridColor(r, g, bl, latRad, lonRad, latDeg, pal.gridColor, 0.52, 0.28);
+            if (gRgb) [r, g, bl] = gRgb;
+          }
+          u32[rowOff + px] = packABGR(r, g, bl);
+          continue;
+        }
+
+        if (isOwHearth) {
+          const u = (lonRad / (Math.PI * 2) + 0.5) * EX_W;
+          const v = (0.5 - latRad / Math.PI) * EX_H;
+          const texX = ((Math.floor(u) % EX_W) + EX_W) % EX_W;
+          const texY = clamp(Math.floor(v), 0, EX_H - 1);
+          const texIdx = texY * EX_W + texX;
+          const hElev = exMap.elev[texIdx];
+          const hLand = exMap.land[texIdx];
+          const hIce = exMap.ice[texIdx];
+          const hGey = exMap.geyser[texIdx];
+          const hGlow = exMap.glow[texIdx];
+
+          let base;
+          if (settings.iceCaps && hIce) base = pal.hearthIce;
+          else if (hGey > 0.35) base = pal.hearthShallow;
+          else if (hLand) base = hElev > 0.68 ? pal.hearthSoil : pal.hearthPine;
+          else base = (hElev - seaShift) > 0.23 ? pal.hearthShallow : pal.hearthOcean;
+
+          let r = base[0], g = base[1], bl = base[2];
+          let cloudDensity = 0;
+          if (settings.clouds && settings.cloudCover > 0) {
+            const cxp = ex * cloudCos + ez * cloudSin;
+            const czp = -ex * cloudSin + ez * cloudCos;
+            const raw = fbmCloud3D(cxp * cloudScale, ey * cloudScale, czp * cloudScale, 2);
+            cloudDensity = clamp((raw - cloudThreshold) / 0.34, 0, 1);
+          }
+          if (settings.lighting) {
+            const litQ = clamp(Math.round((clamp((ndotl + 0.06) * 1.12, 0, 1) + (settings.dither ? bayer * (1.1 / bands) : 0)) * bands) / bands, 0, 1);
+            if (cloudDensity > 0.32) {
+              const cBase = cloudDensity > 0.60 ? pal.cloudLight : pal.cloudDark;
+              const cLit = 0.08 + litQ * 0.92;
+              r = Math.round(pal.nightTint[0] + (cBase[0] - pal.nightTint[0]) * cLit);
+              g = Math.round(pal.nightTint[1] + (cBase[1] - pal.nightTint[1]) * cLit);
+              bl = Math.round(pal.nightTint[2] + (cBase[2] - pal.nightTint[2]) * cLit);
+            } else {
+              const sLit = 0.04 + litQ * 0.96;
+              r = Math.round(pal.nightTint[0] + (r - pal.nightTint[0]) * sLit);
+              g = Math.round(pal.nightTint[1] + (g - pal.nightTint[1]) * sLit);
+              bl = Math.round(pal.nightTint[2] + (bl - pal.nightTint[2]) * sLit);
+              if (settings.cityLights && hGlow > 0.32 && ndotl < 0.14) {
+                const flick = 0.72 + 0.28 * Math.sin(solarT * 5.0 + texX * 0.7 + texY * 0.5);
+                const cf = clamp((-ndotl + 0.14) * 3.0 * hGlow * flick, 0, 1);
+                r = Math.round(r + (pal.hearthFire[0] - r) * cf);
+                g = Math.round(g + (pal.hearthFire[1] - g) * cf);
+                bl = Math.round(bl + (pal.hearthFire[2] - bl) * cf);
+              }
+            }
+          } else if (cloudDensity > 0.32) {
+            const cBase = cloudDensity > 0.60 ? pal.cloudLight : pal.cloudDark;
+            r = cBase[0]; g = cBase[1]; bl = cBase[2];
+          }
+          if (settings.grid) {
+            const gRgb = mixGridColor(r, g, bl, latRad, lonRad, latDeg, pal.gridColor, 0.52, 0.28);
+            if (gRgb) [r, g, bl] = gRgb;
+          }
+          u32[rowOff + px] = packABGR(r, g, bl);
+          continue;
+        }
+
+        if (isOwBrittle) {
+          const u = (lonRad / (Math.PI * 2) + 0.5) * EX_W;
+          const v = (0.5 - latRad / Math.PI) * EX_H;
+          const texX = ((Math.floor(u) % EX_W) + EX_W) % EX_W;
+          const texY = clamp(Math.floor(v), 0, EX_H - 1);
+          const texIdx = texY * EX_W + texX;
+          const bElev = exMap.elev[texIdx];
+          const bCrack = exMap.crack[texIdx];
+          const bIce = exMap.ice[texIdx];
+          let r, g, bl;
+          if (bCrack > 0.32) {
+            const pulse = 0.76 + 0.24 * Math.sin(solarT * 2.8 + lonRad * 3.0);
+            [r, g, bl] = (bCrack * pulse > 0.62) ? pal.brittleRift : pal.brittleCore;
+          } else {
+            const base = (settings.iceCaps && bIce > 0.45)
+              ? pal.brittleFrost
+              : bElev > 0.55
+                ? pal.brittleSlab
+                : pal.brittleBasalt;
+            [r, g, bl] = base;
+            if (settings.lighting) {
+              const litQ = clamp(Math.round((clamp((ndotl + 0.06) * 1.12, 0, 1) + (settings.dither ? bayer * (1.1 / bands) : 0)) * bands) / bands, 0, 1);
+              const sLit = 0.05 + litQ * 0.95;
+              r = Math.round(pal.nightTint[0] + (r - pal.nightTint[0]) * sLit);
+              g = Math.round(pal.nightTint[1] + (g - pal.nightTint[1]) * sLit);
+              bl = Math.round(pal.nightTint[2] + (bl - pal.nightTint[2]) * sLit);
+            }
+          }
+          if (settings.grid) {
+            const gRgb = mixGridColor(r, g, bl, latRad, lonRad, latDeg, pal.gridColor, 0.52, 0.28);
+            if (gRgb) [r, g, bl] = gRgb;
+          }
+          u32[rowOff + px] = packABGR(r, g, bl);
+          continue;
+        }
+
+        if (isOwGiants) {
+          const shearMag = ((settings.jupShear ?? 50) / 100) * 0.65;
+          const jetCurve = Math.cos(latRad * 7.0);
+          const uShift = lonRad + (state.cloudDrift - state.earthSpin * 0.12) * (0.38 + shearMag * jetCurve * 0.35);
+          const u = ((uShift / (Math.PI * 2) + 0.5) % 1 + 1) % 1 * EX_W;
+          const v = (0.5 - latRad / Math.PI) * EX_H;
+          const texX = Math.floor(u) % EX_W;
+          const texY = clamp(Math.floor(v), 0, EX_H - 1);
+          const texIdx = texY * EX_W + texX;
+          const bVal = clamp(exMap.band[texIdx] + (settings.dither ? bayer * 0.14 : 0), -1, 1);
+          const sVal = settings.jupiterStorms ? exMap.storm[texIdx] : 0;
+          const isl = exMap.island[texIdx];
+          const islIdx = texY * EX_W + (((Math.floor((lonRad / (Math.PI * 2) + 0.5) * EX_W) % EX_W) + EX_W) % EX_W);
+          const onIsland = exMap.island[islIdx] > 0.35 || isl > 0.72;
+          const base = onIsland
+            ? pal.giantsIsland
+            : sVal > 0.26
+              ? pal.giantsFoam
+              : bVal < -0.10
+                ? pal.giantsFoam
+                : bVal < 0.22
+                  ? pal.giantsStorm
+                  : bVal < 0.50
+                    ? pal.giantsSea
+                    : pal.giantsDeep;
+          let r = base[0], g = base[1], bl = base[2];
+          if (settings.grid) {
+            const gRgb = mixGridColor(r, g, bl, latRad, lonRad, latDeg, pal.gridColor, 0.52, 0.28);
+            if (gRgb) [r, g, bl] = gRgb;
+          }
+          if (settings.lighting) {
+            const litQ = clamp(Math.round((clamp((ndotl + 0.06) * 1.12, 0, 1) + (settings.dither ? bayer * (1.1 / bands) : 0)) * bands) / bands, 0, 1);
+            const sLit = 0.05 + litQ * 0.95;
+            r = Math.round(pal.nightTint[0] + (r - pal.nightTint[0]) * sLit);
+            g = Math.round(pal.nightTint[1] + (g - pal.nightTint[1]) * sLit);
+            bl = Math.round(pal.nightTint[2] + (bl - pal.nightTint[2]) * sLit);
+          }
+          u32[rowOff + px] = packABGR(r, g, bl);
+          continue;
+        }
+
+        if (isOwBramble) {
+          const u = (lonRad / (Math.PI * 2) + 0.5) * EX_W;
+          const v = (0.5 - latRad / Math.PI) * EX_H;
+          const texX = ((Math.floor(u) % EX_W) + EX_W) % EX_W;
+          const texY = clamp(Math.floor(v), 0, EX_H - 1);
+          const texIdx = texY * EX_W + texX;
+          const sh = exMap.shell[texIdx];
+          const mi = exMap.mist[texIdx];
+          const lu = exMap.lure[texIdx];
+          let r, g, bl;
+          if (lu > 0.28) {
+            const pulse = 0.72 + 0.28 * Math.sin(solarT * 3.6 + texX * 0.4);
+            r = Math.round(pal.brambleMist[0] + (pal.brambleLure[0] - pal.brambleMist[0]) * pulse);
+            g = Math.round(pal.brambleMist[1] + (pal.brambleLure[1] - pal.brambleMist[1]) * pulse);
+            bl = Math.round(pal.brambleMist[2] + (pal.brambleLure[2] - pal.brambleMist[2]) * pulse);
+          } else if (sh <= 0.05) {
+            const mMix = clamp(mi, 0, 1);
+            r = Math.round(pal.brambleVoid[0] + (pal.brambleMist[0] - pal.brambleVoid[0]) * mMix);
+            g = Math.round(pal.brambleVoid[1] + (pal.brambleMist[1] - pal.brambleVoid[1]) * mMix);
+            bl = Math.round(pal.brambleVoid[2] + (pal.brambleMist[2] - pal.brambleVoid[2]) * mMix);
+          } else {
+            const base = sh > 0.54 ? pal.brambleBark : pal.brambleDark;
+            [r, g, bl] = base;
+            if (settings.lighting) {
+              const litQ = clamp(Math.round((clamp((ndotl + 0.06) * 1.12, 0, 1) + (settings.dither ? bayer * (1.1 / bands) : 0)) * bands) / bands, 0, 1);
+              const sLit = 0.04 + litQ * 0.96;
+              r = Math.round(pal.nightTint[0] + (r - pal.nightTint[0]) * sLit);
+              g = Math.round(pal.nightTint[1] + (g - pal.nightTint[1]) * sLit);
+              bl = Math.round(pal.nightTint[2] + (bl - pal.nightTint[2]) * sLit);
+            }
+          }
+          if (settings.grid) {
+            const gRgb = mixGridColor(r, g, bl, latRad, lonRad, latDeg, pal.gridColor, 0.52, 0.28);
+            if (gRgb) [r, g, bl] = gRgb;
           }
           u32[rowOff + px] = packABGR(r, g, bl);
           continue;

@@ -10,7 +10,7 @@ export const WEAPONS = [
   { id: 'freeze', name: 'Freeze', hint: 'Hold & sweep cryo / shrink star', continuous: true },
 ];
 
-const STAR_BODIES = new Set(['sun', 't1_star', 'k186_star', 'acen_dyson', 'ex_rigel']);
+const STAR_BODIES = new Set(['sun', 't1_star', 'k186_star', 'acen_dyson', 'ex_rigel', 'ow_sun']);
 const GAS_BODIES = new Set(['jupiter', 'saturn', 'uranus', 'neptune', 'acen_perchta', 'k186_c']);
 const MACHINE_BODIES = new Set(['acen_machine', 'garg_cooper']);
 const LAVA_BODIES = new Set(['acen_adranos', 't1_b']);
@@ -23,7 +23,7 @@ export function getBodyClass(bodyId) {
   if (MACHINE_BODIES.has(bodyId)) return 'machine';
   if (LAVA_BODIES.has(bodyId)) return 'lava';
   if (CRYSTAL_BODIES.has(bodyId)) return 'crystal';
-  if (bodyId === 'acen_persephone') return 'persephone';
+  if (bodyId === 'acen_persephone' || bodyId === 'ow_brittle') return 'persephone';
   if (bodyId === 'ex_ghost') return 'ghost';
   return 'terra';
 }
@@ -457,7 +457,7 @@ export class WeaponsEngine {
     this.audio.stopBeam();
     this.shakeAmp = 0;
     this.flashAlpha = 0;
-    if (this.onIntegrityChange) this.onIntegrityChange(100);
+    if (this.onIntegrityChange) this.onIntegrityChange(100, bodyId);
   }
 
   clearTransients() {
@@ -704,7 +704,7 @@ export class WeaponsEngine {
     this.audio.stopBeam();
     this.audio.playCollapse();
     this.shakeAmp = Math.max(this.shakeAmp, 0.032);
-    if (this.onIntegrityChange) this.onIntegrityChange(0);
+    if (this.onIntegrityChange) this.onIntegrityChange(0, bodyId);
   }
 
   applyStarEnergy(bodyId, deltaTemp, deltaScale, ex, ey, ez) {
@@ -712,7 +712,7 @@ export class WeaponsEngine {
     if (!st || st.novaState !== 'idle') return;
     st.tempShift = clamp(st.tempShift + deltaTemp, -1.0, 1.05);
     st.massScale = clamp(st.massScale + deltaScale, 0.66, 1.85);
-    if (this.onIntegrityChange) this.onIntegrityChange(this.getIntactPct(bodyId));
+    if (this.onIntegrityChange) this.onIntegrityChange(this.getIntactPct(bodyId), bodyId);
 
     if (st.tempShift >= 0.98 || st.massScale >= 1.80) {
       this.triggerSupernova(bodyId, st);
@@ -849,7 +849,7 @@ export class WeaponsEngine {
       dmg.gasMass = clamp((dmg.gasMass ?? 1.0) - Math.min(0.0045, effBurn * 0.0022), 0.56, 1.0);
     }
     dmg.intactPct = Math.max(0, Math.round(100 - (damagedSum / (total * 0.56)) * 100));
-    if (this.onIntegrityChange) this.onIntegrityChange(dmg.intactPct);
+    if (this.onIntegrityChange) this.onIntegrityChange(dmg.intactPct, bodyId);
     return maxCenterBurn;
   }
 

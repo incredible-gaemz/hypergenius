@@ -600,11 +600,15 @@ dialog.system-dialog::backdrop {
 
 .system-tabs {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(7, 1fr);
   gap: 5px;
 }
 
 .sys-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
   height: 24px;
   padding: 0 4px;
   background: var(--ui-btn-bg);
@@ -619,6 +623,41 @@ dialog.system-dialog::backdrop {
   overflow: hidden;
   text-overflow: ellipsis;
   cursor: pointer;
+}
+
+.sys-tab-btn.locked {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+.sys-tab-btn.locked:hover {
+  color: var(--ui-muted);
+  border-color: var(--ui-border);
+}
+
+.sys-lock-icon {
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+}
+
+.unlock-toast {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 8px;
+  background: var(--ui-accent);
+  color: var(--ui-accent-text);
+  border: 2px solid var(--ui-border);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  box-shadow: 3px 3px 0 #000000;
+}
+
+.unlock-toast[hidden] {
+  display: none;
 }
 
 .sys-tab-btn:hover {

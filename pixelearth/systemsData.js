@@ -69,19 +69,6 @@ export const STAR_SYSTEMS = [
     ],
   },
   {
-    id: 'exotic',
-    name: 'Exotic',
-    label: 'Exotic',
-    title: 'Exotic Worlds',
-    bodies: [
-      { id: 'ex_rigel', kind: 'star', name: 'Rigel', label: 'RIGEL', unlocked: true, isStar: true, tag: 'O-Type Star', rx: 0.085, ry: 0.50, radius: 22, color: [96, 208, 255], core: [244, 252, 255], shade: [36, 98, 224], corona: [56, 168, 255] },
-      { id: 'ex_cube', kind: 'cube', name: 'Cube World', label: 'CUBE', unlocked: true, tag: 'Cubic Earth', rx: 0.270, ry: 0.40, radius: 11, color: [42, 118, 196], land: [74, 168, 76], shade: [18, 44, 82], atmos: [120, 196, 255] },
-      { id: 'ex_torus', kind: 'torus', name: 'Donut World', label: 'DONUT', unlocked: true, tag: 'Torus Earth', rx: 0.465, ry: 0.62, radius: 12, color: [42, 118, 196], land: [74, 168, 76], shade: [18, 44, 82], atmos: [120, 196, 255] },
-      { id: 'adr_nyx', kind: 'crystal', name: 'Nyx Crystal', label: 'NYX', unlocked: true, tag: 'Diamond World', rx: 0.665, ry: 0.39, radius: 11, color: [48, 146, 152], high: [188, 252, 248], dark: [18, 46, 62], ring: [128, 238, 224], ringDark: [56, 128, 134], shade: [14, 34, 48], hasRings: true, moons: 2 },
-      { id: 'ex_ghost', kind: 'ghost', name: 'Ghost World', label: 'GHOST', unlocked: true, tag: 'Spectral World', rx: 0.865, ry: 0.60, radius: 11, color: [24, 148, 142], high: [152, 252, 238], dark: [10, 32, 44], shade: [8, 22, 34], atmos: [96, 248, 224] },
-    ],
-  },
-  {
     id: 'gargantua',
     name: 'Gargantua',
     label: 'Gargantua',
@@ -92,6 +79,33 @@ export const STAR_SYSTEMS = [
       { id: 'garg_mann', kind: 'iceclouds', name: "Mann's Planet", label: 'MANN', unlocked: true, tag: 'Frozen Clouds', rx: 0.565, ry: 0.64, radius: 11, color: [204, 224, 242], band: [244, 250, 255], shade: [78, 102, 134], atmos: [182, 218, 248] },
       { id: 'garg_edmunds', kind: 'exoearth', name: "Edmunds' Planet", label: 'EDMUNDS', unlocked: true, tag: 'Desert Oasis', rx: 0.745, ry: 0.40, radius: 12, color: [38, 126, 152], land: [164, 94, 56], highLand: [214, 148, 96], shade: [22, 52, 76], atmos: [174, 218, 232], hasMoon: true, moonColor: '#d4c6b8' },
       { id: 'garg_cooper', kind: 'station', name: 'Cooper Station', label: 'COOPER', unlocked: true, tag: 'O’Neill Habitat', rx: 0.900, ry: 0.61, radius: 8, color: [192, 204, 218], high: [246, 248, 255], shade: [82, 92, 112], glow: [255, 204, 96] },
+    ],
+  },
+  {
+    id: 'outerwilds',
+    name: 'Outer Wilds',
+    label: 'Outer Wilds',
+    title: 'Hearthian System · Outer Wilds',
+    bodies: [
+      { id: 'ow_sun', kind: 'star', name: 'Hearthian Sun', label: 'SUN', unlocked: true, isStar: true, tag: 'Amber Star', rx: 0.085, ry: 0.50, radius: 22, color: [252, 168, 52], core: [255, 248, 204], shade: [204, 62, 18], corona: [248, 124, 34] },
+      { id: 'ow_ember', kind: 'sandstone', name: 'Ember Twin', label: 'TWINS', unlocked: true, tag: 'Hourglass Twins', rx: 0.255, ry: 0.40, radius: 9, color: [198, 94, 54], high: [244, 198, 118], dark: [98, 38, 28], shade: [84, 34, 24], atmos: [238, 148, 92], hasMoon: true, moonColor: '#f4c676' },
+      { id: 'ow_hearth', kind: 'hearth', name: 'Timber Hearth', label: 'HEARTH', unlocked: true, tag: 'Geyser World', rx: 0.415, ry: 0.62, radius: 10, color: [48, 128, 72], water: [48, 174, 194], high: [128, 92, 64], shade: [22, 54, 48], atmos: [108, 204, 238], hasMoon: true, moonColor: '#cbd5e1' },
+      { id: 'ow_brittle', kind: 'brittle', name: 'Brittle Hollow', label: 'BRITTLE', unlocked: true, tag: 'Hollow Crust', rx: 0.575, ry: 0.39, radius: 10, color: [68, 74, 112], glow: [222, 102, 252], high: [168, 194, 238], shade: [28, 30, 54], atmos: [146, 128, 242], hasMoon: true, moonColor: '#ff7a2e' },
+      { id: 'ow_giants', kind: 'giants', name: "Giant's Deep", label: 'GIANTS', unlocked: true, tag: 'Cyclone Sea', rx: 0.745, ry: 0.61, radius: 13, color: [24, 114, 98], band: [138, 242, 204], bandDark: [10, 56, 54], shade: [10, 44, 46], atmos: [72, 224, 182], hasMoon: true, moonColor: '#cbd5e1' },
+      { id: 'ow_bramble', kind: 'bramble', name: 'Dark Bramble', label: 'BRAMBLE', unlocked: true, tag: 'Spore Void', rx: 0.905, ry: 0.43, radius: 11, color: [128, 148, 164], void: [16, 28, 38], glow: [255, 212, 104], shade: [48, 60, 76], atmos: [114, 168, 176] },
+    ],
+  },
+  {
+    id: 'exotic',
+    name: 'Exotic',
+    label: 'Exotic',
+    title: 'Exotic Worlds',
+    bodies: [
+      { id: 'ex_rigel', kind: 'star', name: 'Rigel', label: 'RIGEL', unlocked: true, isStar: true, tag: 'O-Type Star', rx: 0.085, ry: 0.50, radius: 22, color: [96, 208, 255], core: [244, 252, 255], shade: [36, 98, 224], corona: [56, 168, 255] },
+      { id: 'ex_cube', kind: 'cube', name: 'Cube World', label: 'CUBE', unlocked: true, tag: 'Cubic Earth', rx: 0.270, ry: 0.40, radius: 11, color: [42, 118, 196], land: [74, 168, 76], shade: [18, 44, 82], atmos: [120, 196, 255] },
+      { id: 'ex_torus', kind: 'torus', name: 'Donut World', label: 'DONUT', unlocked: true, tag: 'Torus Earth', rx: 0.465, ry: 0.62, radius: 12, color: [42, 118, 196], land: [74, 168, 76], shade: [18, 44, 82], atmos: [120, 196, 255] },
+      { id: 'adr_nyx', kind: 'crystal', name: 'Nyx Crystal', label: 'NYX', unlocked: true, tag: 'Diamond World', rx: 0.665, ry: 0.39, radius: 11, color: [48, 146, 152], high: [188, 252, 248], dark: [18, 46, 62], ring: [128, 238, 224], ringDark: [56, 128, 134], shade: [14, 34, 48], hasRings: true, moons: 2 },
+      { id: 'ex_ghost', kind: 'ghost', name: 'Ghost World', label: 'GHOST', unlocked: true, tag: 'Spectral World', rx: 0.865, ry: 0.60, radius: 11, color: [24, 148, 142], high: [152, 252, 238], dark: [10, 32, 44], shade: [8, 22, 34], atmos: [96, 248, 224] },
     ],
   },
 ];

@@ -1,8 +1,12 @@
 import { buildEarthMap } from './earthData.js';
 import {
   buildAdrStarMap,
+  buildBrittleHollowMap,
+  buildDarkBrambleMap,
   buildEdmundsMap,
+  buildEmberTwinMap,
   buildGhostMap,
+  buildGiantsDeepMap,
   buildIgnisMap,
   buildK186bMap,
   buildK186cMap,
@@ -14,20 +18,22 @@ import {
   buildMannMap,
   buildMillerMap,
   buildNyxMap,
+  buildOwSunMap,
   buildPerchtaMap,
   buildPersephoneMap,
-} from './extraSystemsData.js';
+  buildTimberHearthMap,
+} from './extraSystemsData.js?v=ow2';
 import { buildJupiterMap } from './jupiterData.js';
 import { buildMarsMap } from './marsData.js';
 import { buildMercuryMap } from './mercuryData.js';
 import { buildNeptuneMap } from './neptuneData.js';
-import { PALETTES, PALETTE_BY_ID, getPaletteForBody } from './palettes.js';
+import { PALETTES, PALETTE_BY_ID, getPaletteForBody } from './palettes.js?v=ow2';
 import { buildPlutoMap } from './plutoData.js';
-import { EarthRenderer, getMoonsForBody, getMoonWorldPos } from './renderer.js';
+import { EarthRenderer, getMoonsForBody, getMoonWorldPos } from './renderer.js?v=ow2';
 import { buildSaturnMap } from './saturnData.js';
-import { SolarSystemView } from './solarSystem.js';
+import { SolarSystemView } from './solarSystem.js?v=ow2';
 import { buildSunMap } from './sunData.js';
-import { ALL_BODY_DEFS, STAR_SYSTEMS, SYSTEM_BY_ID } from './systemsData.js';
+import { ALL_BODY_DEFS, STAR_SYSTEMS, SYSTEM_BY_ID } from './systemsData.js?v=ow2';
 import {
   buildTrappist1bMap,
   buildTrappist1cMap,
@@ -40,7 +46,7 @@ import {
 } from './trappistData.js';
 import { buildUranusMap } from './uranusData.js';
 import { buildVenusMap } from './venusData.js';
-import { WEAPONS, WeaponsEngine } from './weapons.js';
+import { WEAPONS, WeaponsEngine } from './weapons.js?v=ow2';
 
 const STORAGE_KEY = 'pixelearth_settings_v2';
 
@@ -83,6 +89,7 @@ const DEFAULT_SETTINGS = {
   weaponStrength: 1.0,
   weaponSpeed: 1.0,
   parallaxDamage: false,
+  exoticUnlocked: false,
 };
 
 function loadSettings() {
@@ -217,16 +224,39 @@ const weaponsDrawer = document.getElementById('weaponsDrawer');
 const weaponsList = document.getElementById('weaponsList');
 const integrityPctEl = document.getElementById('integrityPct');
 const integrityFillEl = document.getElementById('integrityFill');
+const unlockToast = document.getElementById('unlockToast');
 const btnRepair = document.getElementById('btnRepair');
 const btnSfx = document.getElementById('btnSfx');
 
 let weaponsOpen = false;
 let activeWeapon = 'orbit';
+let unlockToastTimer = 0;
 
-function syncIntegrityUI(pct = weapons.getIntactPct(state.body)) {
+function showUnlockToast() {
+  if (!unlockToast) return;
+  unlockToast.hidden = false;
+  clearTimeout(unlockToastTimer);
+  unlockToastTimer = window.setTimeout(() => {
+    unlockToast.hidden = true;
+  }, 4200);
+}
+
+function unlockExoticSystem() {
+  if (settings.exoticUnlocked) return;
+  settings.exoticUnlocked = true;
+  saveSettings(settings);
+  syncExoticLockUI();
+  showUnlockToast();
+}
+
+function syncIntegrityUI(pct = weapons.getIntactPct(state.body), sourceKey = state.body) {
+  if (sourceKey && sourceKey !== state.body) return;
   integrityPctEl.textContent = `${pct}%`;
   integrityFillEl.style.width = `${pct}%`;
   integrityFillEl.style.background = pct < 35 ? '#ef4444' : pct < 70 ? '#f59e0b' : 'var(--ui-accent)';
+  if (pct <= 0 && !settings.exoticUnlocked) {
+    unlockExoticSystem();
+  }
 }
 weapons.onIntegrityChange = syncIntegrityUI;
 
@@ -560,7 +590,23 @@ const BODY_LABELS = {
 let activeSystemId = 'sol';
 const sysTabButtons = new Map();
 
+function syncExoticLockUI() {
+  const btn = sysTabButtons.get('exotic');
+  if (!btn) return;
+  const locked = !settings.exoticUnlocked;
+  btn.classList.toggle('locked', locked);
+  btn.setAttribute('aria-disabled', String(locked));
+  btn.title = locked ? 'Destroy a planet (0%) to unlock' : 'Exotic Worlds';
+  const lockIcon = btn.querySelector('.sys-lock-icon');
+  if (lockIcon) lockIcon.style.display = locked ? '' : 'none';
+}
+
 function selectSystemTab(systemId) {
+  if (systemId === 'exotic' && !settings.exoticUnlocked) {
+    systemStatus.textContent = 'Exotic - Destroy a planet (0%) to unlock';
+    systemStatus.classList.remove('ready');
+    return;
+  }
   const sys = SYSTEM_BY_ID[systemId] || STAR_SYSTEMS[0];
   activeSystemId = sys.id;
   systemTitle.textContent = sys.title;
@@ -577,13 +623,28 @@ for (const sys of STAR_SYSTEMS) {
   btn.className = 'sys-tab-btn';
   btn.setAttribute('role', 'tab');
   btn.setAttribute('aria-selected', String(sys.id === 'sol'));
-  btn.textContent = sys.label;
+  if (sys.id === 'exotic') {
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const icon = document.createElementNS(svgNS, 'svg');
+    icon.setAttribute('viewBox', '0 0 10 10');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.setAttribute('class', 'sys-lock-icon');
+    const path = document.createElementNS(svgNS, 'path');
+    path.setAttribute('fill', 'currentColor');
+    path.setAttribute('d', 'M3 4V3a2 2 0 0 1 4 0v1h1v5H2V4h1zm1 0h2V3a1 1 0 0 0-2 0v1z');
+    icon.appendChild(path);
+    btn.appendChild(icon);
+    btn.appendChild(document.createTextNode(sys.label));
+  } else {
+    btn.textContent = sys.label;
+  }
   btn.addEventListener('click', () => {
     selectSystemTab(sys.id);
   });
   systemTabsEl.appendChild(btn);
   sysTabButtons.set(sys.id, btn);
 }
+syncExoticLockUI();
 
 function getEffectiveBody(bodyId) {
   const def = ALL_BODY_DEFS[bodyId];
@@ -625,26 +686,32 @@ function syncBodyUI() {
   const isTorus = body === 'ex_torus';
   const isNyx = body === 'adr_nyx';
   const isGhost = body === 'ex_ghost';
-  const isStar = isSun || isT1Star || isDyson || body === 'k186_star' || isRigel;
-  const isBandEx = body === 'k186_c' || isPerchta;
+  const isOwSun = body === 'ow_sun';
+  const isOwEmber = body === 'ow_ember';
+  const isOwHearth = body === 'ow_hearth';
+  const isOwBrittle = body === 'ow_brittle';
+  const isOwGiants = body === 'ow_giants';
+  const isOwBramble = body === 'ow_bramble';
+  const isStar = isSun || isT1Star || isDyson || body === 'k186_star' || isRigel || isOwSun;
+  const isBandEx = body === 'k186_c' || isPerchta || isOwGiants;
   const isTerraEx = body === 'k186_f' || body === 'garg_edmunds';
   const moonsForBody = getMoonsForBody(body);
   const hasMoons = Boolean(moonsForBody);
 
   const displayName = (def && def.name) || BODY_LABELS[state.body] || 'Planet';
-  const shortLabel = isPersephone ? 'Perseph' : isStarworld ? 'Starworld' : isRingworld ? 'Ringworld' : displayName.length > 9 && def && def.label ? def.label : displayName;
+  const shortLabel = isPersephone ? 'Perseph' : isStarworld ? 'Starworld' : isRingworld ? 'Ringworld' : isOwHearth ? 'Hearth' : isOwBrittle ? 'Brittle' : displayName.length > 9 && def && def.label ? def.label : displayName;
   tabEarth.textContent = shortLabel;
-  tabSky.hidden = !(isEarth || isT1e || isTerraEx || isPersephone || isCube || isTorus || body === 'garg_mann');
+  tabSky.hidden = !(isEarth || isT1e || isTerraEx || isPersephone || isCube || isTorus || body === 'garg_mann' || isOwHearth);
   tabRow.classList.toggle('two-tabs', tabSky.hidden);
 
-  seaRow.hidden = !(isEarth || isT1e || isTerraEx || isPersephone || isCube || isTorus);
+  seaRow.hidden = !(isEarth || isT1e || isTerraEx || isPersephone || isCube || isTorus || isOwHearth);
   venusWindRow.hidden = !(isVenus || isJupiter || isSaturn || isUranus || isNeptune || isBandEx || isStar || isBlackHole || body === 'garg_miller');
   const windLabel = venusWindRow.querySelector('label');
   if (windLabel) {
     windLabel.textContent = isBlackHole ? 'Disk' : isStar ? 'Flare' : (isJupiter || isSaturn || isUranus || isNeptune || isBandEx) ? 'Shear' : 'Wind';
   }
   marsDustRow.hidden = !(isMars || isT1c);
-  iceBtn.hidden = !(isEarth || isMars || isT1d || isT1e || isT1f || isT1h || isTerraEx || isCube || isTorus);
+  iceBtn.hidden = !(isEarth || isMars || isT1d || isT1e || isT1f || isT1h || isTerraEx || isCube || isTorus || isOwHearth || isOwBrittle);
   mercuryRaysBtn.textContent = isT1c ? 'Sulfur' : 'Rays';
   mercuryRaysBtn.hidden = !(isMercury || isT1c || body === 'k186_b' || body === 'k186_e');
   venusCloudsBtn.hidden = !isVenus;
@@ -656,18 +723,19 @@ function syncBodyUI() {
   plutoFrostBtn.hidden = !(isPluto || isT1g);
   sunSpotsBtn.hidden = !isStar;
   t1MagmaBtn.hidden = !(isT1b || isAdranos);
-  t1CloudsBtn.hidden = !(isT1d || isT1e || isT1f || isTerraEx || isPersephone || isRingworld || body === 'garg_mann');
+  t1CloudsBtn.hidden = !(isT1d || isT1e || isT1f || isTerraEx || isPersephone || isRingworld || body === 'garg_mann' || isOwHearth);
   planetAtmosBtn.textContent = isStar ? 'Corona' : isMachine ? 'Shield' : 'Atmos';
   planetAtmosBtn.hidden = !(
     isVenus || isMars || isJupiter || isSaturn || isUranus || isNeptune || isPluto ||
     isStar || isT1b || isT1c || isT1d || isT1e || isT1f || isT1g || isBandEx ||
-    isTerraEx || body === 'k186_d' || isAdranos || isMachine || isPersephone || isNyx || isGhost || body === 'garg_miller' || body === 'garg_mann'
+    isTerraEx || body === 'k186_d' || isAdranos || isMachine || isPersephone || isNyx || isGhost || body === 'garg_miller' || body === 'garg_mann' ||
+    isOwEmber || isOwHearth || isOwBrittle || isOwGiants || isOwBramble
   );
   const visibleEarthToggles = Array.from(earthToggles.children).filter((b) => !b.hidden).length;
   earthToggles.classList.toggle('three-toggle', visibleEarthToggles === 3);
 
   lightBtn.hidden = isStar || isBlackHole || isGhost;
-  cityBtn.hidden = !(isEarth || isCube);
+  cityBtn.hidden = !(isEarth || isCube || isOwHearth);
   moonBtn.hidden = !hasMoons;
   moonBtn.textContent = moonsForBody && moonsForBody.length > 1 ? 'Moons' : 'Moon';
   sunAngleRow.hidden = isStar || isBlackHole || isGhost;
@@ -707,6 +775,12 @@ const EXTRA_BODY_PRESETS = {
   garg_mann: { yaw: 0.42, pitch: 0.22, tilt: 10.5, spin: 0.26, zoom: 0.98, sunAngle: 40 },
   garg_edmunds: { yaw: -0.50, pitch: 0.22, tilt: 18.0, spin: 0.34, zoom: 0.96, sunAngle: 310 },
   garg_cooper: { yaw: 0.58, pitch: 0.34, tilt: 16.0, spin: 0.40, zoom: 1.0, sunAngle: 245 },
+  ow_sun: { yaw: 0.22, pitch: 0.14, tilt: 6.0, spin: 0.36, zoom: 0.80 },
+  ow_ember: { yaw: -0.35, pitch: 0.18, tilt: 4.5, spin: 0.28, zoom: 0.94, sunAngle: 318 },
+  ow_hearth: { yaw: -0.60, pitch: 0.24, tilt: 14.0, spin: 0.30, zoom: 0.98, sunAngle: 292 },
+  ow_brittle: { yaw: 0.44, pitch: 0.22, tilt: 10.0, spin: 0.26, zoom: 0.96, sunAngle: 38 },
+  ow_giants: { yaw: 0.32, pitch: 0.18, tilt: 12.0, spin: 0.52, zoom: 0.90, sunAngle: 44 },
+  ow_bramble: { yaw: -0.28, pitch: 0.20, tilt: 8.0, spin: 0.20, zoom: 0.96, sunAngle: 332 },
 };
 
 const EXTRA_MAP_BUILDERS = {
@@ -727,6 +801,12 @@ const EXTRA_MAP_BUILDERS = {
   garg_miller: buildMillerMap,
   garg_mann: buildMannMap,
   garg_edmunds: buildEdmundsMap,
+  ow_sun: buildOwSunMap,
+  ow_ember: buildEmberTwinMap,
+  ow_hearth: buildTimberHearthMap,
+  ow_brittle: buildBrittleHollowMap,
+  ow_giants: buildGiantsDeepMap,
+  ow_bramble: buildDarkBrambleMap,
 };
 
 function applyBodyPreset(bodyId) {
@@ -877,6 +957,7 @@ function applyBodyPreset(bodyId) {
 
 function switchBody(bodyId) {
   const def = ALL_BODY_DEFS[bodyId];
+  if (def && def.systemId === 'exotic' && !settings.exoticUnlocked) return;
   const exo = def && def.exo ? def.exo : null;
   const baseId = exo ? exo.base : bodyId;
 
@@ -992,7 +1073,8 @@ if (!('closedBy' in HTMLDialogElement.prototype)) {
 }
 
 btnReset.addEventListener('click', () => {
-  Object.assign(settings, DEFAULT_SETTINGS);
+  const wasUnlocked = settings.exoticUnlocked;
+  Object.assign(settings, DEFAULT_SETTINGS, { exoticUnlocked: wasUnlocked });
   applyBodyPreset(state.body);
   state.earthSpin = 0;
   state.velYaw = 0;

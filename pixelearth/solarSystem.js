@@ -1,6 +1,6 @@
 // Pixel-art multi-system space atlas canvas (`440x216`) with rich 3D Bayer-dithered sprites
-import { PALETTE_BY_ID } from './palettes.js';
-import { STAR_SYSTEMS, SYSTEM_BY_ID } from './systemsData.js';
+import { PALETTE_BY_ID } from './palettes.js?v=ow2';
+import { STAR_SYSTEMS, SYSTEM_BY_ID } from './systemsData.js?v=ow2';
 
 export const SOLAR_BODIES = STAR_SYSTEMS[0].bodies;
 export const UNLOCKED_BODIES = SOLAR_BODIES.filter((b) => b.unlocked);
@@ -830,6 +830,40 @@ export class SolarSystemView {
         const f2 = Math.abs(Math.cos(ez * 5.2 - ey * 3.1));
         const edge = Math.min(f1, f2);
         baseCol = edge < 0.16 ? (b.high || [188, 252, 248]) : f1 > f2 ? b.color : (b.dark || b.shade);
+      } else if (kind === 'sandstone') {
+        // Ember Twin: striated sandstone mesas + golden equatorial sand belt
+        const s = Math.sin(ey * 10 + noise2(ex * 3.5, ey * 3.5) * 2.4);
+        const gorge = Math.abs(noise2(ex * 4.2 + 2.1, ey * 4.2 + ez * 2.0) - 0.5);
+        baseCol = gorge < 0.08 ? b.shade : (Math.abs(ey) < 0.24 || s > 0.45) ? (b.high || [244, 198, 118]) : b.color;
+      } else if (kind === 'hearth') {
+        // Timber Hearth: pine forests, turquoise geyser craters & warm campfire glow
+        const cont = noise2(ex * 3.1 + 1.8, ey * 3.1 + ez * 2.4);
+        const gey = Math.hypot(nx - 0.18, ny + 0.14) < 0.24;
+        baseCol = gey ? (b.water || [48, 174, 194]) : cont > 0.52 ? (b.high || [128, 92, 64]) : cont > 0.34 ? b.color : (b.water || [48, 174, 194]);
+      } else if (kind === 'brittle') {
+        // Brittle Hollow: slate-indigo fractured crust with glowing violet hollow fissures
+        const rift = Math.abs(noise2(ex * 4.6 + 6.2, ey * 4.6 + ez * 3.1) - 0.5);
+        if (rift < 0.085) {
+          baseCol = b.glow || [222, 102, 252];
+          emissive = true;
+        } else {
+          baseCol = Math.abs(ey) > 0.72 ? (b.high || [168, 194, 238]) : rift < 0.22 ? b.shade : b.color;
+        }
+      } else if (kind === 'giants') {
+        // Giant's Deep: emerald ocean with swirling cyan cyclone arms
+        const vx = (nx + 0.14) / 0.32, vy = (ny - 0.05) / 0.26;
+        const vr = Math.hypot(vx, vy);
+        const arm = vr < 1.0 && Math.sin(Math.atan2(vy, vx) * 2 + vr * 6.5 - this.t * 2.0) > 0;
+        baseCol = arm ? (b.band || [138, 242, 204]) : (noise2(ex * 3.2, ey * 3.2) > 0.62 ? [56, 152, 74] : b.color);
+      } else if (kind === 'bramble') {
+        // Dark Bramble: frosted thorny shell over dark spore voids & glowing amber angler lure
+        const cr = Math.abs(noise2(ex * 4.0 + 9.2, ey * 4.0 + ez * 3.3) - 0.5);
+        if (cr < 0.045) {
+          baseCol = b.glow || [255, 212, 104];
+          emissive = true;
+        } else {
+          baseCol = cr < 0.15 ? (b.void || [16, 28, 38]) : b.color;
+        }
       } else {
         // Rocky cratered sphere
         const cr = noise2(ex * 5.2 + 3.4, ey * 5.2 + ez * 4.1);

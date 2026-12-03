@@ -582,3 +582,189 @@ export function buildEdmundsMap() {
   }
   return { elev, land, ice, width: EX_W, height: EX_H };
 }
+
+// === OUTER WILDS (HEARTHIAN SYSTEM) PLANETS ===
+export function buildOwSunMap() {
+  return buildStarLayer([[14, -26, 8.8], [-18, 44, 8.2], [26, 138, 7.2], [-22, -118, 6.8], [40, -60, 5.6]], 42001);
+}
+
+export function buildEmberTwinMap() {
+  // Sandstone mesas, carved desert canyons, striated dunes & subterranean Sunless City glow fissures
+  const size = EX_W * EX_H;
+  const elev = new Float32Array(size);
+  const canyon = new Float32Array(size);
+  const glow = new Float32Array(size);
+  const { rowSinLat, rowCosLat, rowLatD, colCosLon, colSinLon } = getTrig();
+  for (let y = 0; y < EX_H; y++) {
+    const sL = rowSinLat[y];
+    const cL = rowCosLat[y];
+    const latD = rowLatD[y];
+    const rowOff = y * EX_W;
+    for (let x = 0; x < EX_W; x++) {
+      const vx = cL * colSinLon[x];
+      const vy = sL;
+      const vz = cL * colCosLon[x];
+      const strata = Math.sin(vy * 22.0 + valueNoise2D(vx * 5.0 + 3.2, vz * 5.0 + 1.4) * 3.5) * 0.14;
+      const nRaw = fbm3D(vx, vy, vz, 14.2, 1.15);
+      const mesa = clamp(0.52 + (nRaw - 0.5) * 2.4 + strata, 0.04, 0.98);
+      const r1 = Math.abs(valueNoise2D(vx * 4.4 + vz * 2.1 + 7.2, vy * 4.8 - vz * 1.6 + 2.9) - 0.5) * 2;
+      const r2 = Math.abs(valueNoise2D(vz * 5.6 - vx * 2.4 + 19.1, vy * 4.2 + vx * 1.9 + 11.3) - 0.5) * 2;
+      const gorge = Math.min(r1, r2 * 1.12);
+      const cut = gorge < 0.14 ? clamp((0.14 - gorge) / 0.14, 0, 1) : 0;
+      const sandBelt = Math.abs(latD) < 16 ? clamp(1 - Math.abs(latD) / 16, 0, 1) * 0.45 : 0;
+      const idx = rowOff + x;
+      elev[idx] = clamp(mesa - cut * 0.45, 0.04, 0.98);
+      canyon[idx] = Math.max(cut, sandBelt);
+      glow[idx] = cut > 0.56 ? clamp((cut - 0.56) / 0.44, 0, 1) : 0;
+    }
+  }
+  return { elev, canyon, glow, width: EX_W, height: EX_H };
+}
+
+export function buildTimberHearthMap() {
+  // Lush pine continents, cyan geyser crater basins, rivers, cozy campfire lights & light polar frost
+  const size = EX_W * EX_H;
+  const elev = new Float32Array(size);
+  const land = new Uint8Array(size);
+  const ice = new Uint8Array(size);
+  const geyser = new Float32Array(size);
+  const glow = new Float32Array(size);
+  const { rowSinLat, rowCosLat, rowLatD, colCosLon, colSinLon } = getTrig();
+  const geysers = [
+    [12, -18, 12], [-22, 56, 10], [34, 104, 9], [-8, -112, 11], [46, -54, 8], [-40, 12, 9],
+  ];
+  for (let y = 0; y < EX_H; y++) {
+    const sL = rowSinLat[y];
+    const cL = rowCosLat[y];
+    const latD = rowLatD[y];
+    const rowOff = y * EX_W;
+    for (let x = 0; x < EX_W; x++) {
+      const vx = cL * colSinLon[x];
+      const vy = sL;
+      const vz = cL * colCosLon[x];
+      const nRaw = fbm3D(vx, vy, vz, 22.7, 1.05);
+      const n = clamp(0.5 + (nRaw - 0.5) * 2.25, 0.02, 0.98);
+      const river = Math.abs(valueNoise2D(vx * 5.2 + 3.1, vy * 5.2 - vz * 4.2 + 8.6) - 0.5) * 2;
+      const camp = valueNoise2D(vx * 16.0 + 5.3, vy * 16.0 + vz * 12.1);
+      const idx = rowOff + x;
+      if (Math.abs(latD) > 76 + (n - 0.5) * 12) {
+        ice[idx] = 1;
+        elev[idx] = 0.78;
+      } else if (river < 0.085 && n > 0.44) {
+        land[idx] = 0;
+        elev[idx] = 0.28;
+        geyser[idx] = 0.72;
+      } else if (n > 0.44) {
+        land[idx] = 1;
+        elev[idx] = clamp(0.45 + (n - 0.44) * 1.05, 0.45, 0.98);
+        if (camp > 0.80 && Math.abs(latD) < 55) glow[idx] = clamp((camp - 0.80) * 5.0, 0.25, 1.0);
+      } else {
+        elev[idx] = clamp(0.14 + n * 0.48, 0.04, 0.39);
+      }
+    }
+  }
+  const deg2rad = Math.PI / 180;
+  for (const [gLatD, gLonD, gSize] of geysers) {
+    const pLat = gLatD * deg2rad, pLon = gLonD * deg2rad, pRad = gSize * deg2rad;
+    const sp = Math.sin(pLat), cp = Math.cos(pLat);
+    for (let y = 0; y < EX_H; y++) {
+      const sL = rowSinLat[y], cL = rowCosLat[y];
+      const rowOff = y * EX_W;
+      for (let x = 0; x < EX_W; x++) {
+        const lon = ((x + 0.5) / EX_W - 0.5) * Math.PI * 2;
+        const d = Math.acos(clamp(sL * sp + cL * cp * Math.cos(lon - pLon), -1, 1));
+        if (d < pRad) {
+          const rn = d / pRad;
+          const idx = rowOff + x;
+          if (rn < 0.62) {
+            land[idx] = 0;
+            elev[idx] = 0.22;
+            geyser[idx] = clamp(1 - rn / 0.62, 0.35, 1);
+            glow[idx] = 0;
+          } else {
+            land[idx] = 1;
+            elev[idx] = Math.max(elev[idx], 0.84);
+          }
+        }
+      }
+    }
+  }
+  return { elev, land, ice, geyser, glow, width: EX_W, height: EX_H };
+}
+
+export function buildBrittleHollowMap() {
+  // Fractured basalt plates over glowing violet-magenta black-hole core fissures & icy crust shards
+  const size = EX_W * EX_H;
+  const elev = new Float32Array(size);
+  const crack = new Float32Array(size);
+  const ice = new Float32Array(size);
+  const { rowSinLat, rowCosLat, rowLatD, colCosLon, colSinLon } = getTrig();
+  for (let y = 0; y < EX_H; y++) {
+    const sL = rowSinLat[y];
+    const cL = rowCosLat[y];
+    const latD = rowLatD[y];
+    const rowOff = y * EX_W;
+    for (let x = 0; x < EX_W; x++) {
+      const vx = cL * colSinLon[x];
+      const vy = sL;
+      const vz = cL * colCosLon[x];
+      const n = fbm3D(vx, vy, vz, 37.9, 1.25);
+      const t1 = Math.abs(valueNoise2D(vx * 3.8 + vz * 1.8 + 4.4, vy * 3.8 - vz * 1.9 + 11.2) - 0.5) * 2;
+      const t2 = Math.abs(valueNoise2D(vz * 4.5 - vx * 2.1 + 15.6, vy * 4.5 + vx * 1.4 + 6.7) - 0.5) * 2;
+      const rift = Math.min(t1, t2 * 1.08);
+      const holeBasin = n < 0.26 ? clamp((0.26 - n) * 4.0, 0, 1) : 0;
+      const fissure = rift < 0.115 ? clamp((0.115 - rift) / 0.115, 0, 1) : 0;
+      const idx = rowOff + x;
+      elev[idx] = clamp(0.45 + (n - 0.5) * 1.8, 0.05, 0.98);
+      crack[idx] = Math.max(holeBasin, fissure);
+      ice[idx] = (Math.abs(latD) > 60 || n > 0.72) ? clamp((n - 0.42) * 1.6, 0, 1) : 0;
+    }
+  }
+  return { elev, crack, ice, width: EX_W, height: EX_H };
+}
+
+export function buildGiantsDeepMap() {
+  // Vivid emerald/jade swirling ocean & giant cyan cyclone vortices + floating green islands
+  const base = buildBandedGiant(64.5, [[14, -36, 15.0, 22], [-22, 62, 13.0, 19], [28, 146, 11.0, 16], [-12, -138, 10.0, 15]], 1.12, 'cyclone');
+  const size = EX_W * EX_H;
+  const island = new Float32Array(size);
+  const { rowSinLat, rowCosLat, rowLatD, colCosLon, colSinLon } = getTrig();
+  for (let y = 0; y < EX_H; y++) {
+    const sL = rowSinLat[y], cL = rowCosLat[y], latD = rowLatD[y];
+    const rowOff = y * EX_W;
+    for (let x = 0; x < EX_W; x++) {
+      if (Math.abs(latD) > 58) continue;
+      const vx = cL * colSinLon[x], vy = sL, vz = cL * colCosLon[x];
+      const blob = fbm3D(vx, vy, vz, 88.2, 1.45);
+      if (blob > 0.67) island[rowOff + x] = clamp((blob - 0.67) * 5.2, 0, 1);
+    }
+  }
+  return { ...base, island };
+}
+
+export function buildDarkBrambleMap() {
+  // Shattered thorny silver-frost pod shell cracked into eerie teal mist & glowing anglerfish lure lights
+  const size = EX_W * EX_H;
+  const shell = new Float32Array(size);
+  const mist = new Float32Array(size);
+  const lure = new Float32Array(size);
+  const { rowSinLat, rowCosLat, colCosLon, colSinLon } = getTrig();
+  for (let y = 0; y < EX_H; y++) {
+    const sL = rowSinLat[y], cL = rowCosLat[y];
+    const rowOff = y * EX_W;
+    for (let x = 0; x < EX_W; x++) {
+      const vx = cL * colSinLon[x], vy = sL, vz = cL * colCosLon[x];
+      const vine = Math.abs(valueNoise2D(vx * 5.2 + vz * 2.2 + 9.4, vy * 5.2 - vz * 2.5 + 3.7) - 0.5) * 2;
+      const vine2 = Math.abs(valueNoise2D(vz * 4.4 - vx * 2.6 + 21.3, vy * 4.4 + vx * 2.1 + 14.8) - 0.5) * 2;
+      const n = fbm3D(vx, vy, vz, 53.6, 1.35);
+      const crack = Math.min(vine, vine2 * 1.1);
+      const voidPit = crack < 0.18 || n < 0.34;
+      const idx = rowOff + x;
+      shell[idx] = voidPit ? 0 : clamp(0.32 + (n - 0.34) * 1.4, 0.2, 0.98);
+      mist[idx] = voidPit ? clamp(1.0 - crack * 2.4 + (0.4 - n), 0.25, 1.0) : 0;
+      const spark = valueNoise2D(vx * 20.0 + 7.1, vy * 20.0 + vz * 18.4);
+      lure[idx] = (voidPit && spark > 0.855) ? clamp((spark - 0.855) * 14.0, 0.4, 1.0) : 0;
+    }
+  }
+  return { shell, mist, lure, width: EX_W, height: EX_H };
+}
