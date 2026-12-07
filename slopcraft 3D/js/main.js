@@ -512,6 +512,7 @@ class Game {
                 }
                 const mesh = chunk.buildMesh(this.world.textureAtlas, neighborChunks, this.planetParams);
                 if (mesh && !mesh.parent) this.engine.scene.add(mesh);
+                if (chunk.crossMesh && !chunk.crossMesh.parent) this.engine.scene.add(chunk.crossMesh);
                 if (chunk.waterMesh && !chunk.waterMesh.parent) this.engine.scene.add(chunk.waterMesh);
                 if (chunk.endPortalMesh && !chunk.endPortalMesh.parent) this.engine.scene.add(chunk.endPortalMesh);
                 chunk.dirty = false;
@@ -1211,22 +1212,24 @@ class Game {
                     texLoader.load(`https://assets.mcasset.cloud/1.21.4/assets/minecraft/textures/block/destroy_stage_${i}.png`, (cdnTex) => {
                         cdnTex.magFilter = THREE.NearestFilter;
                         cdnTex.minFilter = THREE.NearestFilter;
+                        cdnTex.colorSpace = THREE.SRGBColorSpace;
                         this.destroyTextures[i] = cdnTex;
                     });
                 }
             );
             dt.magFilter = THREE.NearestFilter;
             dt.minFilter = THREE.NearestFilter;
+            dt.colorSpace = THREE.SRGBColorSpace;
             dt.generateMipmaps = false;
             this.destroyTextures.push(dt);
         }
 
-        const overlayGeo = new THREE.BoxGeometry(1.004, 1.004, 1.004);
+        const overlayGeo = new THREE.BoxGeometry(1, 1, 1);
         const overlayMat = new THREE.MeshBasicMaterial({
-            color: 0xffffff,
+            color: 0x111111,
             map: this.destroyTextures[0],
             transparent: true,
-            opacity: 0.95,
+            opacity: 0.78,
             alphaTest: 0.05,
             depthWrite: false,
             polygonOffset: true,
@@ -1267,11 +1270,10 @@ class Game {
         // Perspective Camera Mode: 0 = First Person, 1 = Third Person Back, 2 = Third Person Front
         this.cameraMode = 0;
 
-        // Minimap Camera
-        const d = 40; // minimap view half-size in blocks
-        // Render true top-down view (far plane large enough to see ground)
+        // Minimap Camera (64x64 top-down view with subtle 2.5D tilt so edges stay inside loaded chunks)
+        const d = 32; // minimap view half-size in blocks
         this.minimapCamera = new THREE.OrthographicCamera(-d, d, d, -d, 1, 300);
-        this.minimapCamera.position.set(0, 250, 0);
+        this.minimapCamera.position.set(0, 250, 4);
         this.minimapCamera.lookAt(0, 0, 0);
 
         // Show hotbar and HUD now that world spawn is ready
@@ -2336,6 +2338,30 @@ class Game {
         this.viewModel.add(this.heldItemMesh);
     }
 
+    _getBlockBreakColor(blockType) {
+        if (blockType === BLOCKS.GRASS || blockType === BLOCKS.SWAMP_GRASS || blockType === BLOCKS.SAVANNA_GRASS) return 0x6b8e3e;
+        if (blockType === BLOCKS.DIRT || blockType === BLOCKS.ROOTED_DIRT || blockType === BLOCKS.FARMLAND || blockType === BLOCKS.FARMLAND_MOIST || blockType === BLOCKS.DIRT_PATH) return 0x7a5638;
+        if (blockType === BLOCKS.SAND || blockType === BLOCKS.SANDSTONE) return 0xdcd39f;
+        if (blockType === BLOCKS.RED_SAND || blockType === BLOCKS.TERRACOTTA || blockType === BLOCKS.ORANGE_TERRACOTTA) return 0xb4623c;
+        if (blockType === BLOCKS.WOOD || blockType === BLOCKS.PLANKS || blockType === BLOCKS.DARK_OAK_WOOD || blockType === BLOCKS.DARK_OAK_PLANKS || blockType === BLOCKS.ACACIA_WOOD || blockType === BLOCKS.MANGROVE_LOG || blockType === BLOCKS.PINE_WOOD) return 0x7c5733;
+        if (blockType === BLOCKS.BIRCH_WOOD || blockType === BLOCKS.BIRCH_PLANKS) return 0xd7d1ba;
+        if (blockType === BLOCKS.CHERRY_LOG || blockType === BLOCKS.CHERRY_PLANKS) return 0xcf8ca4;
+        if (blockType === BLOCKS.LEAVES || blockType === BLOCKS.BIRCH_LEAVES || blockType === BLOCKS.PINE_LEAVES || blockType === BLOCKS.JUNGLE_LEAVES || blockType === BLOCKS.DARK_OAK_LEAVES || blockType === BLOCKS.ACACIA_LEAVES || blockType === BLOCKS.MANGROVE_LEAVES || blockType === BLOCKS.TALL_GRASS || blockType === BLOCKS.FERN || blockType === BLOCKS.SUGARCANE) return 0x487a2c;
+        if (blockType === BLOCKS.CHERRY_LEAVES) return 0xf2a7c1;
+        if (blockType === BLOCKS.AUTUMN_LEAVES) return 0xc96c24;
+        if (blockType === BLOCKS.SNOW || blockType === BLOCKS.QUARTZ_BLOCK || blockType === BLOCKS.WHITE_WOOL) return 0xe8eff5;
+        if (blockType === BLOCKS.ICE || blockType === BLOCKS.PACKED_ICE || blockType === BLOCKS.BLUE_ICE) return 0x8db8f2;
+        if (blockType === BLOCKS.NETHERRACK || blockType === BLOCKS.CRIMSON_NYLIUM || blockType === BLOCKS.NETHER_BRICKS || blockType === BLOCKS.BRICKS) return 0x803838;
+        if (blockType === BLOCKS.OBSIDIAN || blockType === BLOCKS.CRYING_OBSIDIAN || blockType === BLOCKS.BEDROCK || blockType === BLOCKS.COAL_BLOCK) return 0x262030;
+        if (blockType === BLOCKS.GOLD_BLOCK || blockType === BLOCKS.GLOWSTONE) return 0xe8b93c;
+        if (blockType === BLOCKS.DIAMOND_BLOCK || blockType === BLOCKS.DIAMOND_ORE) return 0x5bd4d4;
+        if (blockType === BLOCKS.EMERALD_BLOCK || blockType === BLOCKS.EMERALD_ORE) return 0x3ec96b;
+        if (blockType === BLOCKS.LAPIS_BLOCK) return 0x2d50a8;
+        if (blockType === BLOCKS.REDSTONE_BLOCK) return 0xb82222;
+        if (blockType === BLOCKS.END_STONE) return 0xdbdca4;
+        return 0x7c7c7c;
+    }
+
     handleInput(dt) {
         if (!this.input.isPointerLocked()) return;
         if (this.player && this.player.isSpectator) {
@@ -2766,8 +2792,9 @@ class Game {
             } else if (hit.hit && this.breakTimer >= 0) { // Mine block
                 this.breakTimer += dt;
 
-                // Breaking particles (cracks)
-                if (Math.random() < 0.2) this.particles.emit(hit.position, 'block_break', 1, 0x555555);
+                // Breaking particles (matched to block color)
+                const breakColor = this._getBlockBreakColor(hit.blockType);
+                if (Math.random() < 0.25) this.particles.emit(hit.position, 'block_break', 1, breakColor);
 
                 const blockProps = getBlockProperties(hit.blockType);
                 
@@ -2798,7 +2825,7 @@ class Game {
                 this.miningOverlay.position.set(hit.blockPos.x + 0.5, hit.blockPos.y + (isSmall ? 0.2 : 0.5), hit.blockPos.z + 0.5);
                 if (this.destroyTextures && this.destroyTextures[stage] && this.miningOverlay.material.map !== this.destroyTextures[stage]) {
                     this.miningOverlay.material.map = this.destroyTextures[stage];
-                    this.miningOverlay.material.color.setHex(0xffffff);
+                    this.miningOverlay.material.color.setHex(0x111111);
                     this.miningOverlay.material.needsUpdate = true;
                 }
 
@@ -2808,6 +2835,7 @@ class Game {
                     const replaceType = (props && props.isWaterlogged) ? BLOCKS.WATER : BLOCKS.AIR;
                     // The setBlock call will trigger onBlockDestroyed which spawns the item
                     this.world.setBlock(hit.blockPos.x, hit.blockPos.y, hit.blockPos.z, replaceType);
+                    this.particles.emit({ x: hit.blockPos.x + 0.5, y: hit.blockPos.y + 0.5, z: hit.blockPos.z + 0.5 }, 'block_break', 10, this._getBlockBreakColor(blockType));
                     if (this.player && !this.player.isCreative) {
                         this.player.exhaustion = (this.player.exhaustion || 0) + 0.005;
                     }
@@ -5218,8 +5246,10 @@ class Game {
             this.atlas.updateAnimatedTextures(time);
         }
         
-        // 1. Main Render Pass
+        // 1. Main Render Pass (ensure shadow map updates only once per frame)
         this.engine.renderer.autoClear = false;
+        this.engine.renderer.shadowMap.autoUpdate = false;
+        this.engine.renderer.shadowMap.needsUpdate = true;
         this.engine.renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
         this.engine.renderer.setScissorTest(false);
         this.engine.renderer.clear();
@@ -5229,7 +5259,7 @@ class Game {
             this.engine.renderer.render(this.engine.scene, this.engine.camera);
         }
 
-        // 2. Minimap Render Pass
+        // 2. Minimap Render Pass (cached to 200x200 RenderTarget every 6 frames, 1-quad blit per frame)
         const mmo = document.getElementById('minimap-overlay');
         if (this.minimapCamera && !this.ui.isOpen) {
             if (mmo) mmo.style.display = 'block';
@@ -5237,83 +5267,108 @@ class Game {
             const padding = 20;
             const rx = window.innerWidth - mapSize - padding;
             const ry = window.innerHeight - mapSize - padding;
-            
-            // Tilt the camera for a 2.5D map look but fixed height to avoid jump parallax
+
+            if (!this._minimapRT) {
+                this._minimapRT = new THREE.WebGLRenderTarget(mapSize, mapSize);
+                this._minimapBlitScene = new THREE.Scene();
+                this._minimapBlitCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+                const blitGeo = new THREE.PlaneGeometry(2, 2);
+                const blitMat = new THREE.MeshBasicMaterial({ map: this._minimapRT.texture, depthTest: false, depthWrite: false });
+                this._minimapBlitScene.add(new THREE.Mesh(blitGeo, blitMat));
+                this._minimapFrameCounter = 0;
+            }
+
             const isUnderground = this.currentDimension === 'nether' || (this.engine.planetParams && this.engine.planetParams.theme === 'nether');
-            const camY = isUnderground ? this.player.position.y + 40 : 250;
-            const lookY = isUnderground ? camY - 250 : 0;
-            this.minimapCamera.position.set(this.player.position.x, camY, this.player.position.z + 40);
-            this.minimapCamera.lookAt(this.player.position.x, lookY, this.player.position.z);
-            
-            this.engine.renderer.setViewport(rx, ry, mapSize, mapSize);
-            this.engine.renderer.setScissor(rx, ry, mapSize, mapSize);
-            this.engine.renderer.setScissorTest(true);
-            
-            // Clear color and depth so minimap has a clean background (sky color or black)
-            this.engine.renderer.clear(); 
-            
-            this.viewModel.visible = false; // Don't render hands in minimap
-            if (this.cloudSystem && this.cloudSystem.clouds) this.cloudSystem.clouds.visible = false; // Hide clouds
-            if (this.lighting && this.lighting.sunMesh) {
-                this.lighting.sunMesh.visible = false;
-                if (this.lighting.moonMesh) this.lighting.moonMesh.visible = false;
-            } // Hide sun and moon
-            
-            // Optional: disable fog for minimap so we can see clearly
-            const oldFog = this.engine.scene.fog;
-            this.engine.scene.fog = null;
-            
-            // Disable minimap rendering in underground dimensions to avoid massive lag from drawing millions of ceiling faces
-            if (!isUnderground) {
+            this._minimapFrameCounter = (this._minimapFrameCounter + 1) % 6;
+
+            if (!isUnderground && this._minimapFrameCounter === 1) {
+                const camY = 250;
+                const lookY = 0;
+                this.minimapCamera.position.set(this.player.position.x, camY, this.player.position.z + 4);
+                this.minimapCamera.lookAt(this.player.position.x, lookY, this.player.position.z);
+
+                this.viewModel.visible = false;
+                if (this.cloudSystem && this.cloudSystem.clouds) this.cloudSystem.clouds.visible = false;
+                if (this.lighting && this.lighting.sunMesh) {
+                    this.lighting.sunMesh.visible = false;
+                    if (this.lighting.moonMesh) this.lighting.moonMesh.visible = false;
+                }
+                const oldFog = this.engine.scene.fog;
+                this.engine.scene.fog = null;
+
                 const pChunkX = Math.floor(this.player.position.x / 16);
                 const pChunkZ = Math.floor(this.player.position.z / 16);
                 if (!this._minimapPrevVis) this._minimapPrevVis = [];
                 const visArray = this._minimapPrevVis;
                 visArray.length = 0;
 
-                // Only render chunks within the minimap viewport (~80 blocks radius, 5 chunks)
                 for (const chunk of this.world.chunks.values()) {
-                    const isNear = Math.abs(chunk.cx - pChunkX) <= 5 && Math.abs(chunk.cz - pChunkZ) <= 5;
+                    const isNear = Math.abs(chunk.cx - pChunkX) <= 6 && Math.abs(chunk.cz - pChunkZ) <= 6;
                     const m = chunk.mesh;
+                    const cm = chunk.crossMesh;
                     const wm = chunk.waterMesh;
                     const mVis = m ? m.visible : false;
+                    const cmVis = cm ? cm.visible : false;
                     const wmVis = wm ? wm.visible : false;
-                    if (isNear || mVis || wmVis) {
-                        visArray.push(chunk, mVis, wmVis);
+                    if (isNear || mVis || cmVis || wmVis) {
+                        visArray.push(chunk, mVis, cmVis, wmVis);
                         if (m) m.visible = isNear;
+                        if (cm) cm.visible = false;
                         if (wm) wm.visible = isNear;
                     }
                 }
-                
+
                 if (this.particles && this.particles.mesh) this.particles.mesh.visible = false;
+                this.engine.renderer.shadowMap.needsUpdate = false;
+                this.engine.renderer.setRenderTarget(this._minimapRT);
+                this.engine.renderer.setViewport(0, 0, mapSize, mapSize);
+                this.engine.renderer.clear();
                 this.engine.renderer.render(this.engine.scene, this.minimapCamera);
+                this.engine.renderer.setRenderTarget(null);
                 if (this.particles && this.particles.mesh) this.particles.mesh.visible = true;
 
-                // Restore previous frustum culling visibility for main scene
-                for (let i = 0; i < visArray.length; i += 3) {
+                for (let i = 0; i < visArray.length; i += 4) {
                     const chunk = visArray[i];
                     if (chunk.mesh) chunk.mesh.visible = visArray[i + 1];
-                    if (chunk.waterMesh) chunk.waterMesh.visible = visArray[i + 2];
+                    if (chunk.crossMesh) chunk.crossMesh.visible = visArray[i + 2];
+                    if (chunk.waterMesh) chunk.waterMesh.visible = visArray[i + 3];
+                }
+
+                this.engine.scene.fog = oldFog;
+                this.viewModel.visible = true;
+                if (this.cloudSystem && this.cloudSystem.clouds) this.cloudSystem.clouds.visible = true;
+                if (this.lighting && this.lighting.sunMesh) {
+                    this.lighting.sunMesh.visible = true;
+                    if (this.lighting.moonMesh) this.lighting.moonMesh.visible = true;
+                }
+                if (this.engine.scene.fog && this.engine.scene.fog.isFogExp2) {
+                    this.engine.scene.fog.density = this.engine.scene.fog.baseDensity;
                 }
             }
-            
+
+            if (!isUnderground) {
+                this.engine.renderer.setViewport(rx, ry, mapSize, mapSize);
+                this.engine.renderer.setScissor(rx, ry, mapSize, mapSize);
+                this.engine.renderer.setScissorTest(true);
+                this.engine.renderer.clear();
+                this.engine.renderer.render(this._minimapBlitScene, this._minimapBlitCam);
+                this.engine.renderer.setScissorTest(false);
+                this.engine.renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
+            } else {
+                this.engine.renderer.setViewport(rx, ry, mapSize, mapSize);
+                this.engine.renderer.setScissor(rx, ry, mapSize, mapSize);
+                this.engine.renderer.setScissorTest(true);
+                this.engine.renderer.clear();
+                this.engine.renderer.setScissorTest(false);
+                this.engine.renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
+            }
+
             // Update player indicator rotation
             const arrow = document.getElementById('minimap-player-arrow');
             if (arrow) {
                 const lookDir = this.player.getLookDirection();
-                const angle = Math.atan2(lookDir.x, -lookDir.z); 
+                const angle = Math.atan2(lookDir.x, -lookDir.z);
                 arrow.style.transform = `rotate(${angle}rad)`;
-            }
-            
-            this.engine.scene.fog = oldFog;
-            this.viewModel.visible = true;
-            if (this.cloudSystem && this.cloudSystem.clouds) this.cloudSystem.clouds.visible = true; // Restore clouds
-            if (this.lighting && this.lighting.sunMesh) {
-                this.lighting.sunMesh.visible = true;
-                if (this.lighting.moonMesh) this.lighting.moonMesh.visible = true;
-            } // Restore sun and moon
-            if (this.engine.scene.fog && this.engine.scene.fog.isFogExp2) {
-                this.engine.scene.fog.density = this.engine.scene.fog.baseDensity;
             }
         } else {
             if (mmo) mmo.style.display = 'none';

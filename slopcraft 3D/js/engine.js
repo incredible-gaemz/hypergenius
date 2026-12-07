@@ -23,23 +23,20 @@ struct LambertMaterial {
 void RE_Direct_Lambert( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {
 
 \tfloat rawDot = dot( geometryNormal, directLight.direction );
-\t// Cinematic Half-Lambert wrap diffuse: eliminates harsh dark terminators on shaded faces
-\tfloat wrap = 0.38;
+\t// Gentle Half-Lambert wrap diffuse: softens dark terminators without washing out directional face shading
+\tfloat wrap = 0.25;
 \tfloat wrappedDot = saturate( ( rawDot + wrap ) / ( 1.0 + wrap ) );
-\tfloat dotNL = mix( saturate( rawDot ), wrappedDot, 0.50 );
+\tfloat dotNL = mix( saturate( rawDot ), wrappedDot, 0.35 );
 
 \t// Slopcraft Dynamic Light Wrapping:
-\t// Allows block tops and voxel surfaces to receive wrap illumination from lights level with or below them.
-\t// In view space, world UP (0, 1, 0) is (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz.
+\t// Allows block tops and voxel surfaces to receive wrap illumination from torches/lanterns below them.
 \tfloat upFactor = dot( geometryNormal, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
 \tif ( upFactor > 0.25 ) {
-\t\t// Top face: wrap lighting so torches/lanterns on walls/floors or below the block illuminate the top face
-\t\tfloat topWrap = saturate( ( rawDot + 0.65 ) / 1.65 );
-\t\tdotNL = max( dotNL, topWrap * 0.95 );
+\t\tfloat topWrap = saturate( ( rawDot + 0.45 ) / 1.45 );
+\t\tdotNL = max( dotNL, topWrap * 0.85 );
 \t} else if ( upFactor > -0.25 ) {
-\t\t// Side wall faces: soft wrap to eliminate harsh pitch-black crevices next to torches
-\t\tfloat sideWrap = saturate( ( rawDot + 0.35 ) / 1.35 );
-\t\tdotNL = max( dotNL, sideWrap * 0.85 );
+\t\tfloat sideWrap = saturate( ( rawDot + 0.25 ) / 1.25 );
+\t\tdotNL = max( dotNL, sideWrap * 0.78 );
 \t}
 
 \tvec3 irradiance = dotNL * directLight.color;
@@ -349,9 +346,9 @@ export class GameEngine {
         } catch (e) {}
         this._renderer.setPixelRatio(initialRatio);
 
-        // Simple light shadows
+        // Crisp Minecraft directional shadows (4-tap hardware PCF is faster than 9-tap PCFSoft)
         this._renderer.shadowMap.enabled = true;
-        this._renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        this._renderer.shadowMap.type = THREE.PCFShadowMap;
 
         // Color management: Pure sRGB without tone mapping for authentic pixel art textures and natural Minecraft colors
         this._renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -434,6 +431,29 @@ const _blendedFoliage = new Float32Array(16 * 16 * 3);
 const _topOpaqueY = new Int16Array(28 * 28);
 
 const _meshPool = [];
+
+// Fast flat lookup tables for O(1) opaque / sky-blocking checks in Chunk.buildMesh
+let _opaqueLookup = null;
+let _skyOpaqueLookup = null;
+function _ensureBlockLookups() {
+    if (_opaqueLookup) return;
+    _opaqueLookup = new Uint8Array(1024);
+    _skyOpaqueLookup = new Uint8Array(1024);
+    for (let id = 1; id < 1024; id++) {
+        const p = getBlockProperties(id);
+        if (!p || id === BLOCKS.AIR) continue;
+        const isCustomBox = p.isSlab || p.isStair || p.isFence || p.isWall || p.isLantern || p.isFarmland || p.isDirtPath || p.isLilyPad || p.isCross || p.isLiquid || p.isFenceGate || p.isBed || p.isBedHead ||
+            id === BLOCKS.CACTUS || id === BLOCKS.STONECUTTER || id === BLOCKS.PORTAL_FRAME || id === BLOCKS.END_PORTAL_FRAME_EYE ||
+            id === BLOCKS.END_PORTAL || id === BLOCKS.END_GATEWAY || id === BLOCKS.CHORUS_PLANT || id === BLOCKS.CHORUS_FLOWER ||
+            id === BLOCKS.CHORUS_FLOWER_DEAD || id === BLOCKS.DRAGON_EGG || id === BLOCKS.CHEST_BLOCK || id === BLOCKS.DUNGEON_DOOR || id === BLOCKS.DUNGEON_DOOR_TOP;
+        if (p.solid && !p.transparent && !isCustomBox) {
+            _opaqueLookup[id] = 1;
+        }
+        if (id !== BLOCKS.WATER && id !== BLOCKS.SWAMP_WATER && id !== BLOCKS.GLASS && !p.isCross && !p.isLiquid && (p.solid || p.isLeaves)) {
+            _skyOpaqueLookup[id] = 1;
+        }
+    }
+}
 
 // ============================================
 // Shader Customization: Grass Fringe Selective Tinting
@@ -575,6 +595,7 @@ export class Chunk {
         this.blocks = new Uint16Array(CHUNK_SIZE * CHUNK_HEIGHT * CHUNK_SIZE);
         this.data = new Uint8Array(CHUNK_SIZE * CHUNK_HEIGHT * CHUNK_SIZE);
         this.mesh = null;
+        this.crossMesh = null;
         this.waterMesh = null;
         this.endPortalMesh = null;
         this.dirty = false;
@@ -609,6 +630,11 @@ export class Chunk {
     }
 
     buildMesh(atlas, neighborChunks, planetParams = null) {
+        _ensureBlockLookups();
+        const opaqueLookup = _opaqueLookup;
+        const skyOpaqueLookup = _skyOpaqueLookup;
+        const selfBlocks = this.blocks;
+
         // Create an optimized local getter to avoid Hash Map lookups across chunk boundaries
         const getBlockOptimized = (wx, wy, wz) => {
             if (wy < 0 || wy >= CHUNK_HEIGHT) return BLOCKS.AIR;
@@ -616,7 +642,7 @@ export class Chunk {
             const dcz = Math.floor(wz / CHUNK_SIZE) - this.cz;
             if (dcx >= -1 && dcx <= 1 && dcz >= -1 && dcz <= 1) {
                 const c = neighborChunks[dcx + 1][dcz + 1];
-                if (c) {
+                if (c && c.blocks) {
                     const lx = wx - (this.cx + dcx) * CHUNK_SIZE;
                     const lz = wz - (this.cz + dcz) * CHUNK_SIZE;
                     return c.blocks[(wy * CHUNK_SIZE * CHUNK_SIZE) + (lz * CHUNK_SIZE) + lx];
@@ -631,7 +657,7 @@ export class Chunk {
             const dcz = Math.floor(wz / CHUNK_SIZE) - this.cz;
             if (dcx >= -1 && dcx <= 1 && dcz >= -1 && dcz <= 1) {
                 const c = neighborChunks[dcx + 1][dcz + 1];
-                if (c) {
+                if (c && c.data) {
                     const lx = wx - (this.cx + dcx) * CHUNK_SIZE;
                     const lz = wz - (this.cz + dcz) * CHUNK_SIZE;
                     return c.data[(wy * CHUNK_SIZE * CHUNK_SIZE) + (lz * CHUNK_SIZE) + lx];
@@ -721,6 +747,32 @@ export class Chunk {
             }
         }
 
+        // Precompute max non-air Y across chunk and 8 neighbor chunks for fast sky scan and meshing bounds
+        let maxNonAirY = 0;
+        for (let i = selfBlocks.length - 1; i >= 0; i--) {
+            if (selfBlocks[i] !== 0) {
+                maxNonAirY = (i >> 8);
+                break;
+            }
+        }
+        let skyScanMaxY = maxNonAirY;
+        for (let dx = 0; dx < 3; dx++) {
+            for (let dz = 0; dz < 3; dz++) {
+                const nc = neighborChunks[dx][dz];
+                if (nc && nc.blocks) {
+                    const nBlocks = nc.blocks;
+                    for (let y = CHUNK_HEIGHT - 1; y > skyScanMaxY; y--) {
+                        const base = y << 8;
+                        let found = false;
+                        for (let k = 0; k < 256; k++) {
+                            if (nBlocks[base + k] !== 0) { found = true; break; }
+                        }
+                        if (found) { skyScanMaxY = y; break; }
+                    }
+                }
+            }
+        }
+
         // Minecraft Sky Light & Overhang Occlusion:
         // Precompute the top opaque/solid block for a 28x28 column grid around the chunk
         const SKY_PAD = 6;
@@ -730,15 +782,38 @@ export class Chunk {
         let maxGridTopY = -1;
 
         for (let gz = 0; gz < SKY_DIM; gz++) {
-            const wz = wzBase + gz - SKY_PAD;
+            const lz = gz - SKY_PAD;
+            const wz = wzBase + lz;
+            const isLocalZ = (lz >= 0 && lz < CHUNK_SIZE);
             for (let gx = 0; gx < SKY_DIM; gx++) {
-                const wx = wxBase + gx - SKY_PAD;
+                const lx = gx - SKY_PAD;
+                const wx = wxBase + lx;
                 let topY = -1;
-                for (let y = CHUNK_HEIGHT - 1; y >= 0; y--) {
-                    const b = getBlockOptimized(wx, y, wz);
-                    if (b !== BLOCKS.AIR && b !== BLOCKS.WATER && b !== BLOCKS.SWAMP_WATER && b !== BLOCKS.GLASS && !getBlockProperties(b).isTransparent) {
-                        topY = y;
-                        break;
+                if (isLocalZ && lx >= 0 && lx < CHUNK_SIZE) {
+                    const colOff = (lz << 4) + lx;
+                    for (let y = skyScanMaxY; y >= 0; y--) {
+                        const b = selfBlocks[(y << 8) + colOff];
+                        if (b !== 0 && skyOpaqueLookup[b]) {
+                            topY = y;
+                            break;
+                        }
+                    }
+                } else {
+                    const dcx = Math.floor(wx / CHUNK_SIZE) - this.cx;
+                    const dcz = Math.floor(wz / CHUNK_SIZE) - this.cz;
+                    const c = (dcx >= -1 && dcx <= 1 && dcz >= -1 && dcz <= 1) ? neighborChunks[dcx + 1][dcz + 1] : null;
+                    if (c && c.blocks) {
+                        const cBlocks = c.blocks;
+                        const clx = wx - (this.cx + dcx) * CHUNK_SIZE;
+                        const clz = wz - (this.cz + dcz) * CHUNK_SIZE;
+                        const colOff = (clz << 4) + clx;
+                        for (let y = skyScanMaxY; y >= 0; y--) {
+                            const b = cBlocks[(y << 8) + colOff];
+                            if (b !== 0 && skyOpaqueLookup[b]) {
+                                topY = y;
+                                break;
+                            }
+                        }
                     }
                 }
                 topOpaqueY[gz * SKY_DIM + gx] = topY;
@@ -778,8 +853,8 @@ export class Chunk {
                 }
             }
 
-            // Smooth S-curve (cubic Hermite) transition from 1.0 down to 0.22 (authentic cave ambient)
-            const t = Math.min(1.0, minDist / 6.0);
+            // Smooth S-curve (cubic Hermite) transition from 1.0 down to 0.22 (authentic cave & tree ambient shadow)
+            const t = Math.min(1.0, minDist / 4.5);
             const smoothT = t * t * (3.0 - 2.0 * t);
             return 1.0 - smoothT * 0.78;
         };
@@ -974,12 +1049,27 @@ export class Chunk {
             }
         };
 
-        for (let y = 0; y < CHUNK_HEIGHT; y++) {
+        for (let y = 0; y <= maxNonAirY; y++) {
+            const yOff = y << 8;
             for (let z = 0; z < CHUNK_SIZE; z++) {
+                const yzOff = yOff + (z << 4);
                 for (let x = 0; x < CHUNK_SIZE; x++) {
-                    const blockType = this.getBlock(x, y, z);
+                    const idx = yzOff + x;
+                    const blockType = selfBlocks[idx];
+                    if (blockType === BLOCKS.AIR) continue;
+                    // Fast O(1) skip for completely buried interior opaque blocks
+                    if (opaqueLookup[blockType] && x > 0 && x < 15 && z > 0 && z < 15 && y > 0 && y < maxNonAirY) {
+                        if (opaqueLookup[selfBlocks[idx + 1]] &&
+                            opaqueLookup[selfBlocks[idx - 1]] &&
+                            opaqueLookup[selfBlocks[idx + 16]] &&
+                            opaqueLookup[selfBlocks[idx - 16]] &&
+                            opaqueLookup[selfBlocks[idx + 256]] &&
+                            opaqueLookup[selfBlocks[idx - 256]]) {
+                            continue;
+                        }
+                    }
                     const props = getBlockProperties(blockType);
-                    if (blockType === BLOCKS.AIR || blockType === BLOCKS.CHEST_BLOCK || blockType === BLOCKS.DUNGEON_DOOR || blockType === BLOCKS.DUNGEON_DOOR_TOP || props.isFenceGate || props.isBed || props.isBedHead) continue;
+                    if (blockType === BLOCKS.CHEST_BLOCK || blockType === BLOCKS.DUNGEON_DOOR || blockType === BLOCKS.DUNGEON_DOOR_TOP || props.isFenceGate || props.isBed || props.isBedHead) continue;
 
                     const wx = wxBase + x;
                     const wz = wzBase + z;
@@ -1571,13 +1661,13 @@ export class Chunk {
                             // Calculate ambient occlusion
                             const aoColor = calculateVertexAO(wx, y, wz, face, getBlockOptimized, currentBlockType);
 
-                            // Authentic Minecraft directional face shading multipliers:
-                            // Top (+Y): 1.0, Bottom (-Y): 0.55, Z-sides (South/North): 0.85, X-sides (East/West): 0.75
+                            // Authentic Minecraft Java directional face shading multipliers:
+                            // Top (+Y): 1.0, Bottom (-Y): 0.50, Z-sides (North/South): 0.80, X-sides (East/West): 0.60
                             let faceShade = 1.0;
                             if (face.dir[1] > 0) faceShade = 1.0;
-                            else if (face.dir[1] < 0) faceShade = 0.55;
-                            else if (face.dir[2] !== 0) faceShade = 0.85;
-                            else if (face.dir[0] !== 0) faceShade = 0.75;
+                            else if (face.dir[1] < 0) faceShade = 0.50;
+                            else if (face.dir[2] !== 0) faceShade = 0.80;
+                            else if (face.dir[0] !== 0) faceShade = 0.60;
                             
                             let waterFade = 0;
                             if (effectiveNeighborType === BLOCKS.WATER || effectiveNeighborType === BLOCKS.SWAMP_WATER || neighborType === BLOCKS.WATER || neighborType === BLOCKS.SWAMP_WATER) {
@@ -1733,14 +1823,12 @@ export class Chunk {
 
         const geometry = new THREE.BufferGeometry();
         
-        // Merge indices into one big index array (water is separated into dedicated waterMesh for correct transparent sorting)
-        const totalIndices = opaqueIndexCount + crossIndexCount + glowCrossIndexCount + transparentIndexCount + glowOpaqueIndexCount + glowTransparentIndexCount + slightGlowOpaqueIndexCount + slightGlowTransparentIndexCount;
+        // Merge solid/block indices into main chunk mesh (cross flora & water separated so grass never casts blocky shadows)
+        const totalIndices = opaqueIndexCount + transparentIndexCount + glowOpaqueIndexCount + glowTransparentIndexCount + slightGlowOpaqueIndexCount + slightGlowTransparentIndexCount;
         const allIndices = new Uint32Array(totalIndices);
         
         let offset = 0;
         allIndices.set(_opaqueIndices.subarray(0, opaqueIndexCount), offset); offset += opaqueIndexCount;
-        allIndices.set(_crossIndices.subarray(0, crossIndexCount), offset); offset += crossIndexCount;
-        allIndices.set(_glowCrossIndices.subarray(0, glowCrossIndexCount), offset); offset += glowCrossIndexCount;
         allIndices.set(_transparentIndices.subarray(0, transparentIndexCount), offset); offset += transparentIndexCount;
         allIndices.set(_glowOpaqueIndices.subarray(0, glowOpaqueIndexCount), offset); offset += glowOpaqueIndexCount;
         allIndices.set(_glowTransparentIndices.subarray(0, glowTransparentIndexCount), offset); offset += glowTransparentIndexCount;
@@ -1751,8 +1839,8 @@ export class Chunk {
 
         let groupOffset = 0;
         geometry.addGroup(groupOffset, opaqueIndexCount, 0); groupOffset += opaqueIndexCount;
-        geometry.addGroup(groupOffset, crossIndexCount, 1); groupOffset += crossIndexCount;
-        geometry.addGroup(groupOffset, glowCrossIndexCount, 2); groupOffset += glowCrossIndexCount;
+        geometry.addGroup(groupOffset, 0, 1);
+        geometry.addGroup(groupOffset, 0, 2);
         geometry.addGroup(groupOffset, 0, 3); // index 3 reserved for water material compatibility
         geometry.addGroup(groupOffset, transparentIndexCount, 4); groupOffset += transparentIndexCount;
         geometry.addGroup(groupOffset, glowOpaqueIndexCount, 5); groupOffset += glowOpaqueIndexCount;
@@ -1786,15 +1874,55 @@ export class Chunk {
         } else {
             this.mesh = new THREE.Mesh(geometry, materials);
             this.mesh.position.set(this.cx * CHUNK_SIZE, 0, this.cz * CHUNK_SIZE);
-            this.mesh.castShadow = false; // Voxel chunks don't cast shadows to protect 60 FPS
-            this.mesh.receiveShadow = true; // Terrain chunks receive soft light shadows from mobs, player, and entities
         }
-        this.mesh.castShadow = false;
+        if (atlas.depthMaterial) this.mesh.customDepthMaterial = atlas.depthMaterial;
+        this.mesh.castShadow = true;
         this.mesh.receiveShadow = true;
         this.mesh.matrixAutoUpdate = false;
         this.mesh.updateMatrix();
         this.mesh.userData.isChunkMesh = true;
         this.mesh.visible = true;
+
+        // Dedicated flora/cross mesh (no shadow casting so tall grass & flowers don't cast blocky shadow squares)
+        const totalCrossIndices = crossIndexCount + glowCrossIndexCount;
+        if (totalCrossIndices > 0) {
+            const crossGeometry = new THREE.BufferGeometry();
+            const crossIndices = new Uint32Array(totalCrossIndices);
+            crossIndices.set(_crossIndices.subarray(0, crossIndexCount), 0);
+            crossIndices.set(_glowCrossIndices.subarray(0, glowCrossIndexCount), crossIndexCount);
+            crossGeometry.setIndex(new THREE.BufferAttribute(crossIndices, 1));
+            crossGeometry.addGroup(0, crossIndexCount, 0);
+            crossGeometry.addGroup(crossIndexCount, glowCrossIndexCount, 1);
+            crossGeometry.setAttribute('position', geometry.attributes.position);
+            crossGeometry.setAttribute('normal', geometry.attributes.normal);
+            crossGeometry.setAttribute('uv', geometry.attributes.uv);
+            crossGeometry.setAttribute('color', geometry.attributes.color);
+            crossGeometry.boundingSphere = geometry.boundingSphere;
+            crossGeometry.boundingBox = geometry.boundingBox;
+
+            const crossMats = [atlas.matCross || materials[1], atlas.matGlowCross || materials[2]];
+            if (this.crossMesh) {
+                this.crossMesh.geometry.dispose();
+                this.crossMesh.geometry = crossGeometry;
+                this.crossMesh.material = crossMats;
+            } else {
+                this.crossMesh = new THREE.Mesh(crossGeometry, crossMats);
+                this.crossMesh.position.set(this.cx * CHUNK_SIZE, 0, this.cz * CHUNK_SIZE);
+                this.crossMesh.userData.isChunkMesh = true;
+            }
+            this.crossMesh.castShadow = false;
+            this.crossMesh.receiveShadow = true;
+            this.crossMesh.matrixAutoUpdate = false;
+            this.crossMesh.updateMatrix();
+            this.crossMesh.visible = true;
+            if (this.mesh && this.mesh.parent && !this.crossMesh.parent) {
+                this.mesh.parent.add(this.crossMesh);
+            }
+        } else if (this.crossMesh) {
+            if (this.crossMesh.parent) this.crossMesh.parent.remove(this.crossMesh);
+            this.crossMesh.geometry.dispose();
+            this.crossMesh = null;
+        }
 
         // Dedicated water mesh in transparent render pass
         if (waterIndexCount > 0) {
@@ -1881,6 +2009,11 @@ export class Chunk {
             _meshPool.push(this.mesh);
             this.mesh = null;
         }
+        if (this.crossMesh) {
+            if (this.crossMesh.parent) this.crossMesh.parent.remove(this.crossMesh);
+            this.crossMesh.geometry.dispose();
+            this.crossMesh = null;
+        }
         if (this.waterMesh) {
             if (this.waterMesh.parent) this.waterMesh.parent.remove(this.waterMesh);
             this.waterMesh.geometry.dispose();
@@ -1926,9 +2059,9 @@ function _vertexAO(wx, wy, wz, vx, vy, vz, face, getNeighborBlock) {
     const side2 = _isSolid(wx, wy, wz, face.dir[0] + dx2, face.dir[1] + dy2, face.dir[2] + dz2, getNeighborBlock);
     const corner = _isSolid(wx, wy, wz, face.dir[0] + dx1 + dx2, face.dir[1] + dy1 + dy2, face.dir[2] + dz1 + dz2, getNeighborBlock);
 
-    if (side1 && side2) return 0.64;
+    if (side1 && side2) return 0.68;
     const count = (side1 ? 1 : 0) + (side2 ? 1 : 0) + (corner ? 1 : 0);
-    const aoValues = [1.0, 0.88, 0.76, 0.64];
+    const aoValues = [1.0, 0.90, 0.78, 0.68];
     return aoValues[count];
 }
 
@@ -2012,7 +2145,7 @@ export class World {
             color: new THREE.Color(0xffffff), // Authentic MC water texture colors (already colored blue in texture)
             vertexColors: true,
             transparent: true,
-            opacity: 0.65, // Authentic translucent water
+            opacity: 0.76, // Authentic rich Minecraft blue translucent water
             depthWrite: false, // Prevents z-sorting fighting and clipping underwater terrain
             side: THREE.DoubleSide
         });
@@ -2059,6 +2192,14 @@ export class World {
         });
         this.matWater = matWater;
         textureAtlas.matWater = matWater;
+        textureAtlas.matCross = matCross;
+        textureAtlas.matGlowCross = matGlowCross;
+        this.depthMaterial = new THREE.MeshDepthMaterial({
+            depthPacking: THREE.RGBADepthPacking,
+            map: textureAtlas.texture,
+            alphaTest: 0.25
+        });
+        textureAtlas.depthMaterial = this.depthMaterial;
         this.sharedMaterials = [matOpaque, matCross, matGlowCross, matWater, matTransparent, matGlowOpaque, matGlowTransparent, matSlightGlowOpaque, matSlightGlowTransparent];
 
         // Authentic Minecraft End Portal cosmic parallax shader
@@ -2747,10 +2888,10 @@ export class World {
 
         // Process chunks with a unified 6ms budget per frame to maintain locked 60 FPS
         const chunkWorkStart = performance.now();
-        const MAX_CHUNK_WORK_MS = 6.0;
+        const MAX_CHUNK_WORK_MS = 5.0;
         let gensThisFrame = 0;
         
-        while (this.chunksToGenerate.length > 0 && gensThisFrame < 2 && (performance.now() - chunkWorkStart < MAX_CHUNK_WORK_MS)) {
+        while (this.chunksToGenerate.length > 0 && gensThisFrame < 4 && (gensThisFrame === 0 || performance.now() - chunkWorkStart < MAX_CHUNK_WORK_MS)) {
             let bestIdx = -1;
             let bestDist = Infinity;
             for (let i = 0; i < this.chunksToGenerate.length; i++) {
@@ -2810,11 +2951,11 @@ export class World {
             gensThisFrame++;
         }
 
-        // Process chunk meshing within dedicated time budget (guarantee at least 2 chunks mesh per frame to prevent blank world)
+        // Process chunk meshing within dedicated time budget (smooth frame pacing)
         const meshWorkStart = performance.now();
-        const MAX_MESH_WORK_MS = 6.0;
+        const MAX_MESH_WORK_MS = 5.0;
         let buildsThisFrame = 0;
-        while (this.chunksToBuild.length > 0 && (buildsThisFrame < 2 || (performance.now() - meshWorkStart < MAX_MESH_WORK_MS))) {
+        while (this.chunksToBuild.length > 0 && (buildsThisFrame < 1 || (performance.now() - meshWorkStart < MAX_MESH_WORK_MS))) {
             if (buildsThisFrame >= 4) break;
             let bestIdx = -1;
             let bestDist = Infinity;
@@ -2854,6 +2995,9 @@ export class World {
                 if (mesh && !mesh.parent) {
                     this.scene.add(mesh);
                 }
+                if (chunk.crossMesh && !chunk.crossMesh.parent) {
+                    this.scene.add(chunk.crossMesh);
+                }
                 if (chunk.waterMesh && !chunk.waterMesh.parent) {
                     this.scene.add(chunk.waterMesh);
                 }
@@ -2872,7 +3016,12 @@ export class World {
 
             for (const chunk of this.chunks.values()) {
                 const isVis = this.frustum.intersectsBox(chunk.worldBox);
-                if (chunk.mesh) chunk.mesh.visible = isVis;
+                if (chunk.mesh) {
+                    chunk.mesh.visible = isVis;
+                    // Cast shadows from chunks near the player (covers 36-block shadow frustum without hurting FPS)
+                    chunk.mesh.castShadow = Math.abs(chunk.cx - px) <= 2 && Math.abs(chunk.cz - pz) <= 2;
+                }
+                if (chunk.crossMesh) chunk.crossMesh.visible = isVis;
                 if (chunk.waterMesh) chunk.waterMesh.visible = isVis;
                 if (chunk.endPortalMesh) chunk.endPortalMesh.visible = isVis;
             }

@@ -737,7 +737,7 @@ export function getBlockName(type) {
 
 // Texture generation config
 const TEX_SIZE = 16; // pixels per texture
-const ATLAS_COLS = 8;
+const ATLAS_COLS = 16;
 const BLOCK_COUNT = Object.keys(BLOCKS).length;
 const ATLAS_ROWS = Math.ceil(BLOCK_COUNT / ATLAS_COLS);
 
@@ -1989,15 +1989,26 @@ export async function createTextureAtlas(useMinecraft = true) {
         }
     }
     const totalRows = row + (col > 0 ? 1 : 0);
-    const atlasW = ATLAS_COLS * TEX_SIZE;
+    const TILE_PAD = 8;
+    const CELL_SIZE = TEX_SIZE + TILE_PAD * 2; // 32x32 power-of-2 cell (8px halo prevents mipmap bleed across all mip levels)
+    const tileX = (c) => c * CELL_SIZE + TILE_PAD;
+    const tileY = (r) => r * CELL_SIZE + TILE_PAD;
     const nextPOT = (n) => Math.pow(2, Math.ceil(Math.log2(Math.max(16, n))));
-    const atlasH = nextPOT(totalRows * TEX_SIZE);
+    const atlasW = nextPOT(ATLAS_COLS * CELL_SIZE);
+    const atlasH = nextPOT(totalRows * CELL_SIZE);
 
     const canvas = document.createElement('canvas');
     canvas.width = atlasW;
     canvas.height = atlasH;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     ctx.imageSmoothingEnabled = false;
+
+    const extrudeTile = (tx, ty) => {
+        ctx.drawImage(canvas, tx, ty, TEX_SIZE, 1, tx, ty - TILE_PAD, TEX_SIZE, TILE_PAD);
+        ctx.drawImage(canvas, tx, ty + TEX_SIZE - 1, TEX_SIZE, 1, tx, ty + TEX_SIZE, TEX_SIZE, TILE_PAD);
+        ctx.drawImage(canvas, tx, ty - TILE_PAD, 1, CELL_SIZE, tx - TILE_PAD, ty - TILE_PAD, TILE_PAD, CELL_SIZE);
+        ctx.drawImage(canvas, tx + TEX_SIZE - 1, ty - TILE_PAD, 1, CELL_SIZE, tx + TEX_SIZE, ty - TILE_PAD, TILE_PAD, CELL_SIZE);
+    };
 
     // Temp canvas for per-texture generation
     const tmp = document.createElement('canvas');
@@ -2013,15 +2024,18 @@ export async function createTextureAtlas(useMinecraft = true) {
     for (const entry of entries) {
         tmpCtx.clearRect(0, 0, TEX_SIZE, TEX_SIZE);
         generateBlockTexture(tmpCtx, entry.blockType, entry.face === 'all' ? 'side' : entry.face, rng);
-        ctx.drawImage(tmp, entry.col * TEX_SIZE, entry.row * TEX_SIZE);
+        const ax = tileX(entry.col);
+        const ay = tileY(entry.row);
+        ctx.drawImage(tmp, ax, ay);
+        extrudeTile(ax, ay);
 
         if (entry.blockType === BLOCKS.WATER || entry.blockType === BLOCKS.LAVA || entry.blockType === BLOCKS.SWAMP_WATER || entry.blockType === BLOCKS.FIRE || entry.blockType === BLOCKS.SOUL_FIRE) {
             const fCanvas = document.createElement('canvas');
             fCanvas.width = TEX_SIZE; fCanvas.height = TEX_SIZE;
             fCanvas.getContext('2d').drawImage(tmp, 0, 0);
             animatedFrames.push({
-                x: entry.col * TEX_SIZE,
-                y: entry.row * TEX_SIZE,
+                x: ax,
+                y: ay,
                 canvas: fCanvas
             });
         }
@@ -2089,7 +2103,9 @@ export async function createTextureAtlas(useMinecraft = true) {
             if (texName) {
                 promises.push(loadMinecraftTexture(texName).then(img => {
                         if (img) {
-                        ctx.clearRect(entry.col * TEX_SIZE, entry.row * TEX_SIZE, TEX_SIZE, TEX_SIZE);
+                        const ax = tileX(entry.col);
+                        const ay = tileY(entry.row);
+                        ctx.clearRect(ax - TILE_PAD, ay - TILE_PAD, CELL_SIZE, CELL_SIZE);
                         
                         // Dynamic colormap tinted textures are kept grayscale in atlas so vertex colors blend dynamically
                         const isWater = (texName === 'water_flow' || texName === 'water_still');
@@ -2097,10 +2113,10 @@ export async function createTextureAtlas(useMinecraft = true) {
                         const requiresTint = (texName === 'grass_block_top' || texName.includes('leaves') || texName === 'vine' || texName.includes('fern') || texName.includes('tall_grass') || texName === 'lily_pad' || isWater || isStem);
                         
                         // Helper: force all pixels in atlas region to fully opaque
-                        const forceOpaque = (ax, ay) => {
-                            const pd = ctx.getImageData(ax, ay, TEX_SIZE, TEX_SIZE);
+                        const forceOpaque = (fx, fy) => {
+                            const pd = ctx.getImageData(fx, fy, TEX_SIZE, TEX_SIZE);
                             for (let pi = 3; pi < pd.data.length; pi += 4) pd.data[pi] = 255;
-                            ctx.putImageData(pd, ax, ay);
+                            ctx.putImageData(pd, fx, fy);
                         };
 
                         let tintColor = null;
@@ -2112,7 +2128,7 @@ export async function createTextureAtlas(useMinecraft = true) {
                             tCtx.imageSmoothingEnabled = false;
                             
                             // Determine authentic Minecraft tint color
-                            let tint = '#556d33'; // Authentic muted Minecraft plains grass green (matches Java edition)
+                            let tint = '#85B84B'; // Authentic vibrant Minecraft plains tall grass/fern green
                             
                             if (isWater) {
                                 tint = (bt === BLOCKS.SWAMP_WATER) ? '#617B59' : '#3F76E4';
@@ -2130,26 +2146,26 @@ export async function createTextureAtlas(useMinecraft = true) {
                                 if (texName === 'azalea_leaves' || texName === 'flowering_azalea_leaves' || texName === 'cherry_leaves' || texName === 'pale_oak_leaves' || bt === BLOCKS.CHERRY_LEAVES) {
                                     tint = '#ffffff'; // Pre-colored textures in assets/mc/block/
                                 } else if (bt === BLOCKS.PINE_LEAVES || texName === 'spruce_leaves') {
-                                    tint = '#364c38'; // Authentic dark spruce needle green
+                                    tint = '#4B7A52'; // Authentic spruce needle green
                                 } else if (bt === BLOCKS.BIRCH_LEAVES || texName === 'birch_leaves') {
-                                    tint = '#4e682e'; // Authentic soft golden-olive birch foliage
+                                    tint = '#7BA848'; // Authentic soft golden-olive birch foliage
                                 } else if (bt === BLOCKS.JUNGLE_LEAVES || texName === 'jungle_leaves') {
-                                    tint = '#2e5616'; // Authentic jungle foliage
+                                    tint = '#4DB026'; // Authentic lush jungle foliage
                                 } else if (bt === BLOCKS.DARK_OAK_LEAVES || texName === 'dark_oak_leaves') {
-                                    tint = '#243a14'; // Authentic deep dark forest green
+                                    tint = '#437825'; // Authentic rich dark forest green
                                 } else if (bt === BLOCKS.ACACIA_LEAVES || texName === 'acacia_leaves') {
-                                    tint = '#4e5620'; // Authentic dry savanna foliage
+                                    tint = '#7D9B30'; // Authentic dry savanna foliage
                                 } else if (bt === BLOCKS.MANGROVE_LEAVES || texName === 'mangrove_leaves') {
-                                    tint = '#445c1e'; // Authentic mangrove swamp foliage
+                                    tint = '#6E8F2E'; // Authentic mangrove swamp foliage
                                 } else {
-                                    tint = '#2e4a18'; // Authentic Minecraft oak foliage (matches in-game Java foliage)
+                                    tint = '#63A82F'; // Authentic Minecraft oak foliage (vibrant leafy green)
                                 }
                             } else if (texName === 'lily_pad') {
-                                tint = '#1e5e24';
+                                tint = '#3A8E2E';
                             } else if (texName === 'vine') {
                                 tint = '#ffffff'; // Kept grayscale in atlas so vertex colors dynamically apply authentic biome foliage color!
                             } else {
-                                tint = '#556d33';
+                                tint = '#85B84B';
                             }
 
                             tCtx.drawImage(img, 0, 0, TEX_SIZE, TEX_SIZE, 0, 0, TEX_SIZE, TEX_SIZE);
@@ -2157,15 +2173,13 @@ export async function createTextureAtlas(useMinecraft = true) {
                             if (tint && tint !== '#ffffff') {
                                 applyNormalizedTint(tCtx, TEX_SIZE, TEX_SIZE, tint);
                             }
-                            ctx.drawImage(tCanvas, entry.col * TEX_SIZE, entry.row * TEX_SIZE);
+                            ctx.drawImage(tCanvas, ax, ay);
                             if (isWater) {
-                                forceOpaque(entry.col * TEX_SIZE, entry.row * TEX_SIZE);
+                                forceOpaque(ax, ay);
                             }
                         } else if (texName === 'end_portal_frame_side') {
-                            ctx.drawImage(img, 0, 3, TEX_SIZE, 13, entry.col * TEX_SIZE, entry.row * TEX_SIZE, TEX_SIZE, TEX_SIZE);
+                            ctx.drawImage(img, 0, 3, TEX_SIZE, 13, ax, ay, TEX_SIZE, TEX_SIZE);
                         } else if (texName === 'stonecutter_side') {
-                            const ax = entry.col * TEX_SIZE;
-                            const ay = entry.row * TEX_SIZE;
                             // In Minecraft assets, stonecutter_side.png has rows 0..6 transparent and rows 7..15 containing the 9-pixel solid stone plinth.
                             // When rendered with pushCustomBox(x, y, z, x + 1, y + 9/16, z + 1) where height is 9/16,
                             // the mesh UV samples v from 0 to 9/16 (rows 0 to 8).
@@ -2175,49 +2189,53 @@ export async function createTextureAtlas(useMinecraft = true) {
                             ctx.drawImage(img, 0, 7, TEX_SIZE, 7, ax, ay + 9, TEX_SIZE, 7);
                         } else if (img.width !== TEX_SIZE || img.height !== TEX_SIZE) {
                             if (img.height > img.width) {
-                                ctx.drawImage(img, 0, 0, img.width, img.width, entry.col * TEX_SIZE, entry.row * TEX_SIZE, TEX_SIZE, TEX_SIZE);
+                                ctx.drawImage(img, 0, 0, img.width, img.width, ax, ay, TEX_SIZE, TEX_SIZE);
                             } else {
-                                ctx.drawImage(img, 0, 0, img.width, img.height, entry.col * TEX_SIZE, entry.row * TEX_SIZE, TEX_SIZE, TEX_SIZE);
+                                ctx.drawImage(img, 0, 0, img.width, img.height, ax, ay, TEX_SIZE, TEX_SIZE);
                             }
                         } else {
                             if (texName === 'grass_block_side') {
                                 const defaultSide = tintGrassSideFringe(img, BIOME_GRASS_HUES['Plains']);
-                                ctx.drawImage(defaultSide, 0, 0, TEX_SIZE, TEX_SIZE, entry.col * TEX_SIZE, entry.row * TEX_SIZE, TEX_SIZE, TEX_SIZE);
+                                ctx.drawImage(defaultSide, 0, 0, TEX_SIZE, TEX_SIZE, ax, ay, TEX_SIZE, TEX_SIZE);
                                 // Also generate side for each biome
                                 if (entry.blockType === BLOCKS.GRASS && entry.face === 'side') {
                                     for (const [bName, hex] of Object.entries(BIOME_GRASS_HUES)) {
                                         const bEntry = entries.find(e => e.blockType === BLOCKS.GRASS && e.face === ('side_' + bName));
                                         if (bEntry) {
+                                            const bx = tileX(bEntry.col);
+                                            const by = tileY(bEntry.row);
                                             const bCvs = tintGrassSideFringe(img, hex);
-                                            ctx.clearRect(bEntry.col * TEX_SIZE, bEntry.row * TEX_SIZE, TEX_SIZE, TEX_SIZE);
-                                            ctx.drawImage(bCvs, 0, 0, TEX_SIZE, TEX_SIZE, bEntry.col * TEX_SIZE, bEntry.row * TEX_SIZE, TEX_SIZE, TEX_SIZE);
+                                            ctx.clearRect(bx - TILE_PAD, by - TILE_PAD, CELL_SIZE, CELL_SIZE);
+                                            ctx.drawImage(bCvs, 0, 0, TEX_SIZE, TEX_SIZE, bx, by, TEX_SIZE, TEX_SIZE);
+                                            extrudeTile(bx, by);
                                         }
                                     }
                                 } else if (entry.blockType === BLOCKS.SWAMP_GRASS && entry.face === 'side') {
                                     const swampSide = tintGrassSideFringe(img, BIOME_GRASS_HUES['Swamp']);
-                                    ctx.clearRect(entry.col * TEX_SIZE, entry.row * TEX_SIZE, TEX_SIZE, TEX_SIZE);
-                                    ctx.drawImage(swampSide, 0, 0, TEX_SIZE, TEX_SIZE, entry.col * TEX_SIZE, entry.row * TEX_SIZE, TEX_SIZE, TEX_SIZE);
+                                    ctx.clearRect(ax - TILE_PAD, ay - TILE_PAD, CELL_SIZE, CELL_SIZE);
+                                    ctx.drawImage(swampSide, 0, 0, TEX_SIZE, TEX_SIZE, ax, ay, TEX_SIZE, TEX_SIZE);
                                 } else if (entry.blockType === BLOCKS.SAVANNA_GRASS && entry.face === 'side') {
                                     const savannaSide = tintGrassSideFringe(img, BIOME_GRASS_HUES['Savanna']);
-                                    ctx.clearRect(entry.col * TEX_SIZE, entry.row * TEX_SIZE, TEX_SIZE, TEX_SIZE);
-                                    ctx.drawImage(savannaSide, 0, 0, TEX_SIZE, TEX_SIZE, entry.col * TEX_SIZE, entry.row * TEX_SIZE, TEX_SIZE, TEX_SIZE);
+                                    ctx.clearRect(ax - TILE_PAD, ay - TILE_PAD, CELL_SIZE, CELL_SIZE);
+                                    ctx.drawImage(savannaSide, 0, 0, TEX_SIZE, TEX_SIZE, ax, ay, TEX_SIZE, TEX_SIZE);
                                 }
                             } else {
-                            ctx.drawImage(img, 0, 0, TEX_SIZE, TEX_SIZE, entry.col * TEX_SIZE, entry.row * TEX_SIZE, TEX_SIZE, TEX_SIZE);
-                        }
+                                ctx.drawImage(img, 0, 0, TEX_SIZE, TEX_SIZE, ax, ay, TEX_SIZE, TEX_SIZE);
+                            }
                         }
 
                         // For water blocks: force all atlas pixels fully opaque so material opacity controls transparency
                         if (isWater) {
-                            forceOpaque(entry.col * TEX_SIZE, entry.row * TEX_SIZE);
+                            forceOpaque(ax, ay);
                         }
+                        extrudeTile(ax, ay);
                         
                         // If animated strip, save it to animatedFrames
                         if (img.height > img.width) {
                             const frameSize = img.width;
                             const numFrames = Math.floor(img.height / frameSize);
                             const forceOpaqueFlag = isWater;
-                            let frameInfo = animatedFrames.find(f => f.x === entry.col * TEX_SIZE && f.y === entry.row * TEX_SIZE);
+                            let frameInfo = animatedFrames.find(f => f.x === ax && f.y === ay);
                             if (frameInfo) {
                                 frameInfo.isMC = true;
                                 frameInfo.img = img;
@@ -2228,8 +2246,8 @@ export async function createTextureAtlas(useMinecraft = true) {
                                 frameInfo.preProcessedCanvas = null;
                             } else {
                                 frameInfo = {
-                                    x: entry.col * TEX_SIZE,
-                                    y: entry.row * TEX_SIZE,
+                                    x: ax,
+                                    y: ay,
                                     isMC: true,
                                     img: img,
                                     frameSize: frameSize,
@@ -2297,23 +2315,23 @@ export async function createTextureAtlas(useMinecraft = true) {
     await initSteveSkin();
 
     const texture = new THREE.CanvasTexture(canvas);
-    texture.generateMipmaps = false;
+    texture.generateMipmaps = true;
     texture.magFilter = THREE.NearestFilter;
-    texture.minFilter = THREE.NearestFilter;
-    texture.anisotropy = 1;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.anisotropy = 8;
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.needsUpdate = true;
 
     // UV helper: returns u,v coordinates (0-1) and size for a face
     const uUnit = TEX_SIZE / atlasW;
     const vUnit = TEX_SIZE / atlasH;
-    // Sub-texel precision epsilon (prevents float rounding at 1.0 without cropping visible block pixels)
-    const epsU = 0.002 / atlasW;
-    const epsV = 0.002 / atlasH;
+    // Sub-texel inset inside the 2px extruded halo (eliminates float rounding / MSAA UV bleed)
+    const epsU = 0.01 / atlasW;
+    const epsV = 0.01 / atlasH;
 
     function getUV(blockType, face, biomeName = null) {
         const map = uvMap[blockType];
-        if (!map) return { u: 0, v: 0, uSize: uUnit, vSize: vUnit }; // fallback
+        if (!map) return { u: TILE_PAD / atlasW + epsU, v: 1 - (TILE_PAD + TEX_SIZE) / atlasH + epsV, uSize: uUnit - 2 * epsU, vSize: vUnit - 2 * epsV }; // fallback
         let faceKey = face;
         if (face === 'side' && biomeName && map['side_' + biomeName]) {
             faceKey = 'side_' + biomeName;
@@ -2324,10 +2342,12 @@ export async function createTextureAtlas(useMinecraft = true) {
         else if (map && map[face]) faceKey = face;
         else faceKey = 'side';
         const entry = map[faceKey] || map.tip || map.side || map.top;
-        
+
+        const tx = tileX(entry.col);
+        const ty = tileY(entry.row);
         return {
-            u: entry.col * uUnit + epsU,
-            v: 1 - (entry.row + 1) * vUnit + epsV, // flip Y for Three.js
+            u: tx / atlasW + epsU,
+            v: 1 - (ty + TEX_SIZE) / atlasH + epsV, // flip Y for Three.js
             uSize: uUnit - 2 * epsU,
             vSize: vUnit - 2 * epsV
         };
@@ -2351,7 +2371,7 @@ export async function createTextureAtlas(useMinecraft = true) {
             faceCvs.width = TEX_SIZE; faceCvs.height = TEX_SIZE;
             const ctx = faceCvs.getContext('2d');
             if (entry && canvas) {
-                ctx.drawImage(canvas, entry.col * TEX_SIZE, entry.row * TEX_SIZE, TEX_SIZE, TEX_SIZE, 0, 0, TEX_SIZE, TEX_SIZE);
+                ctx.drawImage(canvas, tileX(entry.col), tileY(entry.row), TEX_SIZE, TEX_SIZE, 0, 0, TEX_SIZE, TEX_SIZE);
             } else {
                 generateBlockTexture(ctx, blockType, faceKey, seededRandom(blockType * 1000 + 77));
             }
@@ -2821,8 +2841,9 @@ export async function createTextureAtlas(useMinecraft = true) {
                     prepareAnimatedFrame(frame);
                 }
 
-                ctx.clearRect(frame.x, frame.y, TEX_SIZE, TEX_SIZE);
+                ctx.clearRect(frame.x - TILE_PAD, frame.y - TILE_PAD, CELL_SIZE, CELL_SIZE);
                 ctx.drawImage(frame.preProcessedCanvas, 0, currentFrame * TEX_SIZE, TEX_SIZE, TEX_SIZE, frame.x, frame.y, TEX_SIZE, TEX_SIZE);
+                extrudeTile(frame.x, frame.y);
                 didUpdate = true;
             } else {
                 if (useMinecraft) continue;
@@ -2830,8 +2851,9 @@ export async function createTextureAtlas(useMinecraft = true) {
                 tmpCtx.clearRect(0, 0, TEX_SIZE, TEX_SIZE);
                 tmpCtx.drawImage(frame.canvas, 0, shift);
                 tmpCtx.drawImage(frame.canvas, 0, shift - TEX_SIZE);
-                ctx.clearRect(frame.x, frame.y, TEX_SIZE, TEX_SIZE);
+                ctx.clearRect(frame.x - TILE_PAD, frame.y - TILE_PAD, CELL_SIZE, CELL_SIZE);
                 ctx.drawImage(tmp, frame.x, frame.y);
+                extrudeTile(frame.x, frame.y);
                 didUpdate = true;
             }
         }

@@ -13,12 +13,15 @@ export class LightingSystem {
         this.dayLength = 600; // seconds
         this.weather = 'clear'; // 'clear' | 'rain' | 'thunder'
 
-        // Authentic Minecraft lighting: luminous ambient skylight and directional sun balanced with bright sky
-        this.ambientLight = new THREE.AmbientLight(0xdce5f4, 0.88);
+        // Authentic Minecraft lighting: balanced ambient skylight + hemisphere bounce + directional sun shadows
+        this.ambientLight = new THREE.AmbientLight(0xf2f6ff, 0.56);
         this.scene.add(this.ambientLight);
 
-        // Warm sun directional light (provides clean 3D block shading and face contrast)
-        this.sunLight = new THREE.DirectionalLight(0xfff8ea, 0.78);
+        this.hemiLight = new THREE.HemisphereLight(0xaad0ff, 0x556b40, 0.08);
+        this.scene.add(this.hemiLight);
+
+        // Warm sun directional light (casts crisp real-time Minecraft block/tree shadows)
+        this.sunLight = new THREE.DirectionalLight(0xfff9ee, 0.28);
         this.sunLight.castShadow = true;
         this.sunLight.shadow.mapSize.width = 1024;
         this.sunLight.shadow.mapSize.height = 1024;
@@ -29,8 +32,8 @@ export class LightingSystem {
         this.sunLight.shadow.camera.right = shadowFrustum;
         this.sunLight.shadow.camera.top = shadowFrustum;
         this.sunLight.shadow.camera.bottom = -shadowFrustum;
-        this.sunLight.shadow.bias = -0.001;
-        this.sunLight.shadow.normalBias = 0.02;
+        this.sunLight.shadow.bias = -0.0015;
+        this.sunLight.shadow.normalBias = 0.04;
         this.scene.add(this.sunLight);
         this.scene.add(this.sunLight.target);
         this.caveFactor = 0.0;
@@ -118,19 +121,19 @@ export class LightingSystem {
         const skyGeo = new THREE.SphereGeometry(400, 32, 16);
         this.skyMat = new THREE.ShaderMaterial({
             uniforms: {
-                topColor: { value: new THREE.Color(0x78a7ff) },
-                horizonColor: { value: new THREE.Color(0xc0d8ff) },
+                topColor: { value: new THREE.Color(0x7baaff) },
+                horizonColor: { value: new THREE.Color(0xcbe4ff) },
                 bottomColor: { value: new THREE.Color(0x182030) },
                 sunDirection: { value: new THREE.Vector3(0, 1, 0) },
                 sunGlowColor: { value: new THREE.Color(0xffa458) },
                 sunGlowIntensity: { value: 0.0 },
-                skyExponent: { value: 1.15 }
+                skyExponent: { value: 0.65 }
             },
             vertexShader: `
-                varying vec3 vWorldPosition;
+                varying vec3 vLocalDir;
                 void main() {
+                    vLocalDir = position;
                     vec4 worldPosition = modelMatrix * vec4(position, 1.0);
-                    vWorldPosition = worldPosition.xyz;
                     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
                 }
             `,
@@ -142,10 +145,10 @@ export class LightingSystem {
                 uniform vec3 sunGlowColor;
                 uniform float sunGlowIntensity;
                 uniform float skyExponent;
-                varying vec3 vWorldPosition;
+                varying vec3 vLocalDir;
 
                 void main() {
-                    vec3 dir = normalize(vWorldPosition);
+                    vec3 dir = normalize(vLocalDir);
                     float y = dir.y;
                     
                     vec3 col;
@@ -155,8 +158,8 @@ export class LightingSystem {
                         float t = clamp(pow(y, max(0.05, skyExponent)), 0.0, 1.0);
                         col = mix(horizonColor, topColor, t);
                     } else {
-                        // Smooth fade into void below horizon
-                        float t = clamp(-y * 2.5, 0.0, 1.0);
+                        // Keep horizon haze uniform down past terrain line; only fade into deep void far below (-0.30 to -0.75)
+                        float t = smoothstep(-0.30, -0.75, y);
                         col = mix(horizonColor, bottomColor, t);
                     }
                     
@@ -169,6 +172,7 @@ export class LightingSystem {
                     }
                     
                     gl_FragColor = vec4(col, 1.0);
+                    #include <colorspace_fragment>
                 }
             `,
             side: THREE.BackSide,
@@ -215,48 +219,48 @@ export class LightingSystem {
             // Sunrise (t=0.25) - classic soft warm peach/amber horizon, gentle morning azure zenith
             { 
                 t: 0.25, 
-                amb: new THREE.Color(0xffe2c8), ambIntensity: 0.52, 
+                amb: new THREE.Color(0xffe2c8), ambIntensity: 0.46, 
                 bg: new THREE.Color(0xffba84), top: new THREE.Color(0x6078a8), bottom: new THREE.Color(0x1c1e28),
-                sun: 0.48, moon: 0.0,
+                sun: 0.24, moon: 0.0,
                 glow: 0.70, glowColor: new THREE.Color(0xffa458)
             },
             // Early morning transition (t=0.28)
             { 
                 t: 0.28, 
-                amb: new THREE.Color(0xeef4fc), ambIntensity: 0.58, 
-                bg: new THREE.Color(0xc0d8ff), top: new THREE.Color(0x78a7ff), bottom: new THREE.Color(0x182030),
-                sun: 0.78, moon: 0.0,
+                amb: new THREE.Color(0xf2f6ff), ambIntensity: 0.54, 
+                bg: new THREE.Color(0xcbe4ff), top: new THREE.Color(0x7baaff), bottom: new THREE.Color(0x182030),
+                sun: 0.28, moon: 0.0,
                 glow: 0.0, glowColor: new THREE.Color(0xffa458)
             },
-            // Midday Clear Day (t=0.30 to 0.70) - authentic vibrant Minecraft sky & bright radiant sunlight
+            // Midday Clear Day (t=0.30 to 0.70) - bright Minecraft skylight & real-time sun shadows
             { 
                 t: 0.30, 
-                amb: new THREE.Color(0xeef4fc), ambIntensity: 0.62, 
-                bg: new THREE.Color(0xc0d8ff), top: new THREE.Color(0x78a7ff), bottom: new THREE.Color(0x182030),
-                sun: 0.88, moon: 0.0,
+                amb: new THREE.Color(0xf4f8ff), ambIntensity: 0.56, 
+                bg: new THREE.Color(0xcbe4ff), top: new THREE.Color(0x7baaff), bottom: new THREE.Color(0x182030),
+                sun: 0.28, moon: 0.0,
                 glow: 0.0, glowColor: new THREE.Color(0xff9850)
             },
             { 
                 t: 0.70, 
-                amb: new THREE.Color(0xeef4fc), ambIntensity: 0.62, 
-                bg: new THREE.Color(0xc0d8ff), top: new THREE.Color(0x78a7ff), bottom: new THREE.Color(0x182030),
-                sun: 0.88, moon: 0.0,
+                amb: new THREE.Color(0xf4f8ff), ambIntensity: 0.56, 
+                bg: new THREE.Color(0xcbe4ff), top: new THREE.Color(0x7baaff), bottom: new THREE.Color(0x182030),
+                sun: 0.28, moon: 0.0,
                 glow: 0.0, glowColor: new THREE.Color(0xff9850)
             },
             // Late Afternoon Golden Hour (t=0.72)
             { 
                 t: 0.72, 
-                amb: new THREE.Color(0xffd8b8), ambIntensity: 0.55, 
+                amb: new THREE.Color(0xffdcb8), ambIntensity: 0.50, 
                 bg: new THREE.Color(0xffc498), top: new THREE.Color(0x6a86c0), bottom: new THREE.Color(0x1c1e28),
-                sun: 0.64, moon: 0.0,
+                sun: 0.24, moon: 0.0,
                 glow: 0.45, glowColor: new THREE.Color(0xff9850)
             },
             // Sunset (t=0.75) - soft dusty terracotta horizon bloom, twilight dusk lavender-gray zenith
             { 
                 t: 0.75, 
-                amb: new THREE.Color(0xffbe98), ambIntensity: 0.48, 
+                amb: new THREE.Color(0xffbe98), ambIntensity: 0.42, 
                 bg: new THREE.Color(0xf48855), top: new THREE.Color(0x4e5880), bottom: new THREE.Color(0x141822),
-                sun: 0.42, moon: 0.02,
+                sun: 0.18, moon: 0.02,
                 glow: 0.75, glowColor: new THREE.Color(0xf57838)
             },
             // Post-sunset twilight (t=0.78)
@@ -465,20 +469,41 @@ export class LightingSystem {
         this.lastAmbientIntensity = THREE.MathUtils.lerp(state.ambIntensity, caveFloor, this.caveFactor);
 
         const brightMult = (this.brightnessMultiplier !== undefined) ? this.brightnessMultiplier : 1.25;
-        const caveColor = new THREE.Color(0x0e111a);
-        const finalAmbColor = state.amb.clone().lerp(caveColor, this.caveFactor * 0.7);
+        if (!this._caveColor) {
+            this._caveColor = new THREE.Color(0x0e111a);
+            this._underwaterColor = new THREE.Color(0x3377aa);
+            this._tempAmbColor = new THREE.Color();
+            this._tempBgColor = new THREE.Color();
+            this._warmSunriseColor = new THREE.Color(0xffba84);
+            this._warmSunsetColor = new THREE.Color(0xf08855);
+            this._defaultBottomColor = new THREE.Color(0x101420);
+            this._defaultGlowColor = new THREE.Color(0xff7722);
+        }
+        const caveColor = this._caveColor;
+        const finalAmbColor = this._tempAmbColor.copy(state.amb).lerp(caveColor, this.caveFactor * 0.7);
         const finalAmbIntensity = this.lastAmbientIntensity * brightMult;
 
         this.ambientLight.color.copy(finalAmbColor);
         this.ambientLight.intensity = finalAmbIntensity;
+
+        if (this.hemiLight) {
+            this.hemiLight.color.copy(state.top || state.amb);
+            this.hemiLight.intensity = 0.08 * (1.0 - this.caveFactor) * brightMult * (state.sun > 0.1 ? 1.0 : 0.35);
+        }
 
         // Sunlight & moonlight blocked underground
         this.sunLight.intensity = state.sun * (1.0 - this.caveFactor) * brightMult;
         this.moonLight.intensity = state.moon * (1.0 - this.caveFactor) * brightMult;
         this.sunLight.castShadow = (state.sun > 0.08) && (this.caveFactor < 0.75) && (currentDimension === 'overworld' || currentDimension === 'aether');
         
-        const currentBg = isUnderwater ? new THREE.Color(0x3377aa) : (this.caveFactor > 0.05 ? state.bg.clone().lerp(caveColor, this.caveFactor) : state.bg);
-        this.scene.background = currentBg;
+        const currentBg = isUnderwater
+            ? this._underwaterColor
+            : (this.caveFactor > 0.05 ? this._tempBgColor.copy(state.bg).lerp(caveColor, this.caveFactor) : state.bg);
+        if (!this.scene.background || !this.scene.background.isColor) {
+            this.scene.background = currentBg.clone();
+        } else {
+            this.scene.background.copy(currentBg);
+        }
 
         if (this.scene.fog) {
             this.scene.fog.color.copy(this.scene.background);
@@ -497,8 +522,8 @@ export class LightingSystem {
                     this.scene.fog.near = 50;
                     this.scene.fog.far = renderBlocks * 1.5;
                 } else {
-                    const caveFar = (this.caveFactor > 0.1) ? Math.max(28, renderBlocks * (1.0 - this.caveFactor * 0.5)) : renderBlocks * 1.05;
-                    const caveNear = (this.caveFactor > 0.1) ? Math.max(6, renderBlocks * 0.75 * (1.0 - this.caveFactor * 0.5)) : renderBlocks * 0.75;
+                    const caveFar = (this.caveFactor > 0.1) ? Math.max(28, renderBlocks * (1.0 - this.caveFactor * 0.5)) : renderBlocks * 0.98;
+                    const caveNear = (this.caveFactor > 0.1) ? Math.max(6, renderBlocks * 0.40 * (1.0 - this.caveFactor * 0.5)) : renderBlocks * 0.40;
                     this.scene.fog.near = caveNear;
                     this.scene.fog.far = caveFar;
                 }
@@ -529,7 +554,7 @@ export class LightingSystem {
                 const horizonFrac = isSunrise
                     ? 1 - Math.abs(t - 0.25) / 0.03
                     : 1 - Math.abs(t - 0.75) / 0.03;
-                const warmFog = isSunrise ? new THREE.Color(0xffba84) : new THREE.Color(0xf08855);
+                const warmFog = isSunrise ? this._warmSunriseColor : this._warmSunsetColor;
                 this.scene.fog.color.lerp(warmFog, Math.min(1, horizonFrac * 0.35));
             }
         }
@@ -537,11 +562,11 @@ export class LightingSystem {
         // Update SkyDome gradient uniforms (perfect seamless match with horizon fog)
         this.skyMat.uniforms.topColor.value.copy(state.top);
         this.skyMat.uniforms.horizonColor.value.copy(this.scene.fog ? this.scene.fog.color : currentBg);
-        this.skyMat.uniforms.bottomColor.value.copy(state.bottom || new THREE.Color(0x101420));
+        this.skyMat.uniforms.bottomColor.value.copy(state.bottom || this._defaultBottomColor);
         if (this.sunMesh) {
             this.skyMat.uniforms.sunDirection.value.copy(this.sunMesh.position).sub(cameraPos).normalize();
         }
-        this.skyMat.uniforms.sunGlowColor.value.copy(state.glowColor || new THREE.Color(0xff7722));
+        this.skyMat.uniforms.sunGlowColor.value.copy(state.glowColor || this._defaultGlowColor);
         this.skyMat.uniforms.sunGlowIntensity.value = (currentDimension === 'overworld') ? (state.glow || 0.0) : 0.0;
 
         // Update star field visibility
@@ -692,6 +717,8 @@ export class ParticleSystem {
         
         this._dummy = new THREE.Object3D();
         this._color = new THREE.Color();
+        this.mesh.setColorAt(0, this._color);
+        if (this.mesh.instanceColor) this.mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
     }
 
     emit(pos, type, count = 10, color = 0xffffff) {
