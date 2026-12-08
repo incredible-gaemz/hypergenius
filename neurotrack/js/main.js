@@ -49,6 +49,8 @@ Object.defineProperty(window, 'camera', { get: () => camera, set: v => { camera 
 Object.defineProperty(window, 'editorSelectedTile', { get: () => editorSelectedTile, set: v => { editorSelectedTile = v; }, configurable: true });
 Object.defineProperty(window, 'editorMode', { get: () => editorMode, set: v => { editorMode = v; }, configurable: true });
 let showSensors = true;
+window.showTrainCheckpoints = false;
+let isEditingGatesInTrain = false;
 let manualCamera = false;
 let isWatchingReplay = false;
 let replayCar = null;
@@ -256,6 +258,10 @@ function syncEditorUIWithTrack() {
     if (autoCpEl) {
         autoCpEl.checked = currentTrack.autoCheckpoints !== false;
     }
+    const trainAutoCpEl = document.getElementById('train-auto-checkpoints');
+    if (trainAutoCpEl) {
+        trainAutoCpEl.checked = currentTrack.autoCheckpoints !== false;
+    }
     const manualCpControls = document.getElementById('manual-checkpoint-controls');
     if (manualCpControls) {
         manualCpControls.style.display = (currentTrack.autoCheckpoints === false) ? 'block' : 'none';
@@ -337,11 +343,13 @@ function saveSession() {
             autoGrid: currentTrack.autoGrid ? Array.from(currentTrack.autoGrid) : null,
             portals: currentTrack.portals || [],
             tileAttrs: currentTrack.tileAttrs || {},
+            autoCheckpoints: currentTrack.autoCheckpoints !== false,
+            customCheckpoints: currentTrack.customCheckpoints || [],
             selectedRoadAttr: selectedRoadAttr || 'default',
             selectedWallAttr: selectedWallAttr || 'default'
         };
         if (typeof bestBotCar !== 'undefined' && bestBotCar && bestBotCar.brain) {
-            session.bestBrain = bestBotCar.brain.serialize();
+            session.bestBrain = bestBotCar.brain.toJSON();
         }
         localStorage.setItem('neurotrack_session', JSON.stringify(session));
     } catch (e) {
@@ -383,6 +391,9 @@ function restoreSession() {
             currentTrack.tileAttrs = {};
         }
 
+        currentTrack.autoCheckpoints = session.autoCheckpoints !== false;
+        currentTrack.customCheckpoints = Array.isArray(session.customCheckpoints) ? session.customCheckpoints : [];
+
         currentTrack.sanitizePortals();
         currentTrack.computeCheckpoints();
         currentTrack.markDirty();
@@ -410,9 +421,13 @@ function restoreSession() {
         loadTrackRecords(trackName);
 
         if (session.bestBrain) {
-            const restoredBrain = NeuralNetwork.deserialize(session.bestBrain);
-            bestBotCar = new Car(currentTrack.startPos.x, currentTrack.startPos.y, currentTrack.startAngle, true);
-            bestBotCar.brain = restoredBrain;
+            const restoredBrain = NeuralNetwork.fromJSON(session.bestBrain);
+            if (restoredBrain && restoredBrain.layerSizes) {
+                bestBotCar = new Car(currentTrack.startPos.x, currentTrack.startPos.y, currentTrack.startPos.angle, '#ff0055');
+                const memCount = Math.max(0, restoredBrain.layerSizes[restoredBrain.layerSizes.length - 1] - 4);
+                bestBotCar.sensorCount = Math.max(1, restoredBrain.layerSizes[0] - 1 - memCount);
+                bestBotCar.brain = restoredBrain;
+            }
         }
         return true;
     } catch (e) {
@@ -586,6 +601,14 @@ function resize() {
 
 function setupInput() {
     window.addEventListener('keydown', e => {
+        const isTyping = e.target && (
+            e.target.tagName === 'INPUT' ||
+            e.target.tagName === 'TEXTAREA' ||
+            e.target.tagName === 'SELECT' ||
+            e.target.isContentEditable
+        );
+        if (isTyping) return;
+
         if (e.key === 'Shift' && currentState === GAME_STATES.EDITOR) {
             const family = window.TILE_FAMILIES.find(f => f.includes(editorSelectedTile));
             if (family && family.length > 1) {
@@ -604,12 +627,12 @@ function setupInput() {
         if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
         if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
         if (e.code === 'KeyR') restartCurrent();
-        if ((e.key === 'g' || e.key === 'G') && (!e.target || e.target.tagName !== 'INPUT')) {
+        if (e.key === 'g' || e.key === 'G') {
             setGhostEnabled(!showGhost);
         }
         if (e.key === 'p' || e.key === 'P') {
             if (currentState === GAME_STATES.TRAIN) {
-                togglePlayPause();
+                trainRunning = !trainRunning;
             }
         }
         if (e.key === 'z' && (e.ctrlKey || e.metaKey)) {
@@ -631,7 +654,10 @@ function setupInput() {
                 currentTrack.tileAttrs = JSON.parse(JSON.stringify(prevState.tileAttrs || {}));
                 currentTrack.autoCheckpoints = prevState.autoCheckpoints !== false;
                 currentTrack.customCheckpoints = JSON.parse(JSON.stringify(prevState.customCheckpoints || []));
-                currentTrack.sanitizePortals();
+                currentTrack.autoCheckpoints = session.autoCheckpoints !== false;
+        currentTrack.customCheckpoints = Array.isArray(session.customCheckpoints) ? session.customCheckpoints : [];
+
+        currentTrack.sanitizePortals();
                 currentTrack.computeCheckpoints();
                 currentTrack.markDirty();
                 currentTrack.renderCollisionCanvas(collisionCanvas);
@@ -658,7 +684,10 @@ function setupInput() {
                 currentTrack.tileAttrs = JSON.parse(JSON.stringify(nextState.tileAttrs || {}));
                 currentTrack.autoCheckpoints = nextState.autoCheckpoints !== false;
                 currentTrack.customCheckpoints = JSON.parse(JSON.stringify(nextState.customCheckpoints || []));
-                currentTrack.sanitizePortals();
+                currentTrack.autoCheckpoints = session.autoCheckpoints !== false;
+        currentTrack.customCheckpoints = Array.isArray(session.customCheckpoints) ? session.customCheckpoints : [];
+
+        currentTrack.sanitizePortals();
                 currentTrack.computeCheckpoints();
                 currentTrack.markDirty();
                 currentTrack.renderCollisionCanvas(collisionCanvas);
@@ -870,6 +899,36 @@ function setupInput() {
         }
         
         if (currentState === GAME_STATES.TRAIN) {
+            if (isEditingGatesInTrain) {
+                const worldPos = camera.screenToWorld(e.clientX, e.clientY, canvas);
+                if (e.button === 0) {
+                    checkpointDrawing = { x1: worldPos.x, y1: worldPos.y, x2: worldPos.x, y2: worldPos.y };
+                    return;
+                }
+                if (e.button === 2 && currentTrack.customCheckpoints && currentTrack.customCheckpoints.length > 0) {
+                    let removeIdx = -1;
+                    let bestDist = 28;
+                    for (let i = 0; i < currentTrack.customCheckpoints.length; i++) {
+                        const cp = currentTrack.customCheckpoints[i];
+                        const l2 = (cp.x2 - cp.x1) ** 2 + (cp.y2 - cp.y1) ** 2;
+                        let t = l2 > 0 ? ((worldPos.x - cp.x1) * (cp.x2 - cp.x1) + (worldPos.y - cp.y1) * (cp.y2 - cp.y1)) / l2 : 0;
+                        t = Math.max(0, Math.min(1, t));
+                        const d = Math.hypot(worldPos.x - (cp.x1 + t * (cp.x2 - cp.x1)), worldPos.y - (cp.y1 + t * (cp.y2 - cp.y1)));
+                        if (d < bestDist) {
+                            bestDist = d;
+                            removeIdx = i;
+                        }
+                    }
+                    if (removeIdx !== -1) {
+                        currentTrack.customCheckpoints.splice(removeIdx, 1);
+                        currentTrack.computeCheckpoints();
+                        currentTrack.markDirty();
+                        syncEditorUIWithTrack();
+                        saveSession();
+                        return;
+                    }
+                }
+            }
             isPanning = true;
             manualCamera = true;
             lastPanPos = { x: e.clientX, y: e.clientY };
@@ -1059,6 +1118,13 @@ function setupInput() {
             }
         }
 
+        if (currentState === GAME_STATES.TRAIN && checkpointDrawing) {
+            const worldPos = camera.screenToWorld(e.clientX, e.clientY, canvas);
+            checkpointDrawing.x2 = worldPos.x;
+            checkpointDrawing.y2 = worldPos.y;
+            return;
+        }
+
         if (isPanning) {
             const dx = (e.clientX - lastPanPos.x) / camera.zoom;
             const dy = (e.clientY - lastPanPos.y) / camera.zoom;
@@ -1183,6 +1249,8 @@ function setupInput() {
                 });
                 currentTrack.computeCheckpoints();
                 currentTrack.markDirty();
+                syncEditorUIWithTrack();
+                saveSession();
             }
             checkpointDrawing = null;
         }
@@ -1200,6 +1268,10 @@ function setupInput() {
     });
 
     canvas.addEventListener('contextmenu', e => e.preventDefault());
+    canvas.addEventListener('mouseleave', () => {
+        hoverCol = -1;
+        hoverRow = -1;
+    });
 }
 
 function restartCurrent() {
@@ -1279,6 +1351,10 @@ function setupUI() {
             currentTrack.grid.fill(0);
             if (currentTrack.autoGrid) currentTrack.autoGrid.fill(0);
             currentTrack.portals = [];
+            currentTrack.tileAttrs = {};
+            currentTrack.customCheckpoints = [];
+            if (selectedTiles) selectedTiles.clear();
+            updateSelectionUI();
             currentTrack.computeCheckpoints();
             currentTrack.markDirty();
             
@@ -1431,9 +1507,9 @@ function setupUI() {
     window.TILE_FAMILIES = TILE_FAMILIES; // For limits check
 
     const friendlyNames = {
-        0: '⌫ Eraser', 99: '✨ Auto-Draw', 1: '│ Straight', 3: '╰ Curve', 7: '▶ Start', 10: '▶ Curved Start', 9: '┼ Crossroad', 
-        14: '─ Bottleneck', 16: '▲ Boost', 20: '╰ Bottleneck Curve', 24: '┬ Split', 28: '▲ Ramp',
-        32: '▲ Teleport', 48: '✥ Intersection', 68: '⛔ Dead End'
+        0: 'Eraser', 99: 'Auto-Draw', 1: 'Straight', 3: 'Curve', 7: 'Start', 10: 'Curved Start', 9: 'Crossroad', 
+        14: 'Bottleneck', 16: 'Boost', 20: 'Bottleneck Curve', 24: 'Split', 28: 'Ramp',
+        32: 'Teleport', 48: 'Intersection', 68: 'Dead End'
     };
 
     for (const family of TILE_FAMILIES) {
@@ -1537,7 +1613,7 @@ function setupUI() {
         });
     }
 
-    // Points & Rewards Configuration
+    // Points, Rewards & Checkpoints Configuration
     window.fitnessRewards = {
         checkpointReward: 10,
         lapReward: 10000,
@@ -1545,7 +1621,9 @@ function setupUI() {
         wallPenalty: 1.0,
         survivalReward: 1.0,
         idleTimeout: 3.5,
-        sensorRange: 280
+        sensorRange: 280,
+        checkpointRadius: 55,
+        checkpointLookahead: 2
     };
 
     function updateFitnessRewardsFromUI() {
@@ -1556,6 +1634,8 @@ function setupUI() {
         const surv = parseFloat(document.getElementById('reward-survival')?.value);
         const idle = parseFloat(document.getElementById('reward-idle')?.value);
         const senRange = parseFloat(document.getElementById('train-sensor-range')?.value);
+        const cpRadius = parseFloat(document.getElementById('train-cp-radius')?.value);
+        const cpLookahead = parseInt(document.getElementById('train-cp-lookahead')?.value, 10);
 
         window.fitnessRewards = {
             checkpointReward: isNaN(cp) ? 10 : cp,
@@ -1564,8 +1644,16 @@ function setupUI() {
             wallPenalty: isNaN(wall) ? 1.0 : wall,
             survivalReward: isNaN(surv) ? 1.0 : surv,
             idleTimeout: isNaN(idle) ? 3.5 : idle,
-            sensorRange: isNaN(senRange) ? 280 : senRange
+            sensorRange: isNaN(senRange) ? 280 : senRange,
+            checkpointRadius: isNaN(cpRadius) ? 55 : cpRadius,
+            checkpointLookahead: isNaN(cpLookahead) ? 2 : cpLookahead
         };
+
+        if (currentTrack && currentTrack.checkpoints) {
+            for (const c of currentTrack.checkpoints) {
+                if (c && !c.isLine) c.radius = window.fitnessRewards.checkpointRadius;
+            }
+        }
 
         if (typeof aiCars !== 'undefined' && Array.isArray(aiCars)) {
             aiCars.forEach(c => { c.sensorLength = window.fitnessRewards.sensorRange; });
@@ -1589,12 +1677,73 @@ function setupUI() {
     setupSlider('reward-survival', 'reward-surv-val', v => parseFloat(v).toFixed(1) + 'x');
     setupSlider('reward-idle', 'reward-idle-val', v => parseFloat(v).toFixed(1) + 's');
     setupSlider('train-sensor-range', 'train-sen-range-val', v => v + 'px');
+    setupSlider('train-cp-radius', 'train-cp-radius-val', v => v + 'px');
+    setupSlider('train-cp-lookahead', 'train-cp-lookahead-val', v => v);
 
     ['reward-checkpoint', 'reward-lap', 'reward-speed', 'reward-wall', 'reward-survival', 'reward-idle',
-     'train-sensor-range'].forEach(id => {
+     'train-sensor-range', 'train-cp-radius', 'train-cp-lookahead'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.addEventListener('input', updateFitnessRewardsFromUI);
     });
+
+    const showCpToggle = document.getElementById('train-show-checkpoints');
+    if (showCpToggle) {
+        showCpToggle.checked = !!window.showTrainCheckpoints;
+        showCpToggle.addEventListener('change', (e) => {
+            window.showTrainCheckpoints = e.target.checked;
+        });
+    }
+
+    const trainAutoCpToggle = document.getElementById('train-auto-checkpoints');
+    if (trainAutoCpToggle) {
+        trainAutoCpToggle.addEventListener('change', (e) => {
+            if (!currentTrack) return;
+            currentTrack.autoCheckpoints = e.target.checked;
+            currentTrack.computeCheckpoints();
+            currentTrack.markDirty();
+            syncEditorUIWithTrack();
+            saveSession();
+        });
+    }
+
+    const btnTrainEditGates = document.getElementById('btn-train-edit-gates');
+    if (btnTrainEditGates) {
+        btnTrainEditGates.onclick = () => {
+            isEditingGatesInTrain = !isEditingGatesInTrain;
+            btnTrainEditGates.classList.toggle('active', isEditingGatesInTrain);
+            if (isEditingGatesInTrain && currentTrack && currentTrack.autoCheckpoints !== false) {
+                currentTrack.autoCheckpoints = false;
+                currentTrack.computeCheckpoints();
+                currentTrack.markDirty();
+                syncEditorUIWithTrack();
+                saveSession();
+            }
+        };
+    }
+
+    const btnTrainUndoGate = document.getElementById('btn-train-undo-gate');
+    if (btnTrainUndoGate) {
+        btnTrainUndoGate.onclick = () => {
+            if (!currentTrack || !currentTrack.customCheckpoints || currentTrack.customCheckpoints.length === 0) return;
+            currentTrack.customCheckpoints.pop();
+            currentTrack.computeCheckpoints();
+            currentTrack.markDirty();
+            syncEditorUIWithTrack();
+            saveSession();
+        };
+    }
+
+    const btnTrainClearGates = document.getElementById('btn-train-clear-gates');
+    if (btnTrainClearGates) {
+        btnTrainClearGates.onclick = () => {
+            if (!currentTrack) return;
+            currentTrack.customCheckpoints = [];
+            currentTrack.computeCheckpoints();
+            currentTrack.markDirty();
+            syncEditorUIWithTrack();
+            saveSession();
+        };
+    }
 
     const btnResetRewards = document.getElementById('btn-reset-rewards');
     if (btnResetRewards) {
@@ -1606,7 +1755,9 @@ function setupUI() {
                 'reward-wall': 1.0,
                 'reward-survival': 1.0,
                 'reward-idle': 3.5,
-                'train-sensor-range': 280
+                'train-sensor-range': 280,
+                'train-cp-radius': 55,
+                'train-cp-lookahead': 2
             };
             for (const [id, val] of Object.entries(defaults)) {
                 const el = document.getElementById(id);
@@ -1636,8 +1787,14 @@ function setupUI() {
                 if (document.getElementById('train-sensor-range') && window.fitnessRewards.sensorRange !== undefined) {
                     document.getElementById('train-sensor-range').value = window.fitnessRewards.sensorRange;
                 }
+                if (document.getElementById('train-cp-radius') && window.fitnessRewards.checkpointRadius !== undefined) {
+                    document.getElementById('train-cp-radius').value = window.fitnessRewards.checkpointRadius;
+                }
+                if (document.getElementById('train-cp-lookahead') && window.fitnessRewards.checkpointLookahead !== undefined) {
+                    document.getElementById('train-cp-lookahead').value = window.fitnessRewards.checkpointLookahead;
+                }
                 ['reward-checkpoint', 'reward-lap', 'reward-speed', 'reward-wall', 'reward-survival', 'reward-idle',
-                 'train-sensor-range'].forEach(id => {
+                 'train-sensor-range', 'train-cp-radius', 'train-cp-lookahead'].forEach(id => {
                     document.getElementById(id)?.dispatchEvent(new Event('input'));
                 });
             }
@@ -1653,9 +1810,6 @@ function setupUI() {
     setupSlider('train-timelimit', 'train-tl-val', v => v + 's');
     setupSlider('train-speed', 'train-spd-val', v => v + 'x');
 
-    document.getElementById('btn-editor').addEventListener('click', () => {
-    switchState(GAME_STATES.EDITOR);
-});
 document.getElementById('btn-garage').addEventListener('click', () => {
     switchState(GAME_STATES.GARAGE);
 });
@@ -1722,36 +1876,39 @@ document.getElementById('btn-garage').addEventListener('click', () => {
     };
     document.getElementById('btn-pause-training').onclick = () => { trainRunning = !trainRunning; };
     document.getElementById('btn-reset-training').onclick = () => {
+        const cfg = getTrainConfigFromUI();
+        trainTimeLimit = cfg.timeLimit;
+        trainSpeed = cfg.speed;
         bestTrainLap = Infinity;
         trainTimer = 0;
+        physicsAccumulator = 0;
         trainTelemetry = [];
         renderTrainTelemetryChart();
         localStorage.removeItem('neurotrack_brain_' + currentTrackName);
-        if (geneticAlgo) {
-            geneticAlgo.initialize();
-            geneticAlgo.bestBrain = null;
-            geneticAlgo.allTimeBestLap = Infinity;
-            geneticAlgo.bestFitness = 0;
-            geneticAlgo.generation = 0;
-            spawnAICars();
-        }
-        if (typeof aiCars !== 'undefined') {
-            for (const car of aiCars) {
-                car.bestLap = Infinity;
-                car.lapCount = 0;
-                car.lapTime = 0;
-                car.fitness = 0;
-                car.baseFitness = 0;
-            }
-        }
+
+        geneticAlgo = new GeneticAlgorithm({
+            populationSize: cfg.populationSize,
+            mutationRate: cfg.mutationRate,
+            mutationStrength: cfg.mutationStrength,
+            elitism: cfg.elitism,
+            sensorCount: cfg.sensorCount,
+            hiddenLayers: cfg.hiddenLayers,
+            timeLimit: cfg.timeLimit
+        });
+        geneticAlgo.initialize();
+        spawnAICars();
+
+        const isInf = document.getElementById('train-timelimit-inf')?.checked;
         const lapEl = document.getElementById('best-train-lap');
         if (lapEl) lapEl.textContent = '--';
         const fitEl = document.getElementById('best-fitness');
         if (fitEl) fitEl.textContent = '0';
         const genEl = document.getElementById('gen-count');
         if (genEl) genEl.textContent = '0';
+        const aliveEl = document.getElementById('alive-count');
+        if (aliveEl) aliveEl.textContent = String(aiCars.length);
         const timerEl = document.getElementById('gen-timer');
-        if (timerEl) timerEl.textContent = '0/' + trainTimeLimit;
+        if (timerEl) timerEl.textContent = isInf ? '0.0/INF' : '0/' + trainTimeLimit;
     };
 
     document.getElementById('btn-save-brain').onclick = saveBestBrain;
@@ -1773,7 +1930,7 @@ document.getElementById('btn-garage').addEventListener('click', () => {
             if (chartContainer) {
                 chartContainer.style.display = showTrainChart ? 'block' : 'none';
             }
-            btnToggleChart.textContent = showTrainChart ? '📈 CHART: ON' : '📈 CHART: OFF';
+            btnToggleChart.textContent = showTrainChart ? 'CHART: ON' : 'CHART: OFF';
         };
     }
 
@@ -1794,6 +1951,39 @@ document.getElementById('btn-garage').addEventListener('click', () => {
             if (bgMusic) bgMusic.volume = parseFloat(e.target.value);
         });
     }
+
+    // Sync live GA tuning parameters immediately when adjusted during training
+    ['train-mutation', 'train-strength', 'train-elitism', 'train-timelimit'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+            el.addEventListener('input', () => {
+                const cfg = getTrainConfigFromUI();
+                trainTimeLimit = cfg.timeLimit;
+                if (geneticAlgo) {
+                    geneticAlgo.updateConfig({
+                        mutationRate: cfg.mutationRate,
+                        mutationStrength: cfg.mutationStrength,
+                        elitism: cfg.elitism,
+                        timeLimit: cfg.timeLimit
+                    });
+                }
+            });
+        }
+    });
+}
+
+function getTrainConfigFromUI() {
+    const populationSize = parseInt(document.getElementById('train-population')?.value, 10) || 50;
+    const mutationRate = parseInt(document.getElementById('train-mutation')?.value, 10) || 10;
+    const mutationStrength = parseInt(document.getElementById('train-strength')?.value, 10) || 30;
+    const elitism = parseInt(document.getElementById('train-elitism')?.value, 10) || 10;
+    const sensorCount = parseInt(document.getElementById('train-sensors')?.value, 10) || 7;
+    const hiddenStr = (document.getElementById('train-hidden')?.value || '8,6').trim();
+    const parsedHidden = hiddenStr.split(',').map(Number).filter(n => n > 0);
+    const hiddenLayers = parsedHidden.length > 0 ? parsedHidden : [8, 6];
+    const timeLimit = parseInt(document.getElementById('train-timelimit')?.value, 10) || 15;
+    const speed = parseFloat(document.getElementById('train-speed')?.value) || 1;
+    return { populationSize, mutationRate, mutationStrength, elitism, sensorCount, hiddenLayers, timeLimit, speed };
 }
 
 function setupSlider(sliderId, labelId, format) {
@@ -1834,10 +2024,12 @@ function exportBrain() {
     data.population = geneticAlgo.population.map(c => c.brain.toJSON());
     
     const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+    const blobUrl = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
+    a.href = blobUrl;
     a.download = 'neurotrack_brain_gen' + geneticAlgo.generation + '.json';
     a.click();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
 }
 
 function importBrain() {
@@ -1846,7 +2038,6 @@ function importBrain() {
     input.onchange = e => {
         const reader = new FileReader();
         reader.onload = ev => {
-            if (!geneticAlgo) return;
             try {
                 const data = JSON.parse(ev.target.result);
                 
@@ -1939,9 +2130,22 @@ function importBrain() {
 }
 
 function switchState(newState) {
-    if (currentState === GAME_STATES.PLAY && newState !== GAME_STATES.PLAY) {
+    if ((currentState === GAME_STATES.PLAY || currentState === GAME_STATES.RACE) &&
+        newState !== GAME_STATES.PLAY && newState !== GAME_STATES.RACE) {
         if (typeof stopAudio === 'function') stopAudio();
         currentLapRecording = [];
+    }
+    if (currentState === GAME_STATES.TRAIN && newState !== GAME_STATES.TRAIN) {
+        if (isWatchingReplay) {
+            isWatchingReplay = false;
+            replayCar = null;
+            trainRunning = false;
+        }
+        isEditingGatesInTrain = false;
+        document.getElementById('btn-train-edit-gates')?.classList.remove('active');
+    }
+    if (newState === GAME_STATES.TRAIN) {
+        syncEditorUIWithTrack();
     }
     currentState = newState;
     manualCamera = false;
@@ -2180,15 +2384,10 @@ function startTrainMode() {
     const sCtx = sensorCanvas.getContext('2d');
     sensorGrid = { width: sensorCanvas.width, height: sensorCanvas.height, data: sCtx.getImageData(0, 0, sensorCanvas.width, sensorCanvas.height).data };
 
-    const popSize = parseInt(document.getElementById('train-population').value) || 50;
-    const mutRate = parseInt(document.getElementById('train-mutation').value) || 10;
-    const mutStr = parseInt(document.getElementById('train-strength').value) || 30;
-    const elitism = parseInt(document.getElementById('train-elitism').value) || 10;
-    const sensorCount = parseInt(document.getElementById('train-sensors').value) || 7;
-    const hiddenStr = (document.getElementById('train-hidden').value || '8,6').trim();
-    const hiddenLayers = hiddenStr.split(',').map(Number).filter(n => n > 0);
-    trainTimeLimit = parseInt(document.getElementById('train-timelimit').value) || 15;
-    trainSpeed = parseInt(document.getElementById('train-speed').value) || 1;
+    const cfg = getTrainConfigFromUI();
+    const { populationSize: popSize, mutationRate: mutRate, mutationStrength: mutStr, elitism, sensorCount, hiddenLayers } = cfg;
+    trainTimeLimit = cfg.timeLimit;
+    trainSpeed = cfg.speed;
 
     const archChanged = !geneticAlgo || geneticAlgo.sensorCount !== sensorCount || geneticAlgo.hiddenLayers.join(',') !== hiddenLayers.join(',');
 
@@ -2401,6 +2600,22 @@ function gameLoop(time) {
             ctx.restore();
         }
     }
+
+    if (currentState === GAME_STATES.TRAIN && checkpointDrawing) {
+        ctx.save();
+        ctx.strokeStyle = '#00ffcc';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.moveTo(checkpointDrawing.x1, checkpointDrawing.y1);
+        ctx.lineTo(checkpointDrawing.x2, checkpointDrawing.y2);
+        ctx.stroke();
+
+        ctx.fillStyle = '#00ffcc';
+        ctx.beginPath(); ctx.arc(checkpointDrawing.x1, checkpointDrawing.y1, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(checkpointDrawing.x2, checkpointDrawing.y2, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+    }
     
     camera.restore(ctx);
     
@@ -2490,24 +2705,25 @@ function update(rawDt) {
         if (typeof updateAudio === 'function') updateAudio(playerCar);
     }
 
-    if (currentState === GAME_STATES.TRAIN && geneticAlgo && trainRunning) {
-        if (isWatchingReplay && replayCar) {
-            // Replay mode runs at 1x speed
-            physicsAccumulator += rawDt;
-            const FIXED_DT = 1 / 60;
-            while (physicsAccumulator >= FIXED_DT) {
-                replayCar.update(FIXED_DT, null, collisionGrid, sensorGrid);
-                replayCar.checkCheckpoints(currentTrack.checkpoints);
-                physicsAccumulator -= FIXED_DT;
-            }
-            camera.follow(replayCar);
-            
-            if (!replayCar.alive || replayCar.lapCount >= 1) {
-                endWatchReplay();
-            }
-            return;
+    if (currentState === GAME_STATES.TRAIN && isWatchingReplay && replayCar) {
+        // Replay mode runs at 1x speed regardless of training pause state
+        physicsAccumulator += rawDt;
+        const FIXED_DT = 1 / 60;
+        while (physicsAccumulator >= FIXED_DT) {
+            replayCar.update(FIXED_DT, null, collisionGrid, sensorGrid);
+            replayCar.checkCheckpoints(currentTrack.checkpoints);
+            physicsAccumulator -= FIXED_DT;
         }
+        camera.follow(replayCar);
+        camera.update(rawDt);
 
+        if (!replayCar.alive || replayCar.lapCount >= 1) {
+            endWatchReplay();
+        }
+        return;
+    }
+
+    if (currentState === GAME_STATES.TRAIN && geneticAlgo && trainRunning) {
         physicsAccumulator += rawDt * trainSpeed;
         const FIXED_DT = 1 / 60;
         
@@ -2575,7 +2791,7 @@ function update(rawDt) {
         if (fitEl) fitEl.textContent = maxFitness.toFixed(1);
         if (aliveEl) aliveEl.textContent = aliveCount;
         const isInf = document.getElementById('train-timelimit-inf')?.checked;
-        if (timerEl) timerEl.textContent = isInf ? trainTimer.toFixed(1) + '/∞' : trainTimer.toFixed(1) + '/' + trainTimeLimit;
+        if (timerEl) timerEl.textContent = isInf ? trainTimer.toFixed(1) + '/INF' : trainTimer.toFixed(1) + '/' + trainTimeLimit;
         if (lapEl) lapEl.textContent = bestTrainLap === Infinity ? '--' : bestTrainLap.toFixed(2);
     }
 
@@ -2624,12 +2840,6 @@ function render() {
             currentTrack.renderOverlays(ctx);
         }
         if (isOverpass(replayCar)) { replayCar.render(ctx); if (showSensors) replayCar.renderSensors(ctx); }
-        
-        // Draw Replay Text
-        ctx.fillStyle = '#eab308';
-        ctx.font = 'bold 24px Courier';
-        ctx.textAlign = 'center';
-        ctx.fillText('WATCHING REPLAY', camera.x, camera.y - canvas.height / 2 + 50);
     } else {
         drawCars(isUnderpassOrNormal);
         if (typeof currentTrack.renderOverlays === 'function') {
@@ -2640,7 +2850,14 @@ function render() {
 
     camera.restore(ctx);
 
-
+    if (isWatchingReplay && replayCar) {
+        ctx.save();
+        ctx.fillStyle = '#eab308';
+        ctx.font = 'bold 20px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('WATCHING REPLAY', canvas.width / 2, 74);
+        ctx.restore();
+    }
 }
 
 function saveBestBrain(quiet = false) {

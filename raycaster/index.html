@@ -3,122 +3,153 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Raycaster Engine</title>
+    <title>CRAPCASTER v2.0</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔫</text></svg>">
-    <link rel="stylesheet" href="style.css?v=2">
+    <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
     <div id="crt-overlay"></div>
-    
+
     <div class="header">
-        <h1>CRAPCASTER v1.0</h1>
+        <div class="brand-wrap">
+            <h1>CRAPCASTER v2.0</h1>
+            <span id="level-indicator" class="level-tag">E1M1: HELL'S GATE</span>
+        </div>
         <div class="controls">
-            <button id="btn-editor" class="active">MAP EDITOR</button>
-            <button id="btn-play" class="accent">PLAY (ESC to exit)</button>
+            <button id="btn-mute" type="button">SFX: ON</button>
+            <button id="btn-editor" type="button">MAP EDITOR</button>
+            <button id="btn-play" class="accent active" type="button">PLAY (ESC TO EDIT)</button>
         </div>
     </div>
 
     <div class="main-container">
         <!-- MAP EDITOR VIEW -->
-        <div id="view-editor" class="view active">
+        <div id="view-editor" class="view">
             <div class="editor-sidebar">
                 <div class="panel">
-                    <h3>WALL PALETTE</h3>
+                    <h2>LEVELS</h2>
+                    <div class="input-group">
+                        <label for="level-preset">LOAD LEVEL</label>
+                        <select id="level-preset">
+                            <option value="e1m1" selected>E1M1: Hell's Gate</option>
+                            <option value="e1m2">E1M2: Toxic Foundry</option>
+                            <option value="e1m3">E1M3: Obsidian Vault</option>
+                            <option value="random">Random Dungeon</option>
+                            <option value="empty">Empty Box</option>
+                        </select>
+                    </div>
+                    <div class="btn-row">
+                        <button id="btn-gen-dungeon" type="button">NEW DUNGEON</button>
+                        <button id="btn-undo" type="button">UNDO</button>
+                    </div>
+                </div>
+
+                <div class="panel">
+                    <h3>WALLS <span id="selected-tool-name" class="tool-badge">Red Brick</span></h3>
                     <div id="palette-grid" class="palette-grid"></div>
-                    <div class="palette-tools" style="margin-top: 10px; display: flex; flex-direction: column; gap: 5px;">
-                        <button id="tool-player" class="tool-btn">SET SPAWN</button>
+                    <div class="palette-tools">
+                        <button id="tool-player" class="tool-btn" type="button">SET SPAWN</button>
                         <input type="file" id="custom-texture-upload" accept="image/*" style="display:none;">
                     </div>
                 </div>
 
                 <div class="panel">
-                    <h3>SPRITE PALETTE</h3>
+                    <h3>SPRITES &amp; ITEMS</h3>
                     <div id="sprite-palette-grid" class="palette-grid"></div>
                 </div>
 
                 <div class="panel">
                     <h2>ENVIRONMENT</h2>
-                    
-                    <h3>BASIC</h3>
+
+                    <div class="input-group row-check">
+                        <input type="checkbox" id="sky-toggle">
+                        <label for="sky-toggle">SKY CEILING</label>
+                    </div>
+
                     <div class="input-group">
                         <label for="color-floor">FLOOR COLOR</label>
-                        <input type="color" id="color-floor" value="#333333">
+                        <input type="color" id="color-floor" value="#26262a">
                     </div>
                     <div class="input-group">
                         <label for="color-ceiling">CEILING COLOR</label>
-                        <input type="color" id="color-ceiling" value="#111111">
+                        <input type="color" id="color-ceiling" value="#101014">
                     </div>
-                    
-                    <h3>TEXTURES</h3>
-                    <div class="input-group" style="flex-direction: row; align-items: center; gap: 10px;">
-                        <input type="checkbox" id="use-tex-floor" checked style="width:20px;height:20px;">
-                        <label for="use-tex-floor" style="margin:0;">TEXTURED FLOOR</label>
+
+                    <div class="input-group row-check">
+                        <input type="checkbox" id="use-tex-floor" checked>
+                        <label for="use-tex-floor">TEXTURED FLOOR</label>
                     </div>
                     <div class="input-group">
                         <label for="tex-floor-select">FLOOR TEXTURE</label>
-                        <select id="tex-floor-select" style="width: 100%; padding: 5px; background: #000; color: #fff; border: 1px solid #444;">
+                        <select id="tex-floor-select">
                             <option value="1">Red Brick</option>
-                            <option value="2">Stone Wall</option>
-                            <option value="3">Wood Paneling</option>
-                            <option value="4">Metal Plating</option>
-                            <option value="5">Tech Panel</option>
-                            <option value="6">Mossy Brick</option>
+                            <option value="2">Blue Steel</option>
+                            <option value="3">Oak Wood</option>
+                            <option value="4">Hazard Stripes</option>
+                            <option value="5">Tech Server</option>
+                            <option value="6">Mossy Stone</option>
                             <option value="7">Sci-Fi Hex</option>
                             <option value="8" selected>Dirty Concrete</option>
-                            <option value="19">Sliding Door</option>
+                            <option value="31">Flesh Wall</option>
+                            <option value="32">Gothic Marble</option>
+                            <option value="33">Checkered Tile</option>
                             <option value="23">Waterfall</option>
                             <option value="24">Lava Fall</option>
                             <option value="25">Static Noise</option>
                             <option value="26">Pulsing Flesh</option>
                             <option value="27">Matrix Rain</option>
                             <option value="28">Disco Floor</option>
-                            <option value="29">Psychedelic Warp</option>
+                            <option value="29">Psychedelic</option>
                             <option value="30">Conveyor Belt</option>
                         </select>
                     </div>
-                    <div class="input-group" style="flex-direction: row; align-items: center; gap: 10px;">
-                        <input type="checkbox" id="use-tex-ceil" checked style="width:20px;height:20px;">
-                        <label for="use-tex-ceil" style="margin:0;">TEXTURED CEILING</label>
+
+                    <div class="input-group row-check">
+                        <input type="checkbox" id="use-tex-ceil" checked>
+                        <label for="use-tex-ceil">TEXTURED CEILING</label>
                     </div>
                     <div class="input-group">
                         <label for="tex-ceil-select">CEILING TEXTURE</label>
-                        <select id="tex-ceil-select" style="width: 100%; padding: 5px; background: #000; color: #fff; border: 1px solid #444;">
+                        <select id="tex-ceil-select">
                             <option value="1">Red Brick</option>
-                            <option value="2">Stone Wall</option>
-                            <option value="3">Wood Paneling</option>
-                            <option value="4">Metal Plating</option>
-                            <option value="5">Tech Panel</option>
-                            <option value="6">Mossy Brick</option>
+                            <option value="2">Blue Steel</option>
+                            <option value="3">Oak Wood</option>
+                            <option value="4">Hazard Stripes</option>
+                            <option value="5">Tech Server</option>
+                            <option value="6">Mossy Stone</option>
                             <option value="7" selected>Sci-Fi Hex</option>
                             <option value="8">Dirty Concrete</option>
-                            <option value="19">Sliding Door</option>
+                            <option value="31">Flesh Wall</option>
+                            <option value="32">Gothic Marble</option>
+                            <option value="33">Checkered Tile</option>
                             <option value="23">Waterfall</option>
                             <option value="24">Lava Fall</option>
                             <option value="25">Static Noise</option>
                             <option value="26">Pulsing Flesh</option>
                             <option value="27">Matrix Rain</option>
                             <option value="28">Disco Floor</option>
-                            <option value="29">Psychedelic Warp</option>
+                            <option value="29">Psychedelic</option>
                             <option value="30">Conveyor Belt</option>
                         </select>
                     </div>
+
                     <div class="input-group">
                         <label for="ceil-height">CEILING HEIGHT</label>
-                        <input type="range" id="ceil-height" min="0.5" max="2.0" step="0.1" value="1.0">
+                        <input type="range" id="ceil-height" min="0.6" max="2.0" step="0.1" value="1.0">
                     </div>
 
                     <h3>ENGINE</h3>
                     <div class="input-group">
                         <label for="fog-intensity">FOG INTENSITY</label>
-                        <input type="range" id="fog-intensity" min="0" max="3" step="0.1" value="1.0">
+                        <input type="range" id="fog-intensity" min="0" max="2.5" step="0.1" value="1.0">
                     </div>
                     <div class="input-group">
                         <label for="hitbox-radius">PLAYER HITBOX</label>
-                        <input type="range" id="hitbox-radius" min="0.05" max="0.5" step="0.05" value="0.2">
+                        <input type="range" id="hitbox-radius" min="0.05" max="0.45" step="0.05" value="0.2">
                     </div>
                     <div class="input-group">
                         <label for="render-dist">RENDER DISTANCE</label>
-                        <input type="range" id="render-dist" min="5" max="30" value="20">
+                        <input type="range" id="render-dist" min="6" max="32" value="22">
                     </div>
                     <div class="input-group">
                         <label for="fov">FOV</label>
@@ -130,19 +161,19 @@
                     </div>
                     <div class="input-group">
                         <label for="move-speed">MOVE SPEED</label>
-                        <input type="range" id="move-speed" min="1" max="15" value="5">
+                        <input type="range" id="move-speed" min="2" max="12" value="5">
                     </div>
-                    <div class="input-group" style="flex-direction: row; align-items: center; gap: 10px; margin-top: 10px;">
-                        <input type="checkbox" id="crt-toggle" checked style="width:20px;height:20px;">
-                        <label for="crt-toggle" style="margin:0;">CRT EFFECT</label>
+                    <div class="input-group row-check">
+                        <input type="checkbox" id="crt-toggle" checked>
+                        <label for="crt-toggle">CRT SCANLINES</label>
                     </div>
                 </div>
 
                 <div class="panel">
                     <h2>MAP DATA</h2>
-                    <div class="input-group" style="margin-bottom: 10px;">
+                    <div class="input-group">
                         <label for="map-size">MAP SIZE</label>
-                        <select id="map-size" style="width: 100%; padding: 5px; background: #000; color: #fff; border: 1px solid #444;">
+                        <select id="map-size">
                             <option value="16">16 x 16</option>
                             <option value="24" selected>24 x 24</option>
                             <option value="32">32 x 32</option>
@@ -150,9 +181,9 @@
                             <option value="64">64 x 64</option>
                         </select>
                     </div>
-                    <button id="btn-clear" class="danger">CLEAR MAP</button>
-                    <button id="btn-save">SAVE MAP</button>
-                    <button id="btn-load">LOAD MAP</button>
+                    <button id="btn-save" type="button">SAVE MAP</button>
+                    <button id="btn-load" type="button">LOAD MAP</button>
+                    <button id="btn-clear" class="danger" type="button">CLEAR MAP</button>
                 </div>
             </div>
 
@@ -162,34 +193,59 @@
         </div>
 
         <!-- GAME VIEW -->
-        <div id="view-game" class="view">
+        <div id="view-game" class="view active">
             <canvas id="game-canvas" width="640" height="400"></canvas>
             <div id="crosshair">+</div>
-            
+
+            <div id="game-overlay">
+                <div class="overlay-card">
+                    <h2 id="overlay-title">STAGE CLEARED</h2>
+                    <p id="overlay-sub"></p>
+                    <div class="overlay-actions">
+                        <button id="btn-next-level" type="button" class="accent">NEXT LEVEL</button>
+                        <button id="btn-retry" type="button">REPLAY STAGE</button>
+                    </div>
+                </div>
+            </div>
+
             <div id="hud">
+                <div class="hud-box">
+                    <span id="hud-ammo-label" class="hud-label">BULLETS</span>
+                    <span id="hud-ammo" class="hud-value">60</span>
+                </div>
                 <div class="hud-box">
                     <span class="hud-label">HEALTH</span>
                     <span id="hud-health" class="hud-value">100%</span>
+                </div>
+                <div class="hud-weapons">
+                    <span id="wslot-1" class="wslot" onclick="selectWeapon(1)">1 KNIFE</span>
+                    <span id="wslot-2" class="wslot active" onclick="selectWeapon(2)">2 PISTOL</span>
+                    <span id="wslot-3" class="wslot" onclick="selectWeapon(3)">3 SHOTTY</span>
+                    <span id="wslot-4" class="wslot locked" onclick="selectWeapon(4)">4 CHAIN</span>
+                    <span id="wslot-5" class="wslot locked" onclick="selectWeapon(5)">5 PLASMA</span>
                 </div>
                 <div class="hud-face">
                     <canvas id="face-canvas" width="64" height="64"></canvas>
                 </div>
                 <div class="hud-box">
-                    <span class="hud-label">AMMO</span>
-                    <span id="hud-ammo" class="hud-value">50</span>
+                    <span class="hud-label">ARMOR</span>
+                    <span id="hud-armor" class="hud-value hud-blue">25%</span>
+                </div>
+                <div class="hud-box">
+                    <span class="hud-label">SCORE</span>
+                    <span id="hud-score" class="hud-value hud-gold">0</span>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Scripts -->
-    <script src="js/entities.js?v=3"></script>
-    <script src="js/audio.js?v=3"></script>
-    <script src="js/textures.js?v=3"></script>
-    <script src="js/map.js?v=3"></script>
-    <script src="js/player.js?v=3"></script>
-    <script src="js/weapon.js?v=3"></script>
-    <script src="js/engine.js?v=3"></script>
-    <script src="js/main.js?v=3"></script>
+    <script src="js/textures.js?v=4"></script>
+    <script src="js/audio.js?v=4"></script>
+    <script src="js/entities.js?v=4"></script>
+    <script src="js/map.js?v=4"></script>
+    <script src="js/player.js?v=4"></script>
+    <script src="js/weapon.js?v=4"></script>
+    <script src="js/engine.js?v=4"></script>
+    <script src="js/main.js?v=4"></script>
 </body>
 </html>

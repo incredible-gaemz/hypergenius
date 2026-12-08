@@ -235,17 +235,24 @@ class NeuralNetwork {
    * @returns {NeuralNetwork}
    */
   static fromJSON(json, defaultLayerSizes) {
+    if (!json) {
+      return defaultLayerSizes ? new NeuralNetwork(defaultLayerSizes) : null;
+    }
     if (Array.isArray(json)) {
-      const nn = new NeuralNetwork(defaultLayerSizes);
-      for (let i = 0; i < json.length; i++) {
+      const sizes = defaultLayerSizes || [8, 8, 6, 4];
+      const nn = new NeuralNetwork(sizes);
+      const len = Math.min(nn.weights.length, json.length);
+      for (let i = 0; i < len; i++) {
         nn.weights[i] = json[i];
       }
       return nn;
     }
-    
-    const nn = new NeuralNetwork(json.layerSizes);
-    const w = json.weights;
-    for (let i = 0; i < w.length; i++) {
+
+    const sizes = Array.isArray(json.layerSizes) ? json.layerSizes : (defaultLayerSizes || [8, 8, 6, 4]);
+    const nn = new NeuralNetwork(sizes);
+    const w = Array.isArray(json.weights) ? json.weights : [];
+    const len = Math.min(nn.weights.length, w.length);
+    for (let i = 0; i < len; i++) {
       nn.weights[i] = w[i];
     }
     return nn;

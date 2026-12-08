@@ -1,5 +1,5 @@
 // main.js
-// Handles initialization, UI toggles, and the main game loop
+// Initialization, Play/Editor view switching, Campaign progression, and Game Loop
 
 let lastTime = 0;
 let isPlaying = false;
@@ -7,20 +7,22 @@ let animationFrameId = null;
 
 const btnEditor = document.getElementById('btn-editor');
 const btnPlay = document.getElementById('btn-play');
+const btnMute = document.getElementById('btn-mute');
+const btnNextLevel = document.getElementById('btn-next-level');
+const btnRetry = document.getElementById('btn-retry');
 const viewEditor = document.getElementById('view-editor');
 const viewGame = document.getElementById('view-game');
 
-// Initialization
 function init() {
-    initTextures(); // From textures.js
-    updateDynamicTextures(0); // Populate dynamic textures for previews
-    initMap();      // From map.js
-    setupEditorUI();// From map.js
-    updateFOV();    // From player.js
+    initTextures();
+    updateDynamicTextures(0, true);
+    initMap();
+    setupEditorUI();
+    updateFOV();
     drawMapEditor();
+    startGame(false);
 }
 
-// UI Toggles
 btnEditor.addEventListener('click', () => {
     if (!isPlaying) return;
     stopGame();
@@ -28,76 +30,97 @@ btnEditor.addEventListener('click', () => {
 
 btnPlay.addEventListener('click', () => {
     if (isPlaying) return;
-    startGame();
+    startGame(true);
 });
 
-// Update FOV when range slider changes
+if (btnMute) {
+    btnMute.addEventListener('click', () => {
+        if (typeof toggleMuteAudio === 'function') toggleMuteAudio();
+    });
+}
+
+if (btnNextLevel) {
+    btnNextLevel.addEventListener('click', () => {
+        const nextIdx = (currentLevelIndex + 1) % CAMPAIGN_LEVELS.length;
+        loadCampaignLevel(nextIdx);
+        hideOverlayBanner();
+        saveMapSnapshot();
+        resetGame(true);
+        try { gameCanvas.requestPointerLock(); } catch (_) {}
+    });
+}
+
+if (btnRetry) {
+    btnRetry.addEventListener('click', () => {
+        resetGame(false);
+        try { gameCanvas.requestPointerLock(); } catch (_) {}
+    });
+}
+
 document.getElementById('fov').addEventListener('input', () => {
-    if (isPlaying) updateFOV();
+    updateFOV();
 });
 
-// CRT Toggle
 document.getElementById('crt-toggle').addEventListener('change', (e) => {
     document.getElementById('crt-overlay').style.display = e.target.checked ? 'block' : 'none';
 });
 
-function startGame() {
+function startGame(withPointerLock = true) {
     isPlaying = true;
     btnPlay.classList.add('active');
     btnEditor.classList.remove('active');
-    
+
     viewGame.classList.add('active');
     viewEditor.classList.remove('active');
 
-    // Make sure FOV is up to date
-    updateFOV();
-    
-    // Set player position and direction to spawn
-    player.x = playerSpawn.x;
-    player.y = playerSpawn.y;
-    
-    // Request pointer lock
-    gameCanvas.requestPointerLock();
+    saveMapSnapshot();
+    resetGame(false);
+
+    if (withPointerLock && gameCanvas.requestPointerLock) {
+        try { gameCanvas.requestPointerLock(); } catch (_) {}
+    }
 
     lastTime = performance.now();
+    if (animationFrameId) cancelAnimationFrame(animationFrameId);
     animationFrameId = requestAnimationFrame(gameLoop);
 }
 
 function stopGame() {
     isPlaying = false;
+    isMouseDown = false;
+    for (const k of Object.keys(keys)) keys[k] = false;
+    hideOverlayBanner();
+
     btnEditor.classList.add('active');
     btnPlay.classList.remove('active');
-    
+
     viewEditor.classList.add('active');
     viewGame.classList.remove('active');
 
     if (document.pointerLockElement === gameCanvas) {
         document.exitPointerLock();
     }
-
     if (animationFrameId) cancelAnimationFrame(animationFrameId);
-    
-    // Refresh the editor map in case something changed
+
+    restoreMapSnapshot();
     drawMapEditor();
 }
 
-// Exit game on ESC
 document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && isPlaying) {
         stopGame();
+    } else if (!isPlaying && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (typeof undoMapEdit === 'function') undoMapEdit();
     }
 });
 
-// Main Game Loop
 function gameLoop(time) {
     if (!isPlaying) return;
 
-    // Calculate delta time in seconds
     const dt = (time - lastTime) / 1000;
     lastTime = time;
-
-    // Cap dt to prevent massive jumps if tab is inactive
-    const safeDt = Math.min(dt, 0.1);
+    const safeDt = Math.min(Math.max(dt, 0.001), 0.1);
     window.currentDt = safeDt;
 
     updatePlayer(safeDt);
@@ -109,5 +132,4 @@ function gameLoop(time) {
     animationFrameId = requestAnimationFrame(gameLoop);
 }
 
-// Boot up
 window.onload = init;

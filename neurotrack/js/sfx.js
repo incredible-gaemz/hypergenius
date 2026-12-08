@@ -53,7 +53,8 @@ function updateAudio(playerCar) {
     }
     
     // Map speed to frequency and volume
-    const speedRatio = Math.abs(playerCar.speed) / playerCar.maxSpeed;
+    const maxSpd = (playerCar && playerCar.maxSpeed > 0) ? playerCar.maxSpeed : 380;
+    const speedRatio = playerCar ? Math.min(2, Math.abs(playerCar.speed || 0) / maxSpd) : 0;
     
     // Idle 50Hz, max 250Hz
     const targetFreq = 50 + speedRatio * 200;

@@ -1,15 +1,14 @@
-/* Brutalist 90s Shareware Aesthetic */
+/* Brutalist 90s Shareware FPS Aesthetic */
 @import url('https://fonts.googleapis.com/css2?family=VT323&display=swap');
 
 :root {
-    --bg-color: #000000;
-    --panel-bg: #0000aa; /* Classic DOS blue */
+    --bg-color: #09090d;
+    --panel-bg: #000099;
     --border-light: #ffffff;
-    --border-dark: #000000;
     --text-color: #ffffff;
-    --accent-color: #ff0000; /* DOOM Red */
-    --accent-hover: #ffff00; /* DOS Yellow */
-    --danger-color: #aa0000;
+    --accent-color: #dc2626;
+    --accent-hover: #facc15;
+    --danger-color: #991b1b;
 }
 
 * {
@@ -21,88 +20,97 @@
 body {
     background-color: var(--bg-color);
     color: var(--text-color);
-    font-family: 'VT323', monospace; /* Pixelated retro font */
-    font-size: 1.5rem;
-    overflow: hidden; /* Prevent scrolling during gameplay */
+    font-family: 'VT323', monospace;
+    font-size: 1.4rem;
+    overflow: hidden;
     user-select: none;
     text-transform: uppercase;
 }
 
-/* CRT Overlay Effect */
 #crt-overlay {
     position: fixed;
-    top: 0;
-    left: 0;
-    width: 100vw;
-    height: 100vh;
-    background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+    inset: 0;
+    background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.22) 50%),
+                linear-gradient(90deg, rgba(255, 0, 0, 0.05), rgba(0, 255, 0, 0.015), rgba(0, 0, 255, 0.05));
     background-size: 100% 4px, 3px 100%;
     pointer-events: none;
     z-index: 100;
-    opacity: 0.6;
+    opacity: 0.55;
 }
 
-/* Layout */
+/* Header */
 .header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 10px 20px;
-    background: var(--bg-color);
+    padding: 8px 18px;
+    background: #000;
     border-bottom: 4px solid var(--border-light);
     position: relative;
     z-index: 10;
+    height: 68px;
+}
+
+.brand-wrap {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
 }
 
 h1 {
-    font-size: 3rem;
+    font-size: 2.5rem;
     color: var(--accent-color);
-    text-shadow: 4px 4px 0px var(--border-light);
-    letter-spacing: 4px;
+    text-shadow: 3px 3px 0px var(--border-light);
+    letter-spacing: 3px;
+}
+
+.level-tag {
+    color: var(--accent-hover);
+    font-size: 1.35rem;
+    letter-spacing: 1px;
+}
+
+.controls {
+    display: flex;
+    gap: 8px;
 }
 
 .controls button {
     font-family: 'VT323', monospace;
-    font-size: 1.5rem;
-    background: var(--bg-color);
+    font-size: 1.35rem;
+    background: #000;
     color: var(--text-color);
-    border: 4px solid var(--border-light);
-    padding: 5px 20px;
+    border: 3px solid var(--border-light);
+    padding: 4px 14px;
     cursor: pointer;
     text-transform: uppercase;
 }
 
 .controls button:hover {
     background: var(--border-light);
-    color: var(--bg-color);
+    color: #000;
 }
 
-.controls button.active {
-    background: var(--accent-color);
-    border-color: var(--border-light);
-    color: var(--border-light);
-}
-
-.controls button.accent {
+.controls button.active,
+.controls button.accent.active {
     background: var(--accent-color);
     color: var(--border-light);
-    border: 4px solid var(--border-light);
 }
 
 .controls button.accent:hover {
     background: var(--accent-hover);
-    color: var(--bg-color);
+    color: #000;
 }
 
 .main-container {
     display: flex;
-    height: calc(100vh - 75px);
+    height: calc(100vh - 68px);
     position: relative;
     z-index: 10;
 }
 
 .view {
-    display: none; /* Toggled by JS */
+    display: none;
     width: 100%;
     height: 100%;
 }
@@ -111,12 +119,12 @@ h1 {
     display: flex;
 }
 
-/* Editor View */
+/* Map Editor */
 .editor-sidebar {
-    width: 350px;
+    width: 340px;
     background: var(--panel-bg);
     border-right: 4px solid var(--border-light);
-    padding: 15px;
+    padding: 12px;
     display: flex;
     flex-direction: column;
     overflow-y: auto;
@@ -127,13 +135,13 @@ h1 {
     display: flex;
     justify-content: center;
     align-items: center;
-    background: #222;
-    padding: 20px;
+    background: #18181f;
+    padding: 16px;
 }
 
 #map-canvas {
     image-rendering: pixelated;
-    border: 8px solid var(--border-light);
+    border: 6px solid var(--border-light);
     background: #000;
     cursor: crosshair;
     max-width: 100%;
@@ -142,142 +150,164 @@ h1 {
 }
 
 .panel {
-    border: 4px solid var(--border-light);
+    border: 3px solid var(--border-light);
     padding: 10px;
-    background: var(--bg-color);
-    margin-bottom: 20px;
+    background: #000;
+    margin-bottom: 14px;
 }
 
-.panel h2 {
-    font-size: 2rem;
+.panel h2,
+.panel h3 {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 1.55rem;
     color: var(--accent-hover);
-    border-bottom: 4px solid var(--border-light);
-    padding-bottom: 5px;
-    margin-bottom: 15px;
+    border-bottom: 2px solid var(--border-light);
+    padding-bottom: 4px;
+    margin-bottom: 10px;
+}
+
+.tool-badge {
+    font-size: 1.15rem;
+    color: #fff;
 }
 
 .palette-grid {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 0;
-    margin-bottom: 15px;
-    border: 4px solid var(--border-light);
-    background: var(--border-light);
+    gap: 2px;
+    margin-bottom: 10px;
+    border: 3px solid var(--border-light);
+    background: #333;
 }
 
 .palette-block {
     width: 100%;
     aspect-ratio: 1;
-    border: 2px solid var(--bg-color);
+    border: 2px solid #000;
     cursor: pointer;
     image-rendering: pixelated;
 }
 
 .palette-block:hover {
-    border: 4px solid var(--accent-hover);
+    border: 3px solid var(--accent-hover);
 }
 
 .palette-block.selected {
-    border: 4px solid var(--accent-color);
+    border: 3px solid var(--accent-color);
 }
 
 .palette-tools {
     display: flex;
-    gap: 0;
-    border: 4px solid var(--border-light);
+    gap: 6px;
 }
 
-.tool-btn {
-    flex: 1;
+.btn-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+}
+
+.tool-btn,
+.panel button {
     font-family: 'VT323', monospace;
-    font-size: 1.2rem;
-    background: var(--bg-color);
+    font-size: 1.3rem;
+    width: 100%;
+    padding: 7px;
+    margin-bottom: 6px;
+    background: #000;
     color: var(--text-color);
-    border: 2px solid var(--bg-color);
-    padding: 10px;
+    border: 3px solid var(--border-light);
     cursor: pointer;
     text-transform: uppercase;
 }
 
-.tool-btn:hover {
+.tool-btn:hover,
+.panel button:hover {
     background: var(--border-light);
-    color: var(--bg-color);
+    color: #000;
 }
 
 .tool-btn.selected {
     background: var(--accent-color);
-    color: var(--border-light);
-    border: 2px solid var(--border-light);
+    color: #fff;
+}
+
+.panel button.danger {
+    background: var(--danger-color);
+}
+
+.panel button.danger:hover {
+    background: var(--accent-color);
+    color: #fff;
 }
 
 .input-group {
     display: flex;
     flex-direction: column;
-    margin-bottom: 15px;
+    margin-bottom: 10px;
+}
+
+.input-group.row-check {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+}
+
+.input-group.row-check input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+}
+
+.input-group.row-check label {
+    margin: 0;
 }
 
 .input-group label {
-    margin-bottom: 5px;
+    margin-bottom: 4px;
     color: var(--accent-hover);
+}
+
+.input-group select {
+    width: 100%;
+    padding: 4px 6px;
+    background: #000;
+    color: #fff;
+    border: 2px solid #666;
+    font-family: 'VT323', monospace;
+    font-size: 1.25rem;
 }
 
 .input-group input[type="color"] {
     width: 100%;
-    height: 40px;
-    border: 4px solid var(--border-light);
+    height: 34px;
+    border: 3px solid var(--border-light);
     background: none;
     cursor: pointer;
 }
 
 .input-group input[type="range"] {
     width: 100%;
-    height: 20px;
+    height: 16px;
     appearance: none;
-    background: var(--bg-color);
-    border: 4px solid var(--border-light);
-    outline: none;
+    background: #111;
+    border: 3px solid var(--border-light);
 }
 
 .input-group input[type="range"]::-webkit-slider-thumb {
     appearance: none;
-    width: 20px;
-    height: 20px;
+    width: 16px;
+    height: 16px;
     background: var(--accent-color);
     cursor: pointer;
-}
-
-.panel button {
-    font-family: 'VT323', monospace;
-    font-size: 1.5rem;
-    width: 100%;
-    padding: 10px;
-    margin-bottom: 10px;
-    background: var(--bg-color);
-    color: var(--text-color);
-    border: 4px solid var(--border-light);
-    cursor: pointer;
-    text-transform: uppercase;
-}
-
-.panel button:hover {
-    background: var(--border-light);
-    color: var(--bg-color);
-}
-
-.panel button.danger {
-    background: var(--danger-color);
-    color: var(--border-light);
-    border-color: var(--border-light);
-}
-
-.panel button.danger:hover {
-    background: var(--accent-color);
 }
 
 /* Game View */
 #view-game {
     background: #000;
     display: none;
+    flex-direction: column;
     justify-content: center;
     align-items: center;
     position: relative;
@@ -289,35 +319,93 @@ h1 {
 
 #game-canvas {
     width: 100%;
-    height: 100%;
+    height: calc(100% - 76px);
     object-fit: contain;
     image-rendering: pixelated;
+    background: #000;
 }
 
 #crosshair {
     position: absolute;
-    top: 50%;
+    top: calc(50% - 38px);
     left: 50%;
     transform: translate(-50%, -50%);
     color: var(--accent-hover);
-    font-size: 3rem;
+    font-size: 2.2rem;
     pointer-events: none;
     text-shadow: 2px 2px 0px #000;
 }
 
-/* DOOM HUD Overlay */
-#hud {
+/* Stage Clear / Death Overlay */
+#game-overlay {
     position: absolute;
-    bottom: 0;
-    left: 0;
+    inset: 0 0 76px 0;
+    display: none;
+    justify-content: center;
+    align-items: center;
+    background: rgba(0, 0, 0, 0.78);
+    z-index: 25;
+}
+
+#game-overlay.visible {
+    display: flex;
+}
+
+.overlay-card {
+    background: #09090d;
+    border: 4px solid #fff;
+    padding: 24px 36px;
+    text-align: center;
+    box-shadow: 8px 8px 0 #dc2626;
+}
+
+.overlay-card h2 {
+    font-size: 3rem;
+    color: var(--accent-hover);
+    margin-bottom: 8px;
+}
+
+.overlay-card p {
+    font-size: 1.6rem;
+    margin-bottom: 18px;
+}
+
+.overlay-actions {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+}
+
+.overlay-actions button {
+    font-family: 'VT323', monospace;
+    font-size: 1.5rem;
+    padding: 8px 20px;
+    background: #18181b;
+    color: #fff;
+    border: 3px solid #fff;
+    cursor: pointer;
+}
+
+.overlay-actions button.accent {
+    background: var(--accent-color);
+}
+
+.overlay-actions button:hover {
+    background: var(--accent-hover);
+    color: #000;
+}
+
+/* Classic DOOM Status Bar HUD */
+#hud {
     width: 100%;
-    height: 80px;
-    background: #aaaaaa;
+    height: 76px;
+    background: linear-gradient(#9ca3af, #6b7280);
     border-top: 4px solid var(--border-light);
     display: flex;
-    justify-content: space-around;
+    justify-content: space-between;
     align-items: center;
-    padding: 0 20px;
+    gap: 10px;
+    padding: 0 18px;
     z-index: 10;
 }
 
@@ -326,38 +414,78 @@ h1 {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    background: #000;
-    border: 4px solid var(--border-light);
-    padding: 5px 15px;
-    min-width: 120px;
+    background: #09090b;
+    border: 3px solid var(--border-light);
+    padding: 3px 12px;
+    min-width: 104px;
 }
 
 .hud-label {
     color: var(--accent-hover);
-    font-size: 1.2rem;
+    font-size: 1.05rem;
     line-height: 1;
 }
 
 .hud-value {
-    color: var(--accent-color);
-    font-size: 2.5rem;
+    color: #ef4444;
+    font-size: 2.2rem;
     font-weight: bold;
     line-height: 1;
-    text-shadow: 2px 2px 0 #fff;
+    text-shadow: 2px 2px 0 #450a0a;
+}
+
+.hud-blue {
+    color: #60a5fa;
+    text-shadow: 2px 2px 0 #172554;
+}
+
+.hud-gold {
+    color: #facc15;
+    text-shadow: 2px 2px 0 #422006;
+}
+
+.hud-weapons {
+    display: grid;
+    grid-template-columns: repeat(5, auto);
+    gap: 4px;
+    background: #18181b;
+    border: 3px solid var(--border-light);
+    padding: 4px 6px;
+}
+
+.wslot {
+    padding: 4px 8px;
+    font-size: 1.1rem;
+    border: 2px solid #3f3f46;
+    background: #09090b;
+    color: #a1a1aa;
+    cursor: pointer;
+}
+
+.wslot.active {
+    border-color: var(--accent-hover);
+    background: #dc2626;
+    color: #fff;
+}
+
+.wslot.locked {
+    opacity: 0.32;
+    cursor: default;
 }
 
 .hud-face {
-    width: 72px;
-    height: 72px;
+    width: 66px;
+    height: 66px;
     background: #000;
-    border: 4px solid var(--border-light);
+    border: 3px solid var(--border-light);
     display: flex;
     justify-content: center;
     align-items: center;
+    flex-shrink: 0;
 }
 
 #face-canvas {
-    width: 64px;
-    height: 64px;
+    width: 60px;
+    height: 60px;
     image-rendering: pixelated;
 }

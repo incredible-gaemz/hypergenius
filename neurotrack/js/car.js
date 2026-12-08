@@ -35,6 +35,9 @@ class Car {
         // Lap / timing
         this.fitness = 0;
         this.checkpointIndex = (typeof currentTrack !== 'undefined' && currentTrack && currentTrack.checkpoints && currentTrack.checkpoints.length > 1) ? 1 : 0;
+        this.lapProgress = 0;
+        this.lastCpX = this.x;
+        this.lastCpY = this.y;
         this.checkpointsInLap = 0;
         this.recentCheckpoints = [];
         this.totalCheckpoints = 0;
@@ -113,16 +116,21 @@ class Car {
 
         // AI input
         if (this.brain && this.sensors.length) {
-            const expectedMemoryCount = this.brain.layerSizes[0] - this.sensorCount - 1;
+            const expectedMemoryCount = Math.max(0, this.brain.layerSizes[0] - this.sensorCount - 1);
             if (!this.memory || this.memory.length !== expectedMemoryCount) {
-                this.memory = new Array(Math.max(0, expectedMemoryCount)).fill(0);
+                this.memory = new Array(expectedMemoryCount).fill(0);
             }
 
-            const inputs = this.sensors.map(s => s.dist / this.sensorLength);
-            inputs.push(this.speed / this.maxSpeed); // Use absolute maxSpeed so input stays <= 1.0 even if currentMaxSpeed drops
+            const safeSensorLen = this.sensorLength > 0 ? this.sensorLength : 1;
+            const safeMaxSpeed = this.maxSpeed > 0 ? this.maxSpeed : 1;
+            const inputs = this.sensors.map(s => s.dist / safeSensorLen);
+            inputs.push(this.speed / safeMaxSpeed); // Use absolute maxSpeed so input stays <= 1.0 even if currentMaxSpeed drops
             for (let i = 0; i < this.memory.length; i++) {
                 inputs.push(this.memory[i]);
             }
+            const targetInputs = this.brain.layerSizes[0];
+            while (inputs.length < targetInputs) inputs.push(0);
+            if (inputs.length > targetInputs) inputs.length = targetInputs;
 
             const outputs = this.brain.feedforward(inputs);
 
@@ -190,7 +198,7 @@ class Car {
                 // preventing glitchy spinning in place when almost stopped
                 const speedSteerFactor = Math.min(1.0, Math.max(0.18, Math.abs(this.speed) / 50));
                 const dir = this.speed >= 0 ? 1 : -1;
-                if (Math.abs(steer) > 0.05) this.isTurning = true;
+                if (currentTurnRate > 0 && Math.abs(steer) > 0.05) this.isTurning = true;
                 this.angle += currentTurnRate * steer * speedSteerFactor * dt * dir;
                 while (this.angle > Math.PI) this.angle -= Math.PI * 2;
                 while (this.angle < -Math.PI) this.angle += Math.PI * 2;
@@ -212,8 +220,8 @@ class Car {
             }
             if (Math.abs(this.speed) > 0.1) {
                 const dir = this.speed > 0 ? 1 : -1;
-                if (keys.left) { this.angle -= currentTurnRate * dt * dir; this.isTurning = true; }
-                if (keys.right) { this.angle += currentTurnRate * dt * dir; this.isTurning = true; }
+                if (keys.left) { this.angle -= currentTurnRate * dt * dir; if (currentTurnRate > 0) this.isTurning = true; }
+                if (keys.right) { this.angle += currentTurnRate * dt * dir; if (currentTurnRate > 0) this.isTurning = true; }
                 while (this.angle > Math.PI) this.angle -= Math.PI * 2;
                 while (this.angle < -Math.PI) this.angle += Math.PI * 2;
                 
@@ -284,7 +292,18 @@ class Car {
                         const exitBaseAngle = outAngles[partner.tid];
                         
                         const relativeAngle = this.angle - entryBaseAngle;
+                        const oldAngle = this.angle;
                         this.angle = exitBaseAngle + relativeAngle;
+                        if (this.vx !== undefined && this.vy !== undefined) {
+                            const deltaAngle = this.angle - oldAngle;
+                            const cosD = Math.cos(deltaAngle);
+                            const sinD = Math.sin(deltaAngle);
+                            const newVx = this.vx * cosD - this.vy * sinD;
+                            const newVy = this.vx * sinD + this.vy * cosD;
+                            this.vx = newVx;
+                            this.vy = newVy;
+                            this.velocityAngle = Math.atan2(this.vy, this.vx);
+                        }
                         
                         // Push slightly forward along exit direction so the car exits smoothly
                         this.x += Math.cos(this.angle) * 12;
@@ -474,6 +493,7 @@ class Car {
                         this.alive = true;
                     }
                 } else {
+                    const speedBeforeWallScrub = this.speed;
                     if (offCount >= 1) {
                         // Dynamic apex & grass friction:
                         // If car center is on the road (centerCheck === true), clipping curbs with 1 or 2 corners
@@ -510,7 +530,7 @@ class Car {
                         // Revert position to prevent getting stuck in wall
                         this.x = prevX;
                         this.y = prevY;
-                        if (offCount >= 1) this.speed /= this.offTrackPenalty; // Revert friction
+                        this.speed = speedBeforeWallScrub; // Revert off-track friction cleanly before bounce
 
                         // Apply bounce penalty for AI
                         if (this.brain) {
@@ -591,16 +611,47 @@ class Car {
         // Calculate progress to next checkpoint for a smooth fitness gradient
         let progress = 0;
         let targetVelocityBonus = 0;
-        if (typeof currentTrack !== 'undefined' && currentTrack && currentTrack.checkpoints && currentTrack.checkpoints.length) {
-            const targetIndex = this.checkpointIndex % currentTrack.checkpoints.length;
-            const cp = currentTrack.checkpoints[targetIndex];
-            
+        const cps = (typeof currentTrack !== 'undefined' && currentTrack && currentTrack.checkpoints) ? currentTrack.checkpoints : null;
+        const isProgressMode = cps && cps.length > 0 && cps[0] && cps[0].progress !== undefined;
+        const backboneCount = (typeof currentTrack !== 'undefined' && currentTrack && currentTrack.backboneCount) ? currentTrack.backboneCount : (cps ? cps.length : 1);
+
+        if (cps && cps.length) {
+            let cp = null;
             let prevCp = null;
-            if (this.totalCheckpoints === 0 && (this.checkpointsInLap || 0) === 0 && this.checkpointIndex === 0) {
-                prevCp = currentTrack.startPos || currentTrack.checkpoints[0];
+            if (isProgressMode) {
+                const rewardsCfg = (typeof window !== 'undefined' && window.fitnessRewards) ? window.fitnessRewards : null;
+                const lookahead = (rewardsCfg && rewardsCfg.checkpointLookahead) ? rewardsCfg.checkpointLookahead : 2;
+                const curProg = this.lapProgress || 0;
+                const stepWindow = Math.max(0.10, (lookahead + 1.5) / Math.max(4, backboneCount));
+                let bestDist = Infinity;
+                for (let i = 1; i < cps.length; i++) {
+                    const cand = cps[i];
+                    const delta = cand.progress - curProg;
+                    if (delta > 0.0001 && delta <= stepWindow) {
+                        const d = Math.hypot(cand.x - this.x, cand.y - this.y);
+                        if (d < bestDist) {
+                            bestDist = d;
+                            cp = cand;
+                        }
+                    }
+                }
+                if (!cp && curProg >= 1 - stepWindow) {
+                    cp = cps[0];
+                }
+                if (!cp) {
+                    const targetIndex = this.checkpointIndex % cps.length;
+                    cp = cps[targetIndex];
+                }
+                prevCp = (this.lastCpX !== undefined) ? { x: this.lastCpX, y: this.lastCpY } : (currentTrack.startPos || cps[0]);
             } else {
-                let pIdx = (this.checkpointIndex - 1 + currentTrack.checkpoints.length) % currentTrack.checkpoints.length;
-                prevCp = currentTrack.checkpoints[pIdx];
+                const targetIndex = this.checkpointIndex % cps.length;
+                cp = cps[targetIndex];
+                if (this.totalCheckpoints === 0 && (this.checkpointsInLap || 0) === 0 && this.checkpointIndex === 0) {
+                    prevCp = currentTrack.startPos || cps[0];
+                } else {
+                    let pIdx = (this.checkpointIndex - 1 + cps.length) % cps.length;
+                    prevCp = cps[pIdx];
+                }
             }
             
             if (cp && prevCp) {
@@ -636,9 +687,11 @@ class Car {
         const survMult = (rewards && rewards.survivalReward !== undefined) ? rewards.survivalReward : 1.0;
         const idleLimit = (rewards && rewards.idleTimeout !== undefined) ? rewards.idleTimeout : 3.5;
 
-        const currentLapProgress = (this.checkpointIndex === 0 && (this.checkpointsInLap || 0) > 0 && typeof currentTrack !== 'undefined' && currentTrack && currentTrack.checkpoints && currentTrack.checkpoints.length > 0)
-            ? currentTrack.checkpoints.length
-            : this.checkpointIndex;
+        const currentLapProgress = isProgressMode
+            ? (this.lapProgress || 0) * backboneCount
+            : ((this.checkpointIndex === 0 && (this.checkpointsInLap || 0) > 0 && typeof currentTrack !== 'undefined' && currentTrack && currentTrack.checkpoints && currentTrack.checkpoints.length > 0)
+                ? currentTrack.checkpoints.length
+                : this.checkpointIndex);
         const checkpointScore = (this.totalCheckpoints + currentLapProgress) * cpWeight + progress * cpWeight;
         const rawSpeedBonus = this.isTurning
             ? (targetVelocityBonus * 0.2) // During cornering, reward heading toward the checkpoint without penalizing safe cornering speed
@@ -872,14 +925,83 @@ class Car {
         }
 
         const isLineMode = checkpoints.some(cp => cp.isLine);
+        const isProgressMode = !isLineMode && checkpoints[0] && checkpoints[0].progress !== undefined;
+        const backboneCount = (typeof currentTrack !== 'undefined' && currentTrack && currentTrack.backboneCount)
+            ? currentTrack.backboneCount
+            : totalCp;
 
-        // Strict sequential progression:
-        // - Manual gate mode (lines): strict 1-by-1 (LOOKAHEAD = 1).
-        // - Tiny tracks (< 4 checkpoints): strict 1-by-1 (LOOKAHEAD = 1).
-        // - When targeting finish line (checkpointIndex === 0): strictly 1 (LOOKAHEAD = 1), must cross finish line.
-        // - Auto tile tracks (circles): max lookahead of 2 (target and target+1) allowing apex cutting,
-        //   while strictly preventing cutting across parallel lanes, hairpins, or loops.
-        const LOOKAHEAD = (isLineMode || totalCp < 4 || this.checkpointIndex === 0) ? 1 : 2;
+        const configuredLookahead = (typeof window !== 'undefined' && window.fitnessRewards && window.fitnessRewards.checkpointLookahead)
+            ? window.fitnessRewards.checkpointLookahead
+            : 2;
+        const LOOKAHEAD = (isLineMode || totalCp < 4 || this.checkpointIndex === 0) ? 1 : Math.min(totalCp - 1, configuredLookahead);
+
+        if (isProgressMode) {
+            const curProg = this.lapProgress || 0;
+            const maxForwardDelta = Math.max(0.08, (configuredLookahead + 0.75) / Math.max(4, backboneCount));
+
+            // First check Finish (index 0) when car has covered >= 45% of circuit progress
+            if (curProg >= 0.45 && this.lapTime >= 1.0) {
+                const finishCp = checkpoints[0];
+                const dx = this.x - finishCp.x;
+                const dy = this.y - finishCp.y;
+                if ((dx * dx + dy * dy) < (finishCp.radius * finishCp.radius)) {
+                    this.lapCount++;
+                    this.totalCheckpoints += backboneCount;
+                    if (this.lapTime < this.bestLap) this.bestLap = this.lapTime;
+                    this.lapTime = 0;
+                    this.lapProgress = 0;
+                    this.checkpointsInLap = 0;
+                    this.checkpointIndex = (totalCp > 1) ? 1 : 0;
+                    this.lastCpX = finishCp.x;
+                    this.lastCpY = finishCp.y;
+                    this.recentCheckpoints = [{ x: finishCp.x, y: finishCp.y }];
+                    return;
+                }
+            }
+
+            // Find closest-progress eligible forward checkpoint hit (supports split/merge branches)
+            let bestHitIdx = -1;
+            let bestDelta = Infinity;
+            for (let idx = 1; idx < totalCp; idx++) {
+                const cp = checkpoints[idx];
+                const delta = cp.progress - curProg;
+                if (delta <= 0.0001 || delta > maxForwardDelta) continue;
+
+                const dx = this.x - cp.x;
+                const dy = this.y - cp.y;
+                if ((dx * dx + dy * dy) >= (cp.radius * cp.radius)) continue;
+
+                let isOverlap = false;
+                if (this.recentCheckpoints) {
+                    for (const recent of this.recentCheckpoints) {
+                        if (recent.x === cp.x && recent.y === cp.y) {
+                            isOverlap = true;
+                            break;
+                        }
+                    }
+                }
+                if (isOverlap) continue;
+
+                if (delta < bestDelta) {
+                    bestDelta = delta;
+                    bestHitIdx = idx;
+                }
+            }
+
+            if (bestHitIdx !== -1) {
+                const hitCp = checkpoints[bestHitIdx];
+                if (!this.recentCheckpoints) this.recentCheckpoints = [];
+                this.recentCheckpoints.push({ x: hitCp.x, y: hitCp.y });
+                if (this.recentCheckpoints.length > 5) this.recentCheckpoints.shift();
+
+                this.lapProgress = hitCp.progress;
+                this.checkpointsInLap = (this.checkpointsInLap || 0) + 1;
+                this.checkpointIndex = bestHitIdx;
+                this.lastCpX = hitCp.x;
+                this.lastCpY = hitCp.y;
+            }
+            return;
+        }
 
         for (let i = 0; i < LOOKAHEAD; i++) {
             const targetIndex = (this.checkpointIndex + i) % totalCp;
@@ -971,7 +1093,7 @@ class Car {
         const brightness = window.userBrightness !== undefined ? window.userBrightness : 100;
         const currentSprite = CAR_IMAGES[carType];
 
-        if (currentSprite.complete && currentSprite.naturalWidth > 0) {
+        if (currentSprite && currentSprite.complete && currentSprite.naturalWidth > 0) {
             ctx.filter = `hue-rotate(${hueShift}deg) brightness(${brightness}%)`;
             ctx.drawImage(currentSprite, -this.width/2 * 1.5, -this.height/2 * 1.5, this.width * 1.5, this.height * 1.5);
             ctx.filter = 'none';
@@ -1025,13 +1147,22 @@ class Car {
         this.x = x;
         this.y = y;
         this.angle = angle;
+        this.velocityAngle = angle;
+        this.vx = 0;
+        this.vy = 0;
         this.speed = 0;
+        this.z = 0;
+        this.vz = 0;
+        this.airborne = false;
         this.alive = true;
         this.crashed = false;
         this.fitness = 0;
         this.baseFitness = 0;
         this.accumulatedWallPenalty = 0;
         this.checkpointIndex = (typeof currentTrack !== 'undefined' && currentTrack && currentTrack.checkpoints && currentTrack.checkpoints.length > 1) ? 1 : 0;
+        this.lapProgress = 0;
+        this.lastCpX = x;
+        this.lastCpY = y;
         this.checkpointsInLap = 0;
         this.recentCheckpoints = [];
         this.totalCheckpoints = 0;
@@ -1044,6 +1175,8 @@ class Car {
         this.sensors = [];
         this.sensorLength = (typeof window !== 'undefined' && window.fitnessRewards && window.fitnessRewards.sensorRange) ? window.fitnessRewards.sensorRange : 280;
         this.crossroadAxis = null;
+        this.isOnOverpass = false;
+        this.justTeleported = false;
         this.memory = [];
         this.smoothSteer = 0;
     }

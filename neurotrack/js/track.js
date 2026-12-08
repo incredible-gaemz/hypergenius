@@ -1475,36 +1475,211 @@ class Track {
 
         this.hasClosedLoop = !!foundPath;
         const finalPath = foundPath || longestPath;
-        if (finalPath.length > 0) {
-            for (const pt of finalPath) {
-                const type = this.getTileType(pt.c, pt.r);
-                let cpX = pt.c * TILE_SIZE + TILE_SIZE / 2;
-                let cpY = pt.r * TILE_SIZE + TILE_SIZE / 2;
+        this.backboneCount = finalPath.length;
 
-                // On curves, place checkpoint along the true road centerline
-                if (type && type.ports) {
-                    const [top, right, bottom, left] = type.ports;
-                    if (top && right && !bottom && !left) { // TR
-                        cpX = pt.c * TILE_SIZE + 65;
-                        cpY = pt.r * TILE_SIZE + 35;
-                    } else if (!top && right && bottom && !left) { // BR
-                        cpX = pt.c * TILE_SIZE + 65;
-                        cpY = pt.r * TILE_SIZE + 65;
-                    } else if (!top && !right && bottom && left) { // BL
-                        cpX = pt.c * TILE_SIZE + 35;
-                        cpY = pt.r * TILE_SIZE + 65;
-                    } else if (top && !right && !bottom && left) { // TL
-                        cpX = pt.c * TILE_SIZE + 35;
-                        cpY = pt.r * TILE_SIZE + 35;
+        const getCpCoords = (c, r) => {
+            const type = this.getTileType(c, r);
+            let cpX = c * TILE_SIZE + TILE_SIZE / 2;
+            let cpY = r * TILE_SIZE + TILE_SIZE / 2;
+            if (type && type.ports) {
+                const [top, right, bottom, left] = type.ports;
+                if (top && right && !bottom && !left) { // TR
+                    cpX = c * TILE_SIZE + 65;
+                    cpY = r * TILE_SIZE + 35;
+                } else if (!top && right && bottom && !left) { // BR
+                    cpX = c * TILE_SIZE + 65;
+                    cpY = r * TILE_SIZE + 65;
+                } else if (!top && !right && bottom && left) { // BL
+                    cpX = c * TILE_SIZE + 35;
+                    cpY = r * TILE_SIZE + 65;
+                } else if (top && !right && !bottom && left) { // TL
+                    cpX = c * TILE_SIZE + 35;
+                    cpY = r * TILE_SIZE + 35;
+                }
+            }
+            return { x: cpX, y: cpY };
+        };
+
+        const cpRadius = (typeof window !== 'undefined' && window.fitnessRewards && window.fitnessRewards.checkpointRadius)
+            ? window.fitnessRewards.checkpointRadius
+            : 55;
+
+        if (finalPath.length > 0) {
+            const N = finalPath.length;
+            for (let i = 0; i < N; i++) {
+                const pt = finalPath[i];
+                const pos = getCpCoords(pt.c, pt.r);
+                this.checkpoints.push({
+                    x: pos.x,
+                    y: pos.y,
+                    radius: cpRadius,
+                    progress: i / N,
+                    isMain: true
+                });
+            }
+
+            // Expand alternate forward branches (e.g. parallel lanes / shortcuts from SPLIT tiles)
+            if (foundPath && N >= 3) {
+                const nodeProgress = new Map(); // tileKey -> progress
+                const checkpointedTiles = new Set();
+                const coveredEdges = new Set();
+                const assignedNodes = [];
+
+                for (let i = 0; i < N; i++) {
+                    const pt = finalPath[i];
+                    const tKey = `${pt.c},${pt.r}`;
+                    const p = i / N;
+                    if (!nodeProgress.has(tKey)) {
+                        nodeProgress.set(tKey, p);
+                        assignedNodes.push({ c: pt.c, r: pt.r, progress: p, backboneIdx: i });
+                    }
+                    checkpointedTiles.add(tKey);
+                    const nextPt = finalPath[(i + 1) % N];
+                    coveredEdges.add(`${pt.c},${pt.r}->${nextPt.c},${nextPt.r}`);
+                    // Also prevent stepping backward immediately onto predecessor along backbone
+                    if (i > 0) {
+                        const prevPt = finalPath[i - 1];
+                        coveredEdges.add(`${pt.c},${pt.r}->${prevPt.c},${prevPt.r}`);
                     }
                 }
+                // Start's predecessor wraps from finalPath[N-1]
+                if (N > 1) {
+                    coveredEdges.add(`${finalPath[0].c},${finalPath[0].r}->${finalPath[N - 1].c},${finalPath[N - 1].r}`);
+                }
 
-                // Generous radius ensures cars can take wide lines, apex cuts, or center lines without missing
-                this.checkpoints.push({
-                    x: cpX,
-                    y: cpY,
-                    radius: 55
-                });
+                const getBranchNeighbors = (c, r, inDir) => {
+                    const type = this.getTileType(c, r);
+                    if (!type || type.id === 0) return [];
+                    const results = [];
+                    if (type.id >= TILE_TYPES.TELEPORT_UP.id && type.id <= TILE_TYPES.TELEPORT_LEFT.id) {
+                        const other = this.getPortalPartner(c, r);
+                        if (other) {
+                            let outDir = 0;
+                            if (other.tid === TILE_TYPES.TELEPORT_UP.id) outDir = 2;
+                            else if (other.tid === TILE_TYPES.TELEPORT_RIGHT.id) outDir = 3;
+                            else if (other.tid === TILE_TYPES.TELEPORT_DOWN.id) outDir = 0;
+                            else if (other.tid === TILE_TYPES.TELEPORT_LEFT.id) outDir = 1;
+                            results.push({ c: other.c, r: other.r, dir: outDir });
+                        }
+                        return results;
+                    }
+
+                    const isCrossroad = (type.id === TILE_TYPES.CROSSROAD_H_OVER.id || type.id === TILE_TYPES.CROSSROAD_V_OVER.id);
+                    const incomingPort = inDir !== null ? (inDir + 2) % 4 : -1;
+                    const candidateDirs = isCrossroad && inDir !== null ? [inDir] : [0, 1, 2, 3];
+
+                    for (const d of candidateDirs) {
+                        if (d === incomingPort || !type.ports[d]) continue;
+                        const nc = c + dirs[d].dx;
+                        const nr = r + dirs[d].dy;
+                        if (nc < 0 || nc >= this.cols || nr < 0 || nr >= this.rows) continue;
+                        const nType = this.getTileType(nc, nr);
+                        if (!nType || nType.id === 0) continue;
+                        const nInPort = (d + 2) % 4;
+                        if (!nType.ports[nInPort]) continue;
+                        results.push({ c: nc, r: nr, dir: d });
+                    }
+                    return results;
+                };
+
+                let addedAny = true;
+                let passes = 0;
+                while (addedAny && passes < 24) {
+                    addedAny = false;
+                    passes++;
+
+                    for (let aIdx = 0; aIdx < assignedNodes.length; aIdx++) {
+                        const origin = assignedNodes[aIdx];
+                        // Do not branch backward out of Start tile other than forward direction already covered
+                        if (origin.c === startC && origin.r === startR) continue;
+
+                        const originType = this.getTileType(origin.c, origin.r);
+                        if (!originType || originType.id === 0) continue;
+
+                        for (let d = 0; d < 4; d++) {
+                            if (!originType.ports[d]) continue;
+                            const firstC = origin.c + dirs[d].dx;
+                            const firstR = origin.r + dirs[d].dy;
+                            if (firstC < 0 || firstC >= this.cols || firstR < 0 || firstR >= this.rows) continue;
+                            const firstType = this.getTileType(firstC, firstR);
+                            if (!firstType || firstType.id === 0 || !firstType.ports[(d + 2) % 4]) continue;
+
+                            const firstEdge = `${origin.c},${origin.r}->${firstC},${firstR}`;
+                            if (coveredEdges.has(firstEdge)) continue;
+
+                            // BFS from (firstC, firstR, d) to find shortest forward path to a node with progress > origin.progress
+                            const queue = [{ c: firstC, r: firstR, dir: d, path: [{ c: firstC, r: firstR }] }];
+                            const localVisited = new Set([`${firstC},${firstR},${d}`]);
+                            let mergePath = null;
+                            let targetProgress = 0;
+
+                            // Special case: first step immediately hits an assigned forward node (short 1-edge connector)
+                            const firstKey = `${firstC},${firstR}`;
+                            if (nodeProgress.has(firstKey)) {
+                                const fp = (firstC === startC && firstR === startR) ? 1.0 : nodeProgress.get(firstKey);
+                                if (fp > origin.progress + 0.0001) {
+                                    coveredEdges.add(firstEdge);
+                                    continue;
+                                }
+                            }
+
+                            while (queue.length > 0 && !mergePath) {
+                                const cur = queue.shift();
+                                const nexts = getBranchNeighbors(cur.c, cur.r, cur.dir);
+                                for (const nxt of nexts) {
+                                    const nKey = `${nxt.c},${nxt.r}`;
+                                    if (nodeProgress.has(nKey)) {
+                                        const tp = (nxt.c === startC && nxt.r === startR) ? 1.0 : nodeProgress.get(nKey);
+                                        if (tp > origin.progress + 0.0001) {
+                                            mergePath = [...cur.path, { c: nxt.c, r: nxt.r }];
+                                            targetProgress = tp;
+                                            break;
+                                        }
+                                        // Avoid looping back onto earlier backbone nodes
+                                        if (tp <= origin.progress && checkpointedTiles.has(nKey)) {
+                                            continue;
+                                        }
+                                    }
+                                    const stateKey = `${nxt.c},${nxt.r},${nxt.dir}`;
+                                    if (localVisited.has(stateKey)) continue;
+                                    // Prevent revisiting tiles already in cur.path
+                                    if (cur.path.some(p => p.c === nxt.c && p.r === nxt.r)) continue;
+                                    localVisited.add(stateKey);
+                                    queue.push({ c: nxt.c, r: nxt.r, dir: nxt.dir, path: [...cur.path, { c: nxt.c, r: nxt.r }] });
+                                }
+                            }
+
+                            if (mergePath && mergePath.length >= 2) {
+                                let prevC = origin.c, prevR = origin.r;
+                                const m = mergePath.length; // includes target node at m-1
+                                for (let k = 0; k < m; k++) {
+                                    const step = mergePath[k];
+                                    coveredEdges.add(`${prevC},${prevR}->${step.c},${step.r}`);
+                                    if (k < m - 1) {
+                                        const tKey = `${step.c},${step.r}`;
+                                        const p = origin.progress + (targetProgress - origin.progress) * ((k + 1) / m);
+                                        if (!checkpointedTiles.has(tKey)) {
+                                            checkpointedTiles.add(tKey);
+                                            nodeProgress.set(tKey, p);
+                                            assignedNodes.push({ c: step.c, r: step.r, progress: p, backboneIdx: -1 });
+                                            const pos = getCpCoords(step.c, step.r);
+                                            this.checkpoints.push({
+                                                x: pos.x,
+                                                y: pos.y,
+                                                radius: cpRadius,
+                                                progress: p,
+                                                isMain: false
+                                            });
+                                            addedAny = true;
+                                        }
+                                    }
+                                    prevC = step.c;
+                                    prevR = step.r;
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -1670,8 +1845,38 @@ class Track {
         }
     }
 
+    renderCheckpointOverlay(ctx) {
+        if (!this.checkpoints || this.checkpoints.length === 0) return;
+        ctx.save();
+        for (let i = 0; i < this.checkpoints.length; i++) {
+            const cp = this.checkpoints[i];
+            if (!cp || cp.isLine) continue;
+            ctx.beginPath();
+            ctx.arc(cp.x, cp.y, cp.radius || 55, 0, Math.PI * 2);
+            ctx.fillStyle = i === 0 ? 'rgba(255, 42, 42, 0.12)' : 'rgba(0, 255, 204, 0.08)';
+            ctx.strokeStyle = i === 0 ? 'rgba(255, 42, 42, 0.7)' : 'rgba(0, 255, 204, 0.45)';
+            ctx.lineWidth = 1.5;
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = i === 0 ? '#ff6b6b' : (cp.isMain === false ? '#38bdf8' : '#00ffcc');
+            ctx.font = 'bold 11px "IBM Plex Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            const label = cp.isMain === false ? `${Math.round((cp.progress || 0) * 100)}%` : String(i + 1);
+            ctx.fillText(label, cp.x, cp.y);
+        }
+        ctx.restore();
+    }
+
     renderCustomCheckpoints(ctx) {
-        if (this.autoCheckpoints || !this.customCheckpoints || this.customCheckpoints.length === 0) return;
+        if (this.autoCheckpoints) {
+            if (typeof window !== 'undefined' && window.showTrainCheckpoints) {
+                this.renderCheckpointOverlay(ctx);
+            }
+            return;
+        }
+        if (!this.customCheckpoints || this.customCheckpoints.length === 0) return;
         ctx.save();
         for (let i = 0; i < this.customCheckpoints.length; i++) {
             const cp = this.customCheckpoints[i];

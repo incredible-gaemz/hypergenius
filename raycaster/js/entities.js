@@ -1,5 +1,5 @@
 // entities.js
-// Entity Component System, Animation States, and A* Pathfinding AI
+// Entity AI, Line-of-Sight, Barrel Explosions, Pickups, Projectiles, and 3D Particles
 
 const EntityTypes = {
     SKULL: 9,
@@ -8,103 +8,131 @@ const EntityTypes = {
     SLIME: 12,
     MEDKIT: 20,
     AMMOBOX: 21,
-    PROJECTILE: 22
+    PROJECTILE: 22,
+    TROOPER: 35,
+    ARMOR: 38,
+    CELLS: 39,
+    CHAINGUN: 40,
+    PLASMA: 41,
+    PLAYER_PLASMA: 42,
+    EXPLOSION: 43
 };
 
-// A* Node
-class Node {
+const SPRITE_TOOL_IDS = [9, 10, 11, 12, 35, 20, 21, 38, 39, 40, 41];
+
+let particles = [];
+
+function spawnParticles(x, y, z, colorABGR, count = 10, speed = 2.5, life = 0.45) {
+    for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = (0.3 + Math.random() * 0.9) * speed;
+        particles.push({
+            x,
+            y,
+            z: z + (Math.random() - 0.5) * 0.18,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            vz: (Math.random() - 0.15) * speed * 0.7,
+            color: colorABGR,
+            size: 2 + Math.floor(Math.random() * 3),
+            life: life * (0.7 + Math.random() * 0.6),
+            maxLife: life
+        });
+    }
+}
+
+function isTilePassableForRay(tx, ty) {
+    if (tx < 0 || tx >= MAP_SIZE || ty < 0 || ty >= MAP_SIZE) return false;
+    const tile = mapGrid[ty * MAP_SIZE + tx];
+    if (tile === 0) return true;
+    if (tile === 19 && typeof getDoorOpenAmount === 'function' && getDoorOpenAmount(tx, ty) > 0.7) {
+        return true;
+    }
+    return false;
+}
+
+function isTilePassableForWalk(x, y) {
+    const tx = Math.floor(x), ty = Math.floor(y);
+    return isTilePassableForRay(tx, ty);
+}
+
+function hasLineOfSight(x0, y0, x1, y1) {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 0.1) return true;
+    const steps = Math.ceil(dist * 4);
+    const sx = dx / steps;
+    const sy = dy / steps;
+    for (let i = 1; i < steps; i++) {
+        if (!isTilePassableForWalk(x0 + sx * i, y0 + sy * i)) return false;
+    }
+    return true;
+}
+
+class PathNode {
     constructor(x, y, g, h, parent = null) {
         this.x = x;
         this.y = y;
-        this.g = g; // Cost from start
-        this.h = h; // Heuristic cost to end
-        this.f = g + h; // Total cost
+        this.g = g;
+        this.h = h;
+        this.f = g + h;
         this.parent = parent;
     }
 }
 
-// A* Pathfinding
 function findPath(startX, startY, endX, endY) {
-    const startNode = new Node(Math.floor(startX), Math.floor(startY), 0, 0);
-    const endNode = new Node(Math.floor(endX), Math.floor(endY), 0, 0);
-    
-    // Quick exit if player is out of bounds or in a wall
-    if (endNode.x < 0 || endNode.x >= MAP_SIZE || endNode.y < 0 || endNode.y >= MAP_SIZE) return [];
-    if (mapGrid[endNode.y * MAP_SIZE + endNode.x] !== 0) return [];
+    const sx = Math.floor(startX), sy = Math.floor(startY);
+    const ex = Math.floor(endX), ey = Math.floor(endY);
+    if (!isTilePassableForRay(ex, ey)) return [];
 
-    let openList = [startNode];
-    let closedList = new Set();
-
-    // Limit iterations to prevent freezing if map is complex
+    const startNode = new PathNode(sx, sy, 0, Math.abs(sx - ex) + Math.abs(sy - ey));
+    const openList = [startNode];
+    const closedList = new Set();
     let iterations = 0;
-    const MAX_ITERATIONS = 200;
+    const MAX_ITERATIONS = 180;
+
+    const dirs = [
+        [0, -1], [0, 1], [-1, 0], [1, 0],
+        [-1, -1], [1, -1], [-1, 1], [1, 1]
+    ];
 
     while (openList.length > 0 && iterations < MAX_ITERATIONS) {
         iterations++;
-        
-        // Get node with lowest f cost
-        let currentIndex = 0;
+        let bestIdx = 0;
         for (let i = 1; i < openList.length; i++) {
-            if (openList[i].f < openList[currentIndex].f) {
-                currentIndex = i;
-            }
+            if (openList[i].f < openList[bestIdx].f) bestIdx = i;
         }
-        
-        let currentNode = openList[currentIndex];
-        
-        // Reached target
-        if (currentNode.x === endNode.x && currentNode.y === endNode.y) {
-            let path = [];
-            let current = currentNode;
-            while (current !== null) {
-                path.push({ x: current.x + 0.5, y: current.y + 0.5 }); // Center of tile
-                current = current.parent;
+        const cur = openList[bestIdx];
+        if (cur.x === ex && cur.y === ey) {
+            const path = [];
+            let node = cur;
+            while (node) {
+                path.push({ x: node.x + 0.5, y: node.y + 0.5 });
+                node = node.parent;
             }
             return path.reverse();
         }
-        
-        openList.splice(currentIndex, 1);
-        closedList.add(`${currentNode.x},${currentNode.y}`);
-        
-        // Generate children
-        const neighbors = [
-            { x: 0, y: -1 }, { x: 0, y: 1 },
-            { x: -1, y: 0 }, { x: 1, y: 0 },
-            // Diagonals
-            { x: -1, y: -1 }, { x: 1, y: -1 },
-            { x: -1, y: 1 }, { x: 1, y: 1 }
-        ];
-        
-        for (let neighbor of neighbors) {
-            let nodeX = currentNode.x + neighbor.x;
-            let nodeY = currentNode.y + neighbor.y;
-            
-            // Bounds check
-            if (nodeX < 0 || nodeX >= MAP_SIZE || nodeY < 0 || nodeY >= MAP_SIZE) continue;
-            
-            // Wall check
-            if (mapGrid[nodeY * MAP_SIZE + nodeX] !== 0) continue;
-            
-            // Prevent corner cutting
-            if (Math.abs(neighbor.x) === 1 && Math.abs(neighbor.y) === 1) {
-                if (mapGrid[currentNode.y * MAP_SIZE + nodeX] !== 0 || mapGrid[nodeY * MAP_SIZE + currentNode.x] !== 0) continue;
+        openList.splice(bestIdx, 1);
+        closedList.add(`${cur.x},${cur.y}`);
+
+        for (const [ox, oy] of dirs) {
+            const nx = cur.x + ox, ny = cur.y + oy;
+            if (!isTilePassableForRay(nx, ny)) continue;
+            if (Math.abs(ox) === 1 && Math.abs(oy) === 1) {
+                if (!isTilePassableForRay(nx, cur.y) || !isTilePassableForRay(cur.x, ny)) continue;
             }
-            
-            if (closedList.has(`${nodeX},${nodeY}`)) continue;
-            
-            let gCost = currentNode.g + (Math.abs(neighbor.x) === 1 && Math.abs(neighbor.y) === 1 ? 1.414 : 1);
-            let hCost = Math.abs(nodeX - endNode.x) + Math.abs(nodeY - endNode.y); // Manhattan distance
-            
-            let childNode = new Node(nodeX, nodeY, gCost, hCost, currentNode);
-            
-            let inOpenList = openList.find(n => n.x === childNode.x && n.y === childNode.y);
-            if (inOpenList && gCost >= inOpenList.g) continue;
-            
-            openList.push(childNode);
+            const key = `${nx},${ny}`;
+            if (closedList.has(key)) continue;
+
+            const g = cur.g + (ox !== 0 && oy !== 0 ? 1.414 : 1);
+            const h = Math.abs(nx - ex) + Math.abs(ny - ey);
+            const existing = openList.find(n => n.x === nx && n.y === ny);
+            if (existing && g >= existing.g) continue;
+            openList.push(new PathNode(nx, ny, g, h, cur));
         }
     }
-    
-    return []; // No path found
+    return [];
 }
 
 class Entity {
@@ -113,34 +141,59 @@ class Entity {
         this.y = y;
         this.type = type;
         this.state = 'idle'; // idle, chase, dead
-        this.animTimer = 0;
+        this.animTimer = Math.random() * 0.5;
         this.path = [];
         this.pathRecalcTimer = 0;
-        
-        // Stats based on type
-        switch(type) {
+        this.hitFlashTimer = 0;
+        this.vx = 0;
+        this.vy = 0;
+        this.attackTimer = 0.6 + Math.random() * 0.6;
+        this.exploded = false;
+        this.isStatic = false;
+        this.isItem = false;
+        this.isProjectile = false;
+        this.isExplosion = false;
+        this.scoreValue = 0;
+        this.bobPhase = Math.random() * Math.PI * 2;
+
+        switch (type) {
             case EntityTypes.SKULL:
-                this.health = 2;
-                this.speed = 1.5;
-                this.isStatic = false;
+                this.health = 3;
+                this.maxHealth = 3;
+                this.speed = 2.0;
+                this.scoreValue = 100;
                 break;
             case EntityTypes.EYE:
-                this.health = 1;
-                this.speed = 2.5;
-                this.isStatic = false;
+                this.health = 4;
+                this.maxHealth = 4;
+                this.speed = 2.2;
+                this.scoreValue = 150;
                 break;
             case EntityTypes.SLIME:
+                this.health = 5;
+                this.maxHealth = 5;
+                this.speed = 1.25;
+                this.scoreValue = 120;
+                break;
+            case EntityTypes.TROOPER:
                 this.health = 4;
-                this.speed = 0.8;
-                this.isStatic = false;
+                this.maxHealth = 4;
+                this.speed = 1.65;
+                this.scoreValue = 200;
                 break;
             case EntityTypes.BARREL:
                 this.health = 1;
+                this.maxHealth = 1;
                 this.speed = 0;
                 this.isStatic = true;
+                this.scoreValue = 50;
                 break;
             case EntityTypes.MEDKIT:
             case EntityTypes.AMMOBOX:
+            case EntityTypes.ARMOR:
+            case EntityTypes.CELLS:
+            case EntityTypes.CHAINGUN:
+            case EntityTypes.PLASMA:
                 this.health = 1;
                 this.speed = 0;
                 this.isStatic = true;
@@ -148,11 +201,25 @@ class Entity {
                 break;
             case EntityTypes.PROJECTILE:
                 this.health = 1;
-                this.speed = 8.0;
-                this.isStatic = false;
+                this.speed = 7.8;
                 this.isProjectile = true;
                 this.dirX = 0;
                 this.dirY = 0;
+                break;
+            case EntityTypes.PLAYER_PLASMA:
+                this.health = 1;
+                this.speed = 14.0;
+                this.isProjectile = true;
+                this.fromPlayer = true;
+                this.dirX = 0;
+                this.dirY = 0;
+                break;
+            case EntityTypes.EXPLOSION:
+                this.health = 1;
+                this.speed = 0;
+                this.isStatic = true;
+                this.isExplosion = true;
+                this.animTimer = 0;
                 break;
             default:
                 this.health = 1;
@@ -161,14 +228,37 @@ class Entity {
         }
     }
 
-    damage(amount) {
+    damage(amount, knockX = 0, knockY = 0) {
         if (this.state === 'dead') return;
         this.health -= amount;
+        this.hitFlashTimer = 0.12;
+        this.vx += knockX;
+        this.vy += knockY;
+
+        if (this.type === EntityTypes.BARREL) {
+            this.state = 'dead';
+            explodeBarrel(this);
+            return;
+        }
+
+        // Blood / slime hit particles
+        const bloodCol = this.type === EntityTypes.SLIME ? 0xFFF0A028 : 0xFF1A1AE0;
+        spawnParticles(this.x, this.y, 0.1, bloodCol, 7, 2.2, 0.35);
+
         if (this.health <= 0) {
             this.state = 'dead';
             this.animTimer = 0;
+            if (!this.isStatic && !this.isProjectile && !this.isItem) {
+                if (typeof playKillSFX === 'function') playKillSFX();
+                if (typeof registerKill === 'function') registerKill(this.scoreValue);
+                spawnParticles(this.x, this.y, 0.0, bloodCol, 14, 3.0, 0.5);
+
+                // Cyber Troopers drop ammo on death
+                if (this.type === EntityTypes.TROOPER) {
+                    entities.push(new Entity(this.x, this.y, Math.random() < 0.65 ? EntityTypes.AMMOBOX : EntityTypes.CELLS));
+                }
+            }
         } else {
-            // Wake up if shot from afar
             if (this.state === 'idle' && !this.isStatic) {
                 this.state = 'chase';
             }
@@ -177,195 +267,260 @@ class Entity {
 
     update(dt) {
         this.animTimer += dt;
-        
+        if (this.hitFlashTimer > 0) this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+
+        if (this.isExplosion) {
+            if (this.animTimer > 0.38) this.state = 'dead';
+            return;
+        }
+
         if (this.state === 'dead' || this.isStatic) return;
 
-        const distToPlayerSq = (player.x - this.x)*(player.x - this.x) + (player.y - this.y)*(player.y - this.y);
+        // Apply knockback velocity with damping
+        if (Math.abs(this.vx) > 0.01 || Math.abs(this.vy) > 0.01) {
+            const nx = this.x + this.vx * dt;
+            const ny = this.y + this.vy * dt;
+            if (isTilePassableForWalk(nx, this.y)) this.x = nx;
+            if (isTilePassableForWalk(this.x, ny)) this.y = ny;
+            const decay = Math.exp(-8 * dt);
+            this.vx *= decay;
+            this.vy *= decay;
+        }
+
+        const dxP = player.x - this.x;
+        const dyP = player.y - this.y;
+        const distToPlayerSq = dxP * dxP + dyP * dyP;
 
         if (this.state === 'idle') {
-            // Wake up if player gets close (within 10 blocks)
-            if (distToPlayerSq < 100) {
+            if (distToPlayerSq < 110 && hasLineOfSight(this.x, this.y, player.x, player.y)) {
                 this.state = 'chase';
             }
         } else if (this.state === 'chase') {
-            // Stop chasing if too far
-            if (distToPlayerSq > 400) {
+            if (distToPlayerSq > 450) {
                 this.state = 'idle';
                 this.path = [];
                 return;
             }
 
-            // Recalculate A* path periodically
             this.pathRecalcTimer -= dt;
             if (this.pathRecalcTimer <= 0) {
                 this.path = findPath(this.x, this.y, player.x, player.y);
-                this.pathRecalcTimer = 0.5; // Recalc every 0.5s
+                this.pathRecalcTimer = 0.45;
             }
 
-            // Move along path
-            if (this.path && this.path.length > 1) {
-                // path[0] is usually current block, path[1] is next block
-                let target = this.path[1];
-                
-                // If we're very close to the next node, target the one after it
-                const distToTargetSq = (target.x - this.x)*(target.x - this.x) + (target.y - this.y)*(target.y - this.y);
-                if (distToTargetSq < 0.1 && this.path.length > 2) {
-                    target = this.path[2];
+            const keepRange = (this.type === EntityTypes.EYE || this.type === EntityTypes.TROOPER) ? 5.5 : 0.65;
+            if (distToPlayerSq > keepRange * keepRange) {
+                let target = null;
+                if (this.path && this.path.length > 1) {
+                    target = this.path[1];
+                    const dSq = (target.x - this.x) ** 2 + (target.y - this.y) ** 2;
+                    if (dSq < 0.08 && this.path.length > 2) target = this.path[2];
+                } else if (hasLineOfSight(this.x, this.y, player.x, player.y)) {
+                    target = { x: player.x, y: player.y };
                 }
 
-                const dx = target.x - this.x;
-                const dy = target.y - this.y;
-                const dist = Math.sqrt(dx*dx + dy*dy);
-                
-                if (dist > 0) {
-                    const moveX = (dx / dist) * this.speed * dt;
-                    const moveY = (dy / dist) * this.speed * dt;
-                    
-                    // Collision check (sliding)
-                    const padding = 0.3;
-                    if (getTile(this.x + moveX + (moveX > 0 ? padding : -padding), this.y) === 0) {
-                        this.x += moveX;
-                    }
-                    if (getTile(this.x, this.y + moveY + (moveY > 0 ? padding : -padding)) === 0) {
-                        this.y += moveY;
+                if (target) {
+                    const dx = target.x - this.x;
+                    const dy = target.y - this.y;
+                    const dist = Math.hypot(dx, dy);
+                    if (dist > 0.01) {
+                        const moveX = (dx / dist) * this.speed * dt;
+                        const moveY = (dy / dist) * this.speed * dt;
+                        const pad = 0.28;
+                        if (isTilePassableForWalk(this.x + moveX + (moveX > 0 ? pad : -pad), this.y)) this.x += moveX;
+                        if (isTilePassableForWalk(this.x, this.y + moveY + (moveY > 0 ? pad : -pad))) this.y += moveY;
                     }
                 }
-            } else if (distToPlayerSq < 4) {
-                 // Close enough to attack or just slide towards player
-                 const dx = player.x - this.x;
-                 const dy = player.y - this.y;
-                 const dist = Math.sqrt(dx*dx + dy*dy);
-                 if (dist > 0.5) {
-                    const moveX = (dx / dist) * this.speed * dt;
-                    const moveY = (dy / dist) * this.speed * dt;
-                    const padding = 0.3;
-                    if (getTile(this.x + moveX + (moveX > 0 ? padding : -padding), this.y) === 0) this.x += moveX;
-                    if (getTile(this.x, this.y + moveY + (moveY > 0 ? padding : -padding)) === 0) this.y += moveY;
-                 }
             }
-            
-            // Ranged Attack Logic for EYE
-            if (this.type === EntityTypes.EYE && distToPlayerSq < 64 && distToPlayerSq > 4) {
-                if (!this.attackTimer) this.attackTimer = 0;
+
+            // Ranged attacks for EYE (Fireball) and TROOPER (Fast bolt) when LOS is clear
+            if ((this.type === EntityTypes.EYE || this.type === EntityTypes.TROOPER) && distToPlayerSq < 130 && distToPlayerSq > 1.8) {
                 this.attackTimer -= dt;
-                
-                // Shoot projectile every 2 seconds if in line of sight (simplified to just distance check)
-                if (this.attackTimer <= 0) {
-                    let proj = new Entity(this.x, this.y, EntityTypes.PROJECTILE);
-                    const dx = player.x - this.x;
-                    const dy = player.y - this.y;
-                    const dist = Math.sqrt(dx*dx + dy*dy);
-                    proj.dirX = dx / dist;
-                    proj.dirY = dy / dist;
+                if (this.attackTimer <= 0 && hasLineOfSight(this.x, this.y, player.x, player.y)) {
+                    const proj = new Entity(this.x, this.y, EntityTypes.PROJECTILE);
+                    const dist = Math.sqrt(distToPlayerSq);
+                    proj.dirX = dxP / dist;
+                    proj.dirY = dyP / dist;
+                    proj.speed = this.type === EntityTypes.TROOPER ? 10.5 : 7.5;
                     entities.push(proj);
-                    this.attackTimer = 2.0;
+                    this.attackTimer = this.type === EntityTypes.TROOPER ? 1.55 : 2.1;
                 }
             }
         }
     }
-    
-    // Get current texture frame based on state and type
+
     getTextureId() {
-        if (this.type === EntityTypes.BARREL) {
-            return this.state === 'dead' ? 10 : 10; // Assuming barrel explodes and vanishes in engine
-        }
-        
-        let baseTex = this.type; 
-        // We map textures:
-        // 9 = Skull, 10 = Barrel, 11 = Eye, 12 = Slime
-        // We will generate frames dynamically in textures.js
-        // e.g. Skull: 9 (idle 1), 13 (idle 2), 14 (dead)
-        // Eye: 11 (idle 1), 15 (idle 2), 16 (dead)
-        // Slime: 12 (idle 1), 17 (idle 2), 18 (dead)
-        
+        if (this.type === EntityTypes.BARREL) return 10;
+        if (this.type === EntityTypes.EXPLOSION) return 43;
+
         let frameOffset = 0;
-        
         if (this.state === 'dead') {
-            // Death frame
-            frameOffset = 2; // Offset for dead frame
-        } else {
-            // Walking animation toggles every 0.3s
-            if (this.state === 'chase' || this.type === EntityTypes.EYE) {
-                if (Math.floor(this.animTimer / 0.3) % 2 === 1) {
-                    frameOffset = 1; // Walk frame
-                }
-            }
+            frameOffset = 2;
+        } else if (this.state === 'chase' || this.type === EntityTypes.EYE) {
+            if (Math.floor(this.animTimer / 0.26) % 2 === 1) frameOffset = 1;
         }
-        
-        // Calculate exact texture ID (This requires textures.js to be setup predictably)
-        if (this.type === EntityTypes.SKULL) {
-            if (frameOffset === 0) return 9;
-            if (frameOffset === 1) return 13;
-            if (frameOffset === 2) return 14;
-        } else if (this.type === EntityTypes.EYE) {
-            if (frameOffset === 0) return 11;
-            if (frameOffset === 1) return 15;
-            if (frameOffset === 2) return 16;
-        } else if (this.type === EntityTypes.SLIME) {
-            if (frameOffset === 0) return 12;
-            if (frameOffset === 1) return 17;
-            if (frameOffset === 2) return 18;
-        }
-        
-        return baseTex;
+
+        if (this.type === EntityTypes.SKULL) return frameOffset === 0 ? 9 : frameOffset === 1 ? 13 : 14;
+        if (this.type === EntityTypes.EYE) return frameOffset === 0 ? 11 : frameOffset === 1 ? 15 : 16;
+        if (this.type === EntityTypes.SLIME) return frameOffset === 0 ? 12 : frameOffset === 1 ? 17 : 18;
+        if (this.type === EntityTypes.TROOPER) return frameOffset === 0 ? 35 : frameOffset === 1 ? 36 : 37;
+        return this.type;
     }
 }
 
-// Global update function for all entities
+function explodeBarrel(barrel) {
+    if (barrel.exploded) return;
+    barrel.exploded = true;
+
+    const ex = barrel.x, ey = barrel.y;
+    if (typeof playExplosionSFX === 'function') playExplosionSFX();
+    if (typeof triggerScreenShake === 'function') triggerScreenShake(0.32, 12);
+    if (typeof registerKill === 'function') registerKill(barrel.scoreValue);
+
+    entities.push(new Entity(ex, ey, EntityTypes.EXPLOSION));
+    spawnParticles(ex, ey, 0.05, 0xFF1A98FF, 18, 4.5, 0.55);
+    spawnParticles(ex, ey, -0.05, 0xFF28EE60, 12, 3.6, 0.5);
+
+    const blastRadius = 3.2;
+    for (let i = 0; i < entities.length; i++) {
+        const other = entities[i];
+        if (other === barrel || other.state === 'dead' || other.isItem || other.isProjectile || other.isExplosion) continue;
+        const dx = other.x - ex;
+        const dy = other.y - ey;
+        const dist = Math.hypot(dx, dy);
+        if (dist < blastRadius) {
+            const falloff = 1 - dist / blastRadius;
+            const dmg = Math.max(1, Math.round(6 * falloff));
+            const nx = dist > 0.05 ? (dx / dist) * 5 * falloff : 0;
+            const ny = dist > 0.05 ? (dy / dist) * 5 * falloff : 0;
+            other.damage(dmg, nx, ny);
+        }
+    }
+
+    const pDist = Math.hypot(player.x - ex, player.y - ey);
+    if (pDist < blastRadius && typeof damagePlayer === 'function') {
+        const falloff = 1 - pDist / blastRadius;
+        damagePlayer(Math.max(8, Math.round(36 * falloff)));
+    }
+}
+
 function updateEntities(dt) {
+    // Update particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= dt;
+        if (p.life <= 0) {
+            particles.splice(i, 1);
+            continue;
+        }
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.z += p.vz * dt;
+        p.vz -= 2.4 * dt; // Gravity
+        if (p.z < -0.45) {
+            p.z = -0.45;
+            p.vz *= -0.35;
+        }
+    }
+
     for (let i = entities.length - 1; i >= 0; i--) {
         const entity = entities[i];
         entity.update(dt);
-        
-        const distToPlayerSq = (player.x - entity.x)*(player.x - entity.x) + (player.y - entity.y)*(player.y - entity.y);
-        
-        // Item Pickup Logic
-        if (entity.isItem && entity.state !== 'dead' && distToPlayerSq < 0.5) {
+
+        const dxP = player.x - entity.x;
+        const dyP = player.y - entity.y;
+        const distToPlayerSq = dxP * dxP + dyP * dyP;
+
+        // Pickup items
+        if (entity.isItem && entity.state !== 'dead' && distToPlayerSq < 0.65) {
+            let picked = false;
             if (entity.type === EntityTypes.MEDKIT && player.health < player.maxHealth) {
                 player.health = Math.min(player.maxHealth, player.health + 25);
+                picked = true;
+            } else if (entity.type === EntityTypes.AMMOBOX && (player.ammo < player.maxAmmo || player.bullets < player.maxBullets)) {
+                player.ammo = Math.min(player.maxAmmo, player.ammo + 12);
+                player.bullets = Math.min(player.maxBullets, player.bullets + 30);
+                picked = true;
+            } else if (entity.type === EntityTypes.ARMOR && player.armor < player.maxArmor) {
+                player.armor = Math.min(player.maxArmor, player.armor + 50);
+                picked = true;
+            } else if (entity.type === EntityTypes.CELLS && player.cells < player.maxCells) {
+                player.cells = Math.min(player.maxCells, player.cells + 40);
+                picked = true;
+            } else if (entity.type === EntityTypes.CHAINGUN) {
+                player.unlockedWeapons[4] = true;
+                player.bullets = Math.min(player.maxBullets, player.bullets + 50);
+                player.currentWeapon = 4;
+                if (typeof initWeapon === 'function') initWeapon();
+                picked = true;
+            } else if (entity.type === EntityTypes.PLASMA) {
+                player.unlockedWeapons[5] = true;
+                player.cells = Math.min(player.maxCells, player.cells + 40);
+                player.currentWeapon = 5;
+                if (typeof initWeapon === 'function') initWeapon();
+                picked = true;
+            }
+
+            if (picked) {
                 entity.state = 'dead';
                 if (typeof playPickupSFX === 'function') playPickupSFX();
-                if (typeof updateHUD === 'function') updateHUD();
-            } else if (entity.type === EntityTypes.AMMOBOX && player.ammo < player.maxAmmo) {
-                player.ammo = Math.min(player.maxAmmo, player.ammo + 20);
-                entity.state = 'dead';
-                if (typeof playPickupSFX === 'function') playPickupSFX();
+                if (typeof triggerPickupFlash === 'function') triggerPickupFlash();
                 if (typeof updateHUD === 'function') updateHUD();
             }
         }
-        
-        // Enemy Melee Attack Logic
-        if (!entity.isStatic && entity.state === 'chase' && distToPlayerSq < 0.6) {
-            if (!entity.attackTimer) entity.attackTimer = 0;
+
+        // Melee enemy damage
+        if (!entity.isStatic && !entity.isProjectile && entity.state === 'chase' && distToPlayerSq < 0.7) {
             entity.attackTimer -= dt;
             if (entity.attackTimer <= 0) {
-                if (typeof damagePlayer === 'function') damagePlayer(10);
-                entity.attackTimer = 1.0; // Attack cooldown
+                if (typeof damagePlayer === 'function') {
+                    damagePlayer(entity.type === EntityTypes.SLIME ? 12 : 9);
+                }
+                entity.attackTimer = 0.9;
             }
         }
-        
-        // Projectile Logic
+
+        // Projectiles
         if (entity.isProjectile && entity.state !== 'dead') {
             entity.x += entity.dirX * entity.speed * dt;
             entity.y += entity.dirY * entity.speed * dt;
-            
-            // Check wall collision
-            if (getTile(entity.x, entity.y) !== 0) {
+
+            if (!isTilePassableForWalk(entity.x, entity.y)) {
                 entity.state = 'dead';
-            }
-            
-            // Check player collision
-            if (distToPlayerSq < 0.5) {
-                if (typeof damagePlayer === 'function') damagePlayer(15);
+                spawnParticles(
+                    entity.x - entity.dirX * 0.08,
+                    entity.y - entity.dirY * 0.08,
+                    0,
+                    entity.fromPlayer ? 0xFFFFEE40 : 0xFF2090FF,
+                    7,
+                    2.6,
+                    0.3
+                );
+            } else if (entity.fromPlayer) {
+                // Check hit against monsters or barrels
+                for (let j = 0; j < entities.length; j++) {
+                    const target = entities[j];
+                    if (target === entity || target.state === 'dead' || target.isItem || target.isProjectile || target.isExplosion) continue;
+                    const d2 = (target.x - entity.x) ** 2 + (target.y - entity.y) ** 2;
+                    if (d2 < 0.35) {
+                        target.damage(2, entity.dirX * 2.5, entity.dirY * 2.5);
+                        if (typeof playHitSFX === 'function') playHitSFX();
+                        if (typeof triggerHitmarker === 'function') triggerHitmarker(target.state === 'dead');
+                        entity.state = 'dead';
+                        break;
+                    }
+                }
+            } else if (distToPlayerSq < 0.45) {
+                if (typeof damagePlayer === 'function') damagePlayer(14);
                 entity.state = 'dead';
             }
         }
-        
-        // Remove dead entities after 5 seconds to clean up (instantly for items/projectiles)
+
+        // Cleanup dead items/projectiles/explosions immediately; keep dead monsters for 7s
         if (entity.state === 'dead') {
-            if (entity.isItem || entity.isProjectile) {
+            if (entity.isItem || entity.isProjectile || entity.isExplosion || entity.type === EntityTypes.BARREL) {
                 entities.splice(i, 1);
-            } else if (entity.animTimer > 5) {
+            } else if (entity.animTimer > 7) {
                 entities.splice(i, 1);
             }
         }

@@ -32,13 +32,13 @@
                     <input type="checkbox" id="menu-ghost" class="ui-toggle" checked>
                 </div>
 
-                <div class="ctrl-row" style="margin-bottom: 10px; padding: 0 10px;">
-                    <label style="font-size: 10px; color: #888;">MUSIC VOLUME</label>
-                    <input type="range" id="menu-volume" min="0" max="1" step="0.01" value="0.5" style="width: 100px;">
+                <div class="ctrl-row" style="margin-bottom: 6px; padding: 0 4px;">
+                    <label style="font-size: 10px; color: #9499a6;">MUSIC VOLUME</label>
+                    <input type="range" id="menu-volume" min="0" max="1" step="0.01" value="0.5">
                 </div>
             </div>
 
-            <div class="menu-hint">WASD / Arrows to drive — R to restart</div>
+            <div class="menu-hint">WASD / ARROWS TO DRIVE  |  R TO RESTART</div>
         </div>
     </div>
 
@@ -53,30 +53,30 @@
             </div>
             <button class="btn-back">MENU</button>
         </div>
-        <div class="hud-settings" style="pointer-events: auto; position: absolute; top: 60px; right: 20px; background: rgba(0,0,0,0.8); padding: 15px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); width: 220px;">
-            <div class="toolbar-title" style="margin-bottom: 10px; font-size: 12px; color: #888;">CAR SETTINGS</div>
-            <div class="ctrl-row" style="margin-bottom: 5px;">
-                <label style="font-size: 10px;">MAX SPEED</label><span id="hud-max-spd-val" style="font-size: 10px;">380</span>
+        <div class="hud-settings">
+            <div class="toolbar-title hud-panel-title">CAR SETTINGS</div>
+            <div class="ctrl-row">
+                <label>MAX SPEED</label><span id="hud-max-spd-val">380</span>
                 <input type="range" id="hud-max-speed" min="200" max="600" value="380" step="10">
             </div>
-            <div class="ctrl-row" style="margin-bottom: 5px;">
-                <label style="font-size: 10px;">TURN SPD</label><span id="hud-turn-spd-val" style="font-size: 10px;">4.0</span>
+            <div class="ctrl-row">
+                <label>TURN SPD</label><span id="hud-turn-spd-val">4.0</span>
                 <input type="range" id="hud-turn-speed" min="1.0" max="6.0" value="4.0" step="0.1">
             </div>
-            <div class="ctrl-row" style="margin-bottom: 5px;">
-                <label style="font-size: 10px;">ACCEL</label><span id="hud-accel-val" style="font-size: 10px;">420</span>
+            <div class="ctrl-row">
+                <label>ACCEL</label><span id="hud-accel-val">420</span>
                 <input type="range" id="hud-accel" min="200" max="800" value="420" step="10">
             </div>
-            <div class="ctrl-row" style="margin-bottom: 5px; margin-top: 10px;">
-                <label style="font-size: 10px;">DRIFTING</label>
+            <div class="ctrl-row" style="margin-top: 4px;">
+                <label>DRIFTING</label>
                 <input type="checkbox" id="hud-drift" class="ui-toggle">
             </div>
-            <div class="ctrl-row" style="margin-bottom: 5px;">
-                <label style="font-size: 10px;">GHOST CAR</label>
+            <div class="ctrl-row">
+                <label>GHOST CAR</label>
                 <input type="checkbox" id="hud-ghost" class="ui-toggle" checked>
             </div>
         </div>
-        <div class="hint-bar">Press R to restart • G to toggle Ghost</div>
+        <div class="hint-bar">R: RESTART  |  G: TOGGLE GHOST</div>
     </div>
 
     <!-- ==================== EDITOR ==================== -->
@@ -90,9 +90,9 @@
         <div class="editor-toolbar" style="pointer-events: auto;">
             <div class="toolbar-title">TOOLS</div>
             <div class="editor-tool-group" style="display: flex; gap: 4px; margin-bottom: 8px;">
-                <button id="tool-btn-place" class="tool-btn active" title="Place / Draw Track">✏️ PLACE</button>
-                <button id="tool-btn-select" class="tool-btn" title="Select & Edit Attributes">🎛️ EDIT</button>
-                <button id="tool-btn-checkpoint" class="tool-btn" title="Draw Manual Checkpoint Lines">🏁 GATE</button>
+                <button id="tool-btn-place" class="tool-btn active" title="Place / Draw Track">PLACE</button>
+                <button id="tool-btn-select" class="tool-btn" title="Select & Edit Attributes">EDIT</button>
+                <button id="tool-btn-checkpoint" class="tool-btn" title="Draw Manual Checkpoint Lines">GATE</button>
             </div>
 
             <div class="ctrl-row" style="margin-bottom: 6px; padding: 2px 0;">
@@ -144,10 +144,10 @@
             </div>
 
             <div class="editor-hint">
-                <p>L-CLICK → PLACE / EDIT</p>
-                <p>R-CLICK TRACK → ERASE</p>
-                <p>R-CLICK EMPTY → PAN</p>
-                <p>SHIFT → ROTATE TILE</p>
+                <p>L-CLICK: PLACE / EDIT</p>
+                <p>R-CLICK TRACK: ERASE</p>
+                <p>R-CLICK EMPTY: PAN</p>
+                <p>SHIFT: ROTATE TILE</p>
             </div>
         </div>
     </div>
@@ -163,23 +163,23 @@
                 <div class="stat-box">TIME <span id="gen-timer">0/15</span></div>
             </div>
             <div style="display: flex; gap: 6px;">
-                <button id="btn-clear-chart-top" class="ctrl-btn" style="padding: 6px 12px; font-size: 11px;">🗑️ CLEAR GRAPH</button>
-                <button id="btn-toggle-chart" class="ctrl-btn" style="padding: 6px 12px; font-size: 11px;">📈 CHART: ON</button>
+                <button id="btn-clear-chart-top" class="ctrl-btn" style="padding: 6px 12px; font-size: 11px;">CLEAR GRAPH</button>
+                <button id="btn-toggle-chart" class="ctrl-btn" style="padding: 6px 12px; font-size: 11px;">CHART: ON</button>
                 <button class="btn-back">MENU</button>
             </div>
         </div>
 
-        <div id="train-chart-container" style="position: absolute; bottom: 20px; left: 20px; background: rgba(10, 14, 24, 0.92); border: 1px solid rgba(0, 255, 204, 0.3); border-radius: 6px; padding: 10px; pointer-events: auto; z-index: 10; box-shadow: 0 4px 20px rgba(0,0,0,0.6);">
+        <div id="train-chart-container">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; gap: 10px;">
-                <span style="font-size: 11px; font-weight: bold; color: #fff; letter-spacing: 0.5px;">TRAINING TELEMETRY</span>
-                <div style="display: flex; gap: 8px; align-items: center; font-size: 9px; font-weight: bold;">
-                    <span style="color: #22c55e;">● TOP FIT</span>
-                    <span style="color: #38bdf8;">● AVG FIT</span>
-                    <span style="color: #eab308;">● LAP DROP</span>
-                    <button id="btn-clear-chart" class="ctrl-btn danger" style="padding: 2px 7px; font-size: 9px; border-radius: 3px; line-height: 1.2;">CLEAR</button>
+                <span style="font-size: 10px; font-weight: 600; color: #e2e8f0; letter-spacing: 0.8px;">TELEMETRY</span>
+                <div style="display: flex; gap: 10px; align-items: center; font-size: 9px; font-weight: 600;">
+                    <span class="legend-item"><i class="legend-dot" style="background: #22c55e;"></i>TOP FIT</span>
+                    <span class="legend-item"><i class="legend-dot" style="background: #38bdf8;"></i>AVG FIT</span>
+                    <span class="legend-item"><i class="legend-dot" style="background: #eab308;"></i>LAP DROP</span>
+                    <button id="btn-clear-chart" class="ctrl-btn danger" style="padding: 2px 7px; font-size: 9px; border-radius: 2px; line-height: 1.2;">CLEAR</button>
                 </div>
             </div>
-            <canvas id="train-fitness-chart" width="320" height="130" style="display: block; background: rgba(0,0,0,0.4); border-radius: 4px;"></canvas>
+            <canvas id="train-fitness-chart" width="320" height="130" style="display: block; background: rgba(0,0,0,0.4); border-radius: 2px;"></canvas>
         </div>
 
         <div class="train-panel">
@@ -262,6 +262,31 @@
                 </div>
 
                 <div class="ctrl-group">
+                    <div class="train-subheading">CHECKPOINTS</div>
+                    <div class="ctrl-row">
+                        <label>SHOW CHECKPOINTS</label>
+                        <input type="checkbox" id="train-show-checkpoints" class="ui-toggle">
+                    </div>
+                    <div class="ctrl-row">
+                        <label>AUTO CHECKPOINTS</label>
+                        <input type="checkbox" id="train-auto-checkpoints" class="ui-toggle" checked>
+                    </div>
+                    <div class="ctrl-row">
+                        <label>CP RADIUS</label><span id="train-cp-radius-val">55px</span>
+                        <input type="range" id="train-cp-radius" min="25" max="90" value="55" step="5">
+                    </div>
+                    <div class="ctrl-row">
+                        <label>LOOKAHEAD</label><span id="train-cp-lookahead-val">2</span>
+                        <input type="range" id="train-cp-lookahead" min="1" max="4" value="2" step="1">
+                    </div>
+                    <div class="ctrl-buttons" style="margin-top: 4px;">
+                        <button id="btn-train-edit-gates" class="ctrl-btn">DRAW GATES</button>
+                        <button id="btn-train-undo-gate" class="ctrl-btn">UNDO</button>
+                        <button id="btn-train-clear-gates" class="ctrl-btn danger">CLEAR</button>
+                    </div>
+                </div>
+
+                <div class="ctrl-group">
                     <div class="train-subheading">POINTS & REWARDS</div>
                     <div class="ctrl-row">
                         <label>CHECKPOINT PTS <span class="help-icon" data-tooltip="Points awarded each time a car reaches the next sequential checkpoint.">?</span></label><span id="reward-cp-val">10 pts</span>
@@ -313,12 +338,12 @@
     </div>
 
     <!-- ==================== GARAGE ==================== -->
-    <div id="garage-screen" class="ui-layer" style="display: none; background: rgba(0,0,0,0.9); pointer-events: auto;">
+    <div id="garage-screen" class="ui-layer" style="display: none; background: rgba(5,5,8,0.92); pointer-events: auto;">
         <div class="menu-box" style="margin-top: auto; margin-bottom: auto; width: 400px; text-align: center;">
             <h1 style="margin-top: 0; color: #f59e0b;">GARAGE</h1>
             
-            <div style="margin: 20px 0;">
-                <canvas id="garage-canvas" width="300" height="150" style="background: transparent; border: 1px solid rgba(255,255,255,0.1); border-radius: 8px;"></canvas>
+            <div style="margin: 12px 0;">
+                <canvas id="garage-canvas" width="300" height="150" style="background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.12); border-radius: 4px;"></canvas>
             </div>
             
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
