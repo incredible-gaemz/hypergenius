@@ -172,18 +172,78 @@ function renderStartV(ctx, x, y, size, pairInfo, roadColor = '#1e1e24', wallColo
     drawRoadPath(ctx, x + size / 2, y, x + size / 2, y + size, size, roadColor, wallColor);
     drawStartLine(ctx, x + size / 2, y + size / 2, size, true);
 }
+function drawOverpassBridge(ctx, x, y, size, isHorizontal, roadColor = '#1e1e24', wallColor = '#cccccc') {
+    const roadOffset = size * 0.10;
+    const roadWidth = size * 0.80;
+    const wallOffset = size * 0.075;
+    const wallThickness = size * 0.025;
+    const bleed = 0.75; // Overlap into neighboring straight tiles to prevent subpixel AA seams
+
+    ctx.save();
+    if (isHorizontal) {
+        // Drop shadow cast onto the underpass deck (kept inside tile X bounds)
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+        ctx.fillRect(x, y + wallOffset - 5, size, 5);
+        ctx.fillRect(x, y + size - wallOffset, size, 5);
+
+        // Side guardrails along top and bottom only (no end-cap border across road seams)
+        ctx.fillStyle = wallColor;
+        ctx.fillRect(x - bleed, y + wallOffset, size + bleed * 2, wallThickness);
+        ctx.fillRect(x - bleed, y + size - wallOffset - wallThickness, size + bleed * 2, wallThickness);
+
+        // Continuous matte asphalt deck
+        ctx.fillStyle = roadColor;
+        ctx.fillRect(x - bleed, y + roadOffset, size + bleed * 2, roadWidth);
+
+        // Center line dashes
+        ctx.beginPath();
+        ctx.moveTo(x, y + size / 2);
+        ctx.lineTo(x + size, y + size / 2);
+        ctx.lineWidth = 2;
+        ctx.setLineDash([15, 15]);
+        ctx.strokeStyle = '#eebc1f';
+        ctx.stroke();
+        ctx.setLineDash([]);
+    } else {
+        // Drop shadow cast onto the underpass deck (kept inside tile Y bounds)
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+        ctx.fillRect(x + wallOffset - 5, y, 5, size);
+        ctx.fillRect(x + size - wallOffset, y, 5, size);
+
+        // Side guardrails along left and right only
+        ctx.fillStyle = wallColor;
+        ctx.fillRect(x + wallOffset, y - bleed, wallThickness, size + bleed * 2);
+        ctx.fillRect(x + size - wallOffset - wallThickness, y - bleed, wallThickness, size + bleed * 2);
+
+        // Continuous matte asphalt deck
+        ctx.fillStyle = roadColor;
+        ctx.fillRect(x + roadOffset, y - bleed, roadWidth, size + bleed * 2);
+
+        // Center line dashes
+        ctx.beginPath();
+        ctx.moveTo(x + size / 2, y);
+        ctx.lineTo(x + size / 2, y + size);
+        ctx.lineWidth = 2;
+        ctx.setLineDash([15, 15]);
+        ctx.strokeStyle = '#eebc1f';
+        ctx.stroke();
+        ctx.setLineDash([]);
+    }
+    ctx.restore();
+}
+
 function renderCrossroadHOver(ctx, x, y, size, pairInfo, roadColor = '#1e1e24', wallColor = '#cccccc') {
     // Underpass
     drawRoadPath(ctx, x + size / 2, y, x + size / 2, y + size, size, roadColor, wallColor);
     // Overpass
-    drawRoadPath(ctx, x, y + size / 2, x + size, y + size / 2, size, roadColor, wallColor);
+    drawOverpassBridge(ctx, x, y, size, true, roadColor, wallColor);
 }
 
 function renderCrossroadVOver(ctx, x, y, size, pairInfo, roadColor = '#1e1e24', wallColor = '#cccccc') {
     // Underpass
     drawRoadPath(ctx, x, y + size / 2, x + size, y + size / 2, size, roadColor, wallColor);
     // Overpass
-    drawRoadPath(ctx, x + size / 2, y, x + size / 2, y + size, size, roadColor, wallColor);
+    drawOverpassBridge(ctx, x, y, size, false, roadColor, wallColor);
 }
 
 function renderStartCurveTR(ctx, x, y, size, pairInfo, roadColor = '#1e1e24', wallColor = '#cccccc') {
@@ -454,15 +514,15 @@ function renderRamp(ctx, x, y, size, direction, roadColor = '#1e1e24', wallColor
     else if (direction === 'UP') ctx.rotate(-Math.PI/2);
     
     const lipX = size * 0.3;
-    const entryX = -size / 2 - 1; // Slight overlap to avoid seams
+    const entryX = -size / 2 - 0.5; // Slight overlap to avoid seams
     
     // Draw Border
     ctx.fillStyle = wallColor;
     ctx.beginPath();
-    ctx.moveTo(entryX, -size * 0.45);
-    ctx.lineTo(lipX, -size * 0.45);
-    ctx.lineTo(lipX, size * 0.45);
-    ctx.lineTo(entryX, size * 0.45);
+    ctx.moveTo(entryX, -size * 0.425);
+    ctx.lineTo(lipX, -size * 0.425);
+    ctx.lineTo(lipX, size * 0.425);
+    ctx.lineTo(entryX, size * 0.425);
     ctx.fill();
     
     // Draw Road
@@ -908,6 +968,9 @@ class Track {
                 if (id === 0) continue;
 
                 const type = Object.values(TILE_TYPES).find(t => t.id === id);
+                if (!type) {
+                    return { valid: false, reason: `Unknown tile ID ${id} at (${c}, ${r}).` };
+                }
                 if (type.isStart) startCount++;
 
                 const ports = type.ports;
@@ -1005,8 +1068,12 @@ class Track {
 
         // Check if there is a drivable closed loop from the Start tile
         this.computeCheckpoints();
-        if (!this.checkpoints || this.checkpoints.length < 3) {
-            return { valid: false, reason: firstOpenReason || "Track must form a complete closed loop starting from the Start tile." };
+        if (this.autoCheckpoints !== false) {
+            if (!this.hasClosedLoop || !this.checkpoints || this.checkpoints.length < 3) {
+                return { valid: false, reason: firstOpenReason || "Track must form a complete closed loop starting from the Start tile." };
+            }
+        } else if (!this.checkpoints || this.checkpoints.length < 1) {
+            return { valid: false, reason: "Add at least one custom checkpoint gate when Auto Checkpoints is off." };
         }
         
         return { valid: true };
@@ -1155,10 +1222,10 @@ class Track {
         if (openPorts.length >= 4) {
             bestMatch = TILE_TYPES.CROSSROAD_H_OVER;
         } else if (openPorts.length === 3) {
-            if (!openPorts.includes(0)) bestMatch = TILE_TYPES.SPLIT_DOWN;
-            else if (!openPorts.includes(1)) bestMatch = TILE_TYPES.SPLIT_LEFT;
-            else if (!openPorts.includes(2)) bestMatch = TILE_TYPES.SPLIT_UP;
-            else if (!openPorts.includes(3)) bestMatch = TILE_TYPES.SPLIT_RIGHT;
+            if (!openPorts.includes(0)) bestMatch = TILE_TYPES.SPLIT_UP;
+            else if (!openPorts.includes(1)) bestMatch = TILE_TYPES.SPLIT_RIGHT;
+            else if (!openPorts.includes(2)) bestMatch = TILE_TYPES.SPLIT_DOWN;
+            else if (!openPorts.includes(3)) bestMatch = TILE_TYPES.SPLIT_LEFT;
         } else if (openPorts.length === 2) {
             const tileId = Track.getTileForPorts(openPorts[0], openPorts[1]);
             const match = Object.values(TILE_TYPES).find(t => t.id === tileId);
@@ -1306,6 +1373,7 @@ class Track {
         let visited = new Set();
         let foundPath = null;
         let longestPath = [];
+        this.hasClosedLoop = false;
 
         while (stack.length > 0) {
             if (foundPath) break;
@@ -1405,6 +1473,7 @@ class Track {
             }
         }
 
+        this.hasClosedLoop = !!foundPath;
         const finalPath = foundPath || longestPath;
         if (finalPath.length > 0) {
             for (const pt of finalPath) {
@@ -1489,56 +1558,6 @@ class Track {
 
         // Draw the cached track onto the main context (this prevents 1px anti-aliasing gaps between tiles)
         ctx.drawImage(this.cacheCanvas, 0, 0);
-
-        // Render custom checkpoint lines
-        if (!this.autoCheckpoints && this.customCheckpoints && this.customCheckpoints.length > 0) {
-            ctx.save();
-            for (let i = 0; i < this.customCheckpoints.length; i++) {
-                const cp = this.customCheckpoints[i];
-                // Glowing line
-                ctx.save();
-                ctx.shadowColor = '#00ffcc';
-                ctx.shadowBlur = 8;
-                ctx.strokeStyle = '#00ffcc';
-                ctx.lineWidth = 3;
-                ctx.setLineDash([8, 6]);
-                ctx.beginPath();
-                ctx.moveTo(cp.x1, cp.y1);
-                ctx.lineTo(cp.x2, cp.y2);
-                ctx.stroke();
-                ctx.restore();
-
-                // End posts
-                ctx.fillStyle = '#00ffcc';
-                ctx.beginPath(); ctx.arc(cp.x1, cp.y1, 5, 0, Math.PI * 2); ctx.fill();
-                ctx.beginPath(); ctx.arc(cp.x2, cp.y2, 5, 0, Math.PI * 2); ctx.fill();
-
-                // Midpoint badge
-                const midX = (cp.x1 + cp.x2) / 2;
-                const midY = (cp.y1 + cp.y2) / 2;
-                ctx.save();
-                ctx.font = 'bold 12px "Segoe UI", Arial, sans-serif';
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                const label = `CP ${i + 1}`;
-                const tw = ctx.measureText(label).width;
-                ctx.fillStyle = 'rgba(10, 14, 24, 0.9)';
-                ctx.strokeStyle = '#00ffcc';
-                ctx.lineWidth = 1.5;
-                ctx.beginPath();
-                if (typeof ctx.roundRect === 'function') {
-                    ctx.roundRect(midX - tw/2 - 6, midY - 10, tw + 12, 20, 4);
-                } else {
-                    ctx.rect(midX - tw/2 - 6, midY - 10, tw + 12, 20);
-                }
-                ctx.fill();
-                ctx.stroke();
-                ctx.fillStyle = '#00ffcc';
-                ctx.fillText(label, midX, midY + 1);
-                ctx.restore();
-            }
-            ctx.restore();
-        }
 
         if (inEditor) {
             // 2) Subtle cross-hatch pattern
@@ -1651,6 +1670,53 @@ class Track {
         }
     }
 
+    renderCustomCheckpoints(ctx) {
+        if (this.autoCheckpoints || !this.customCheckpoints || this.customCheckpoints.length === 0) return;
+        ctx.save();
+        for (let i = 0; i < this.customCheckpoints.length; i++) {
+            const cp = this.customCheckpoints[i];
+            ctx.save();
+            ctx.shadowColor = '#00ffcc';
+            ctx.shadowBlur = 8;
+            ctx.strokeStyle = '#00ffcc';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([8, 6]);
+            ctx.beginPath();
+            ctx.moveTo(cp.x1, cp.y1);
+            ctx.lineTo(cp.x2, cp.y2);
+            ctx.stroke();
+            ctx.restore();
+
+            ctx.fillStyle = '#00ffcc';
+            ctx.beginPath(); ctx.arc(cp.x1, cp.y1, 5, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(cp.x2, cp.y2, 5, 0, Math.PI * 2); ctx.fill();
+
+            const midX = (cp.x1 + cp.x2) / 2;
+            const midY = (cp.y1 + cp.y2) / 2;
+            ctx.save();
+            ctx.font = 'bold 12px "Segoe UI", Arial, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            const label = `CP ${i + 1}`;
+            const tw = ctx.measureText(label).width;
+            ctx.fillStyle = 'rgba(10, 14, 24, 0.9)';
+            ctx.strokeStyle = '#00ffcc';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            if (typeof ctx.roundRect === 'function') {
+                ctx.roundRect(midX - tw/2 - 6, midY - 10, tw + 12, 20, 4);
+            } else {
+                ctx.rect(midX - tw/2 - 6, midY - 10, tw + 12, 20);
+            }
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#00ffcc';
+            ctx.fillText(label, midX, midY + 1);
+            ctx.restore();
+        }
+        ctx.restore();
+    }
+
     renderOverlays(ctx) {
         for (let r = 0; r < this.rows; r++) {
             for (let c = 0; c < this.cols; c++) {
@@ -1659,20 +1725,13 @@ class Track {
                 const roadColor = Track.getRoadColor(attrs.road);
                 const wallColor = Track.getWallColor(attrs.wall);
                 if (type.id === TILE_TYPES.CROSSROAD_H_OVER.id) {
-                    const x = c * TILE_SIZE;
-                    const y = r * TILE_SIZE;
-                    const size = TILE_SIZE;
-                    
-                    renderStraightH(ctx, x, y, size, null, roadColor, wallColor);
+                    drawOverpassBridge(ctx, c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, true, roadColor, wallColor);
                 } else if (type.id === TILE_TYPES.CROSSROAD_V_OVER.id) {
-                    const x = c * TILE_SIZE;
-                    const y = r * TILE_SIZE;
-                    const size = TILE_SIZE;
-                    
-                    renderStraightV(ctx, x, y, size, null, roadColor, wallColor);
+                    drawOverpassBridge(ctx, c * TILE_SIZE, r * TILE_SIZE, TILE_SIZE, false, roadColor, wallColor);
                 }
             }
         }
+        this.renderCustomCheckpoints(ctx);
     }
 
     // ========================================
@@ -1763,11 +1822,19 @@ class Track {
                         drawCollisionPath(ctx, px, py + TILE_SIZE / 2, px + TILE_SIZE, py + TILE_SIZE / 2, TILE_SIZE);
                     }
                 } else if (type.id >= TILE_TYPES.TELEPORT_UP.id && type.id <= TILE_TYPES.TELEPORT_LEFT.id) {
-                    if ([32, 34].includes(type.id)) { // UP/DOWN variants
-                        drawCollisionPath(ctx, px + TILE_SIZE / 2, py, px + TILE_SIZE / 2, py + TILE_SIZE, TILE_SIZE);
-                    } else {
-                        drawCollisionPath(ctx, px, py + TILE_SIZE / 2, px + TILE_SIZE, py + TILE_SIZE / 2, TILE_SIZE);
+                    if (type.id === TILE_TYPES.TELEPORT_UP.id) {
+                        drawCollisionPath(ctx, px + TILE_SIZE / 2, py + TILE_SIZE, px + TILE_SIZE / 2, py + TILE_SIZE * 0.5, TILE_SIZE);
+                    } else if (type.id === TILE_TYPES.TELEPORT_RIGHT.id) {
+                        drawCollisionPath(ctx, px, py + TILE_SIZE / 2, px + TILE_SIZE * 0.5, py + TILE_SIZE / 2, TILE_SIZE);
+                    } else if (type.id === TILE_TYPES.TELEPORT_DOWN.id) {
+                        drawCollisionPath(ctx, px + TILE_SIZE / 2, py, px + TILE_SIZE / 2, py + TILE_SIZE * 0.5, TILE_SIZE);
+                    } else if (type.id === TILE_TYPES.TELEPORT_LEFT.id) {
+                        drawCollisionPath(ctx, px + TILE_SIZE, py + TILE_SIZE / 2, px + TILE_SIZE * 0.5, py + TILE_SIZE / 2, TILE_SIZE);
                     }
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath();
+                    ctx.arc(px + TILE_SIZE / 2, py + TILE_SIZE / 2, TILE_SIZE * 0.35, 0, Math.PI * 2);
+                    ctx.fill();
                 } else if (type.id === TILE_TYPES.CURVE_TR.id || type.id === TILE_TYPES.START_CURVE_TR.id || type.id === TILE_TYPES.ROUGH_CURVE_TR.id || type.id === TILE_TYPES.ICE_CURVE_TR.id || type.id === TILE_TYPES.BOUNCY_CURVE_TR.id || type.id === TILE_TYPES.PUDDLE_CURVE_TR.id || type.id === TILE_TYPES.FAST_CURVE_TR.id) {
                     drawCollisionCurve(ctx, px + TILE_SIZE, py, TILE_SIZE / 2, Math.PI / 2, Math.PI, TILE_SIZE);
                 } else if (type.id === TILE_TYPES.CURVE_BR.id || type.id === TILE_TYPES.START_CURVE_BR.id || type.id === TILE_TYPES.ROUGH_CURVE_BR.id || type.id === TILE_TYPES.ICE_CURVE_BR.id || type.id === TILE_TYPES.BOUNCY_CURVE_BR.id || type.id === TILE_TYPES.PUDDLE_CURVE_BR.id || type.id === TILE_TYPES.FAST_CURVE_BR.id) {

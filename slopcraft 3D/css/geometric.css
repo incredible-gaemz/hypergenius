@@ -551,12 +551,11 @@
 
 .creative-tabs-bar {
     display: flex;
-    gap: 2px;
+    flex-wrap: wrap;
+    gap: 3px;
     width: 100%;
     max-width: 392px;
     margin-bottom: 6px;
-    overflow-x: auto;
-    scrollbar-width: none;
 }
 
 .creative-tabs-bar::-webkit-scrollbar {

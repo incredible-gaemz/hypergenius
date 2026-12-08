@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import {
+  computeLayerParallaxVector,
   createNoiseTables,
   createRenderScratch,
   renderTopographyFrame,
@@ -48,6 +49,17 @@ export const TopoCanvas = forwardRef<TopoCanvasHandle, TopoCanvasProps>(
       lastStampX: -9999,
       lastStampY: -9999,
       presence: 0,
+    });
+    const parallaxRef = useRef<{
+      targetX: number;
+      targetY: number;
+      smoothX: number;
+      smoothY: number;
+    }>({
+      targetX: 0,
+      targetY: 0,
+      smoothX: 0,
+      smoothY: 0,
     });
 
     const bufferRef = useRef<{
@@ -158,6 +170,10 @@ export const TopoCanvas = forwardRef<TopoCanvasHandle, TopoCanvasProps>(
 
         const cur = settingsRef.current;
         const px = cur.pixelSize;
+        const parallaxInput = {
+          x: parallaxRef.current.smoothX,
+          y: parallaxRef.current.smoothY,
+        };
         const disturbPoints: Array<{
           x: number;
           y: number;
@@ -169,11 +185,19 @@ export const TopoCanvas = forwardRef<TopoCanvasHandle, TopoCanvasProps>(
           const baseRadiusCells = cur.disturbRadius / px;
           const forceScale = cur.disturbForce * 0.34;
           const ptr = pointerRef.current;
+          let xParallaxOffset = 0;
+          let yParallaxOffset = 0;
+          if (cur.mode3d) {
+            const midZ = (cur.levels - 1) * 0.5;
+            const { vecX, vecY } = computeLayerParallaxVector(cur, parallaxInput);
+            xParallaxOffset = -midZ * vecX;
+            yParallaxOffset = -midZ * vecY;
+          }
 
           if (ptr.presence > 0.01) {
             disturbPoints.push({
-              x: ptr.x / px,
-              y: ptr.y / px,
+              x: ptr.x / px + xParallaxOffset,
+              y: ptr.y / px + yParallaxOffset,
               strength: forceScale * ptr.presence * (ptr.down ? 1.45 : 1.0),
               radius: baseRadiusCells,
             });
@@ -184,8 +208,8 @@ export const TopoCanvas = forwardRef<TopoCanvasHandle, TopoCanvasProps>(
             const w = wake[i];
             if (w.energy > 0.015) {
               disturbPoints.push({
-                x: w.x / px,
-                y: w.y / px,
+                x: w.x / px + xParallaxOffset,
+                y: w.y / px + yParallaxOffset,
                 strength: forceScale * 0.72 * w.energy,
                 radius: baseRadiusCells * w.radiusScale,
               });
@@ -202,6 +226,7 @@ export const TopoCanvas = forwardRef<TopoCanvasHandle, TopoCanvasProps>(
           tablesRef.current,
           scratch,
           disturbPoints,
+          parallaxInput,
         );
         ctx.imageSmoothingEnabled = false;
         ctx.putImageData(imageData, 0, 0);
@@ -226,17 +251,28 @@ export const TopoCanvas = forwardRef<TopoCanvasHandle, TopoCanvasProps>(
       observer.observe(container);
 
       const handlePointerMove = (e: PointerEvent) => {
-        if (!settingsRef.current.disturb) return;
+        const cur = settingsRef.current;
         const target = e.target as HTMLElement | null;
-        if (target && target.closest('[data-testid="settings-sidebar"]')) {
-          pointerRef.current.active = false;
-          return;
-        }
+        const overSidebar = Boolean(
+          target && target.closest('[data-testid="settings-sidebar"]'),
+        );
+
         const rect = container.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;
-        const ptr = pointerRef.current;
 
+        if (!overSidebar && rect.width > 0 && rect.height > 0) {
+          parallaxRef.current.targetX = (x / rect.width - 0.5) * 2;
+          parallaxRef.current.targetY = (y / rect.height - 0.5) * 2;
+        }
+
+        if (!cur.disturb) return;
+        if (overSidebar) {
+          pointerRef.current.active = false;
+          return;
+        }
+
+        const ptr = pointerRef.current;
         const dx = x - ptr.lastStampX;
         const dy = y - ptr.lastStampY;
         const dist = Math.hypot(dx, dy);
@@ -287,6 +323,8 @@ export const TopoCanvas = forwardRef<TopoCanvasHandle, TopoCanvasProps>(
       const handlePointerLeave = () => {
         pointerRef.current.active = false;
         pointerRef.current.down = false;
+        parallaxRef.current.targetX = 0;
+        parallaxRef.current.targetY = 0;
       };
 
       window.addEventListener('pointermove', handlePointerMove, { passive: true });
@@ -307,6 +345,23 @@ export const TopoCanvas = forwardRef<TopoCanvasHandle, TopoCanvasProps>(
         if (!pausedRef.current && cur.speed > 0) {
           timeRef.current += dt * cur.speed;
           needsRender = true;
+        }
+
+        if (cur.mode3d) {
+          const p = parallaxRef.current;
+          const targetX = cur.parallax > 0 ? p.targetX : 0;
+          const targetY = cur.parallax > 0 ? p.targetY : 0;
+          const ease = 1 - Math.exp(-dt * 7.5);
+          const nextX = p.smoothX + (targetX - p.smoothX) * ease;
+          const nextY = p.smoothY + (targetY - p.smoothY) * ease;
+          if (
+            Math.abs(nextX - p.smoothX) > 0.0005 ||
+            Math.abs(nextY - p.smoothY) > 0.0005
+          ) {
+            p.smoothX = nextX;
+            p.smoothY = nextY;
+            needsRender = true;
+          }
         }
 
         if (!pausedRef.current && cur.disturb) {
@@ -379,6 +434,11 @@ export const TopoCanvas = forwardRef<TopoCanvasHandle, TopoCanvasProps>(
           data-disturb={String(settings.disturb)}
           data-disturb-force={String(settings.disturbForce)}
           data-disturb-radius={String(settings.disturbRadius)}
+          data-mode3d={String(settings.mode3d)}
+          data-depth={String(settings.depth)}
+          data-tilt={String(settings.tilt)}
+          data-angle={String(settings.angle)}
+          data-parallax={String(settings.parallax)}
           data-paused={String(paused)}
           data-seed={String(settings.seed)}
           aria-label="Animated pixel topography map"

@@ -4,13 +4,13 @@
 // ============================================
 // ============================================
 import * as THREE from 'three';
-import { GameEngine, InputManager, CHUNK_SIZE, CHUNK_HEIGHT, World, Chunk, growSapling } from './engine.js?v=159';
-import { createTextureAtlas, getBlockProperties, getBlockName, BLOCKS, generateItemTexture, generateMobTexture, generateDetailedHandTexture, generateWandShaftTexture, createSteveBodyMaterials, createExtrudedItemMesh, drawDynamicCompassCanvas, drawDynamicClockCanvas } from './textures.js?v=157';
-import { generatePlanetParams, generateChunkTerrain, generateNetherChunk, generateAetherChunk, generateEndChunk, getBiomeParams, getStrongholdPosition, getClosestStrongholdPosition } from './generation.js?v=155';
-import { Player, EntityManager, Mob, MOB_TYPES, Item } from './entities.js?v=157';
-import { LightingSystem, ParticleSystem, UISystem, TorchLightSystem, CloudSystem, MeteorShowerSystem } from './systems.js?v=158';
+import { GameEngine, InputManager, CHUNK_SIZE, CHUNK_HEIGHT, World, Chunk, growSapling } from './engine.js?v=160';
+import { createTextureAtlas, getBlockProperties, getBlockName, BLOCKS, generateItemTexture, generateMobTexture, generateDetailedHandTexture, generateWandShaftTexture, createSteveBodyMaterials, createExtrudedItemMesh, createHeldBlockMesh, drawDynamicCompassCanvas, drawDynamicClockCanvas } from './textures.js?v=160';
+import { generatePlanetParams, generateChunkTerrain, generateNetherChunk, generateAetherChunk, generateEndChunk, getBiomeParams, getStrongholdPosition, getClosestStrongholdPosition } from './generation.js?v=160';
+import { Player, EntityManager, Mob, MOB_TYPES, Item } from './entities.js?v=160';
+import { LightingSystem, ParticleSystem, UISystem, TorchLightSystem, CloudSystem, MeteorShowerSystem } from './systems.js?v=160';
 import { ProjectileManager, SpellProjectile, Spell, Wand, SPELL_TYPES, MODIFIER_TYPES, generateRandomSpell, generateRandomModifier, generateRandomWand } from './magic.js?v=148';
-import { AudioManager } from './audio.js?v=139';
+import { AudioManager } from './audio.js?v=160';
 import { BiomeMap } from './map.js?v=139';
 import { DevMode } from './dev.js?v=139';
 import { ChatSystem } from './chat.js?v=157';
@@ -361,7 +361,7 @@ class Game {
 
         // Settings / Options defaults and saved state
         const storedRenderDist = localStorage.getItem('slopcraft_render_dist');
-        this.renderDistance = storedRenderDist ? parseInt(storedRenderDist) : 10;
+        this.renderDistance = storedRenderDist ? parseInt(storedRenderDist) : 8;
 
         const storedFov = localStorage.getItem('slopcraft_fov');
         this.fov = storedFov ? parseInt(storedFov) : 75;
@@ -619,18 +619,21 @@ class Game {
         this.furnaces = new Map(); // key -> { input, fuel, output, progress, isSmelting }
 
         this.world.onChestGenerated = (x, y, z) => this._addChest(x, y, z, true);
-        this.world.onTorchGenerated = (x, y, z) => this.torchSystem.addTorch(x, y, z);
+        this.world.onTorchGenerated = (x, y, z, blockType) => {
+            this.torchSystem.addTorch(x, y, z, blockType);
+            if (blockType === window.BLOCKS.CAMPFIRE && this.campfires) this.campfires.add(`${x},${y},${z}`);
+        };
         this.world.onChestPlaced = (x, y, z) => this._addChest(x, y, z, false);
         this.world.onFurnacePlaced = (x, y, z) => this._addFurnace(x, y, z);
         this.world.onFurnaceGenerated = (x, y, z) => this._addFurnace(x, y, z);
         
-        this.doors = new Map(); // key -> { mesh, isOpen, baseRotationY }
-        const isDoorBlock = (b) => b === window.BLOCKS.DUNGEON_DOOR || b === window.BLOCKS.DUNGEON_DOOR_TOP;
-        this.world.onDoorGenerated = (x, y, z) => this._addDoor(x, y, z);
-        this.world.onDoorPlaced = (x, y, z) => {
+        this.doors = new Map(); // key -> { mesh, isOpen, baseRotationY, isIron }
+        const isDoorBlock = (b) => b === window.BLOCKS.DUNGEON_DOOR || b === window.BLOCKS.DUNGEON_DOOR_TOP || b === window.BLOCKS.IRON_DOOR || b === window.BLOCKS.IRON_DOOR_TOP;
+        this.world.onDoorGenerated = (x, y, z, bType) => this._addDoor(x, y, z, bType);
+        this.world.onDoorPlaced = (x, y, z, bType) => {
             // Check if there's already a door here or one below (since it's 2 blocks)
             if (!isDoorBlock(this.world.getBlock(x, y - 1, z))) {
-                this._addDoor(x, y, z);
+                this._addDoor(x, y, z, bType);
             }
         };
         this.world.onDoorRemoved = (x, y, z) => {
@@ -965,6 +968,8 @@ class Game {
                 BLOCKS.GLASS,
                 BLOCKS.BOSS_SPAWNER,
                 BLOCKS.DUNGEON_DOOR_TOP,
+                BLOCKS.IRON_DOOR_TOP,
+                BLOCKS.CAKE,
                 BLOCKS.BED_HEAD,
                 BLOCKS.TALL_FERN_TOP,
                 BLOCKS.TALL_FERN,
@@ -1013,7 +1018,13 @@ class Game {
                     this.entityManager.spawnItem(appleItem, 1, new THREE.Vector3(x + 0.5, y + 0.5, z + 0.5));
                 }
                 const dropType = (props.drops !== undefined && props.drops !== null) ? props.drops : oldType;
-                if (dropType !== BLOCKS.AIR) {
+                if (typeof dropType === 'string') {
+                    const dropName = dropType === 'coal' ? 'Charcoal' : dropType.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+                    const matDrop = new Item('material', dropType, {}, dropName);
+                    matDrop.stackable = true;
+                    matDrop.maxStack = 64;
+                    this.entityManager.spawnItem(matDrop, 1, new THREE.Vector3(x + 0.5, y + 0.5, z + 0.5));
+                } else if (dropType !== BLOCKS.AIR) {
                     this.entityManager.spawnItem(Item.blockItem(dropType, getBlockName(dropType)), 1, new THREE.Vector3(x + 0.5, y + 0.5, z + 0.5));
                 }
             }
@@ -1102,6 +1113,11 @@ class Game {
         this.meteorSystem = new MeteorShowerSystem(this.engine.scene, this.particles, this.audio, this.world);
         this.burningBlocks = new Map();
         this.thrownEnderPearls = [];
+        this.thrownSnowballs = [];
+        this.campfires = new Set();
+        this.sculkSensors = new Set();
+        this.sporeBlossoms = new Set();
+        this.pressedPlates = new Map();
         this.flyingEyesOfEnder = [];
         this.arrows = [];
         this.bowCharge = 0;
@@ -1193,10 +1209,11 @@ class Game {
         const renderDistBlocks = (this.world?.renderDistance || this.engine.renderDistance || 10) * 16;
         this.engine.scene.fog = new THREE.Fog(this.planetParams.skyColor || 0x87ceeb, renderDistBlocks * 0.75, renderDistBlocks * 1.05);
 
-        // Block outline
-        const outlineGeo = new THREE.BoxGeometry(1.02, 1.02, 1.02);
+        // Block outline (unit box dynamically scaled to match targeted block shape)
+        const outlineGeo = new THREE.BoxGeometry(1.006, 1.006, 1.006);
         const outlineMat = new THREE.LineBasicMaterial({ color: 0x000000, linewidth: 2 });
         this.blockOutline = new THREE.LineSegments(new THREE.EdgesGeometry(outlineGeo), outlineMat);
+        outlineGeo.dispose();
         this.engine.scene.add(this.blockOutline);
         this.blockOutline.visible = false;
 
@@ -1528,35 +1545,177 @@ class Game {
             this.chestVisuals.set(key, visual);
         }
     }
-    _addFurnace(x, y, z) {
+    _addFurnace(x, y, z, isSmoker = false) {
         const key = `${x},${y},${z}`;
         if (!this.furnaces.has(key)) {
-            // Initial furnace state
             this.furnaces.set(key, {
                 input: null,
                 fuel: null,
                 output: null,
                 progress: 0,
-                isSmelting: false
+                isSmelting: false,
+                isSmoker
             });
+        } else if (isSmoker) {
+            this.furnaces.get(key).isSmoker = true;
         }
     }
 
-    _addDoor(x, y, z) {
+    _warpDragonEgg(x, y, z) {
+        this.world.setBlock(x, y, z, BLOCKS.AIR);
+        const cols = [0xc469c4, 0x9a369a, 0x220033, 0xee66ff];
+        for (let i = 0; i < 20; i++) {
+            this.particles.emit({ x: x + Math.random(), y: y + Math.random(), z: z + Math.random() }, 'portal', 1, cols[i % cols.length]);
+        }
+        for (let attempt = 0; attempt < 40; attempt++) {
+            const tx = x + Math.floor((Math.random() - 0.5) * 14);
+            const ty = Math.max(2, y + Math.floor((Math.random() - 0.5) * 8));
+            const tz = z + Math.floor((Math.random() - 0.5) * 14);
+            if ((tx !== x || ty !== y || tz !== z) && this.world.getBlock(tx, ty, tz) === BLOCKS.AIR) {
+                const below = this.world.getBlock(tx, ty - 1, tz);
+                if (getBlockProperties(below).solid) {
+                    this.world.setBlock(tx, ty, tz, BLOCKS.DRAGON_EGG);
+                    for (let i = 0; i < 20; i++) {
+                        this.particles.emit({ x: tx + Math.random(), y: ty + Math.random(), z: tz + Math.random() }, 'portal', 1, cols[i % cols.length]);
+                    }
+                    if (this.audio && this.audio.playEnderPearlTeleport) this.audio.playEnderPearlTeleport({ x: tx, y: ty, z: tz });
+                    return;
+                }
+            }
+        }
+        this.world.setBlock(x, y, z, BLOCKS.DRAGON_EGG);
+    }
+
+    _hasRedstonePower(bx, by, bz) {
+        const dirs = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+        for (const [dx, dy, dz] of dirs) {
+            const nx = bx + dx, ny = by + dy, nz = bz + dz;
+            const nb = this.world.getBlock(nx, ny, nz);
+            if (nb === BLOCKS.REDSTONE_BLOCK) return true;
+            const nd = this.world.getData ? this.world.getData(nx, ny, nz) : 0;
+            if (nb === BLOCKS.LEVER && (nd & 8) !== 0) return true;
+            if ((nb === BLOCKS.WOODEN_PRESSURE_PLATE || nb === BLOCKS.STONE_PRESSURE_PLATE) && (nd & 1) !== 0) return true;
+            if (nb === BLOCKS.SCULK_SENSOR && (nd & 8) !== 0) return true;
+        }
+        return false;
+    }
+
+    _triggerNoteBlock(bx, by, bz, cyclePitch = true) {
+        const curData = this.world.getData ? (this.world.getData(bx, by, bz) || 0) : 0;
+        const pitch = cyclePitch ? ((curData + 1) % 25) : (curData % 25);
+        if (cyclePitch) {
+            this.world.setBlock(bx, by, bz, BLOCKS.NOTE_BLOCK, pitch);
+        }
+        const below = this.world.getBlock(bx, by - 1, bz);
+        const belowP = getBlockProperties(below);
+        let instrument = 'harp';
+        if (below === BLOCKS.STONE || below === BLOCKS.COBBLESTONE || below === BLOCKS.STONE_BRICKS || below === BLOCKS.DEEPSLATE_BRICKS || below === BLOCKS.DEEPSLATE_TILES || below === BLOCKS.BLACKSTONE || below === BLOCKS.OBSIDIAN || below === BLOCKS.NETHERRACK) instrument = 'bd';
+        else if (below === BLOCKS.SAND || below === BLOCKS.RED_SAND || below === BLOCKS.GRAVEL || below === BLOCKS.SOUL_SAND) instrument = 'snare';
+        else if (below === BLOCKS.GLASS) instrument = 'hat';
+        else if (belowP.isLog || (belowP.name && belowP.name.includes('Planks')) || below === BLOCKS.BOOKSHELF) instrument = 'bass';
+        else if (below === BLOCKS.GOLD_BLOCK) instrument = 'bell';
+        else if (below === BLOCKS.PACKED_ICE || below === BLOCKS.BLUE_ICE) instrument = 'chime';
+        else if (below === BLOCKS.CLAY) instrument = 'flute';
+        else if (belowP.isWool) instrument = 'guitar';
+
+        if (this.audio && this.audio.playNoteBlock) this.audio.playNoteBlock(pitch, instrument, { x: bx + 0.5, y: by + 0.5, z: bz + 0.5 });
+        const hueCols = [0x00ff88, 0x33ddff, 0xffcc22, 0xff55aa, 0xaa66ff, 0xff7733];
+        const col = hueCols[pitch % hueCols.length];
+        if (this.particles) {
+            this.particles.emit({ x: bx + 0.5, y: by + 1.15, z: bz + 0.5 }, 'magic', 6, col);
+        }
+    }
+
+    _updateRedstoneAround(cx, cy, cz) {
+        const coords = [
+            [cx, cy, cz],
+            [cx + 1, cy, cz], [cx - 1, cy, cz],
+            [cx, cy + 1, cz], [cx, cy - 1, cz],
+            [cx, cy, cz + 1], [cx, cy, cz - 1]
+        ];
+        for (const [tx, ty, tz] of coords) {
+            const b = this.world.getBlock(tx, ty, tz);
+            if (b === BLOCKS.REDSTONE_LAMP || b === BLOCKS.REDSTONE_LAMP_ON) {
+                const powered = this._hasRedstonePower(tx, ty, tz);
+                if (powered && b === BLOCKS.REDSTONE_LAMP) {
+                    this.world.setBlock(tx, ty, tz, BLOCKS.REDSTONE_LAMP_ON);
+                    if (this.torchSystem) this.torchSystem.addTorch(tx, ty, tz, BLOCKS.REDSTONE_LAMP_ON);
+                } else if (!powered && b === BLOCKS.REDSTONE_LAMP_ON) {
+                    this.world.setBlock(tx, ty, tz, BLOCKS.REDSTONE_LAMP);
+                    if (this.torchSystem) this.torchSystem.removeTorch(tx, ty, tz);
+                }
+            } else if (b === BLOCKS.IRON_DOOR || b === BLOCKS.IRON_DOOR_TOP) {
+                const baseY = (b === BLOCKS.IRON_DOOR_TOP) ? ty - 1 : ty;
+                const powered = this._hasRedstonePower(tx, baseY, tz) || this._hasRedstonePower(tx, baseY + 1, tz);
+                const door = this.doors.get(`${tx},${baseY},${tz}`);
+                if (door && door.isOpen !== powered) {
+                    door.isOpen = powered;
+                    door.mesh.rotation.y = door.isOpen ? (door.baseRotationY === 0 ? -Math.PI / 2 : 0) : door.baseRotationY;
+                    if (this.audio) {
+                        if (door.isOpen) this.audio.playDoorOpen({ x: tx, y: baseY, z: tz });
+                        else this.audio.playDoorClose({ x: tx, y: baseY, z: tz });
+                    }
+                }
+            } else if (b === BLOCKS.NOTE_BLOCK && (tx !== cx || ty !== cy || tz !== cz)) {
+                if (this._hasRedstonePower(tx, ty, tz)) {
+                    this._triggerNoteBlock(tx, ty, tz, false);
+                }
+            } else if (b === BLOCKS.TNT) {
+                if (this._hasRedstonePower(tx, ty, tz)) {
+                    this.igniteTNT(tx, ty, tz);
+                }
+            }
+        }
+    }
+
+    _triggerSculkNearby(wx, wy, wz) {
+        if (!this.sculkSensors || this.sculkSensors.size === 0) return;
+        for (const key of this.sculkSensors) {
+            const parts = key.split(',').map(Number);
+            const sx = parts[0], sy = parts[1], sz = parts[2];
+            if (this.world.getBlock(sx, sy, sz) !== BLOCKS.SCULK_SENSOR) {
+                this.sculkSensors.delete(key);
+                continue;
+            }
+            const distSq = (wx - sx) ** 2 + (wy - sy) ** 2 + (wz - sz) ** 2;
+            if (distSq <= 36) {
+                const curData = this.world.getData ? (this.world.getData(sx, sy, sz) || 0) : 0;
+                if ((curData & 8) === 0) {
+                    this.world.setBlock(sx, sy, sz, BLOCKS.SCULK_SENSOR, 8);
+                    this._updateRedstoneAround(sx, sy, sz);
+                    if (this.audio && this.audio.playSculkSensor) this.audio.playSculkSensor({ x: sx, y: sy, z: sz });
+                    if (this.particles) this.particles.emit({ x: sx + 0.5, y: sy + 0.9, z: sz + 0.5 }, 'portal', 8, 0x00d9c0);
+                    setTimeout(() => {
+                        if (this.world.getBlock(sx, sy, sz) === BLOCKS.SCULK_SENSOR) {
+                            this.world.setBlock(sx, sy, sz, BLOCKS.SCULK_SENSOR, 0);
+                            this._updateRedstoneAround(sx, sy, sz);
+                        }
+                    }, 1200);
+                }
+            }
+        }
+    }
+
+    _addDoor(x, y, z, blockType = null) {
         // Since a door is 2 blocks high, generating a mesh on the top block and bottom block would duplicate it.
         // We only generate the mesh for the bottom block. We assume y is bottom if y-1 is not a door.
-        const isDoor = (b) => b === window.BLOCKS.DUNGEON_DOOR || b === window.BLOCKS.DUNGEON_DOOR_TOP;
+        const isDoor = (b) => b === window.BLOCKS.DUNGEON_DOOR || b === window.BLOCKS.DUNGEON_DOOR_TOP || b === window.BLOCKS.IRON_DOOR || b === window.BLOCKS.IRON_DOOR_TOP;
         if (isDoor(this.world.getBlock(x, y - 1, z))) return;
 
         const key = `${x},${y},${z}`;
         if (this.doors.has(key)) return;
 
+        const actualBot = blockType || this.world.getBlock(x, y, z);
+        const isIron = (actualBot === window.BLOCKS.IRON_DOOR || actualBot === window.BLOCKS.IRON_DOOR_TOP);
+        const botId = isIron ? window.BLOCKS.IRON_DOOR : window.BLOCKS.DUNGEON_DOOR;
+        const topId = isIron ? window.BLOCKS.IRON_DOOR_TOP : window.BLOCKS.DUNGEON_DOOR_TOP;
+
         // Create door geometry (1 block high per piece)
         const doorGeom = new THREE.BoxGeometry(1, 1, 0.125).toNonIndexed();
         
         // Create materials from texture atlas
-        const uvInfoBot = this.atlas.getUV(window.BLOCKS.DUNGEON_DOOR);
-        const uvInfoTop = this.atlas.getUV(window.BLOCKS.DUNGEON_DOOR_TOP);
+        const uvInfoBot = this.atlas.getUV(botId);
+        const uvInfoTop = this.atlas.getUV(topId);
         
         const doorGeomBot = doorGeom.clone();
         const doorGeomTop = doorGeom.clone();
@@ -1611,7 +1770,7 @@ class Game {
         }
         doorGroup.position.set(x, y, z);
         doorGroup.rotation.y = baseRot;
-        this.doors.set(key, { mesh: doorGroup, isOpen: false, baseRotationY: baseRot, x, y, z });
+        this.doors.set(key, { mesh: doorGroup, isOpen: false, baseRotationY: baseRot, x, y, z, isIron });
         
         this.engine.scene.add(doorGroup);
     }
@@ -2167,6 +2326,18 @@ class Game {
             if (type === 'block' && subtype === window.BLOCKS.COBBLESTONE) {
                 return { type: 'block', subtype: window.BLOCKS.STONE, name: 'Stone', stackable: true, maxStack: 64, id: `block_${window.BLOCKS.STONE}` };
             }
+            if (type === 'block' && subtype === window.BLOCKS.STONE) {
+                return { type: 'block', subtype: window.BLOCKS.SMOOTH_STONE, name: 'Smooth Stone', stackable: true, maxStack: 64, id: `block_${window.BLOCKS.SMOOTH_STONE}` };
+            }
+            if (type === 'block' && subtype === window.BLOCKS.CLAY) {
+                return { type: 'block', subtype: window.BLOCKS.TERRACOTTA, name: 'Terracotta', stackable: true, maxStack: 64, id: `block_${window.BLOCKS.TERRACOTTA}` };
+            }
+            if (type === 'block' && subtype === window.BLOCKS.NETHERRACK) {
+                return { type: 'block', subtype: window.BLOCKS.NETHER_BRICKS, name: 'Nether Bricks', stackable: true, maxStack: 64, id: `block_${window.BLOCKS.NETHER_BRICKS}` };
+            }
+            if (type === 'block' && subtype === window.BLOCKS.RED_SAND) {
+                return { type: 'block', subtype: window.BLOCKS.GLASS, name: 'Glass', stackable: true, maxStack: 64, id: `block_${window.BLOCKS.GLASS}` };
+            }
             if (type === 'block' && subtype === window.BLOCKS.CACTUS) {
                 return { type: 'material', subtype: 'green_dye', name: 'Green Dye', stackable: true, maxStack: 64, id: 'mat_green_dye' };
             }
@@ -2265,7 +2436,8 @@ class Game {
                 f.isSmelting = true;
                 
                 if (canSmelt) {
-                    f.progress += dt / 9.5; // ~9.5 seconds to smelt 1 item
+                    const cookSpeed = (f.isSmoker && f.input && f.input.item && f.input.item.type === 'food') ? 4.75 : 9.5;
+                    f.progress += dt / cookSpeed; // Smoker cooks food 2x faster!
                     if (f.progress >= 1.0) {
                         f.progress = 0;
                         f.input.count--;
@@ -2324,6 +2496,20 @@ class Game {
         }
     }
 
+    _disposeHeldObject(obj) {
+        if (!obj) return;
+        obj.traverse((child) => {
+            if (child.geometry) child.geometry.dispose();
+            if (child.material) {
+                const mats = Array.isArray(child.material) ? child.material : [child.material];
+                for (const m of mats) {
+                    if (m.map && (!this.atlas || m.map !== this.atlas.texture)) m.map.dispose();
+                    m.dispose();
+                }
+            }
+        });
+    }
+
     _refreshHeldExtrudedMesh(canvas, item) {
         if (!this.heldItemMesh || !this.viewModel) return;
         const newMesh = createExtrudedItemMesh(canvas, 0.45, 0.035);
@@ -2332,8 +2518,7 @@ class Game {
         newMesh.userData = Object.assign({}, this.heldItemMesh.userData);
         newMesh.userData.item = item;
         this.viewModel.remove(this.heldItemMesh);
-        if (this.heldItemMesh.geometry) this.heldItemMesh.geometry.dispose();
-        if (this.heldItemMesh.material) this.heldItemMesh.material.dispose();
+        this._disposeHeldObject(this.heldItemMesh);
         this.heldItemMesh = newMesh;
         this.viewModel.add(this.heldItemMesh);
     }
@@ -2358,7 +2543,13 @@ class Game {
         if (blockType === BLOCKS.EMERALD_BLOCK || blockType === BLOCKS.EMERALD_ORE) return 0x3ec96b;
         if (blockType === BLOCKS.LAPIS_BLOCK) return 0x2d50a8;
         if (blockType === BLOCKS.REDSTONE_BLOCK) return 0xb82222;
-        if (blockType === BLOCKS.END_STONE) return 0xdbdca4;
+        if (blockType === BLOCKS.END_STONE || blockType === BLOCKS.SANDSTONE || blockType === BLOCKS.CUT_SANDSTONE || blockType === BLOCKS.CHISELED_SANDSTONE || blockType === BLOCKS.SANDSTONE_SLAB || blockType === BLOCKS.SANDSTONE_STAIRS || blockType === BLOCKS.HAY_BALE) return 0xdcd39f;
+        if (blockType === BLOCKS.DEEPSLATE_BRICKS || blockType === BLOCKS.DEEPSLATE_TILES || blockType === BLOCKS.DEEPSLATE_BRICK_SLAB || blockType === BLOCKS.DEEPSLATE_BRICK_STAIRS || blockType === BLOCKS.DEEPSLATE_BRICK_WALL || blockType === BLOCKS.POLISHED_BLACKSTONE) return 0x3b3d42;
+        if (blockType === BLOCKS.PRISMARINE_BRICKS || blockType === BLOCKS.PRISMARINE_BRICK_SLAB || blockType === BLOCKS.PRISMARINE_BRICK_STAIRS || blockType === BLOCKS.PRISMARINE_BRICK_WALL || blockType === BLOCKS.SEA_LANTERN) return 0x5ea89b;
+        if (blockType === BLOCKS.SCULK || blockType === BLOCKS.SCULK_CATALYST || blockType === BLOCKS.SCULK_SENSOR || blockType === BLOCKS.SCULK_SHRIEKER) return 0x0b4b5c;
+        if (blockType === BLOCKS.CAKE) return 0xf4eee6;
+        if (blockType === BLOCKS.PALE_OAK_LOG || blockType === BLOCKS.PALE_OAK_PLANKS || blockType === BLOCKS.PALE_OAK_LEAVES) return 0xcfc8be;
+        if (blockType === BLOCKS.NOTE_BLOCK || blockType === BLOCKS.CAMPFIRE || blockType === BLOCKS.TARGET) return 0x7a4c2a;
         return 0x7c7c7c;
     }
 
@@ -2403,29 +2594,27 @@ class Game {
         }
         if (!slot && this.heldItemMesh) {
             this.viewModel.remove(this.heldItemMesh);
+            this._disposeHeldObject(this.heldItemMesh);
             this.heldItemMesh = null;
         } else if (slot && (!this.heldItemMesh || !this.heldItemMesh.userData.item || this.heldItemMesh.userData.item.type !== slot.item.type || this.heldItemMesh.userData.item.subtype !== slot.item.subtype)) {
             if (this.heldItemMesh) {
                 this.viewModel.remove(this.heldItemMesh);
-                if (this.heldItemMesh.geometry) this.heldItemMesh.geometry.dispose();
-                if (this.heldItemMesh.material) {
-                    if (this.heldItemMesh.material.map) this.heldItemMesh.material.map.dispose();
-                    this.heldItemMesh.material.dispose();
-                }
+                this._disposeHeldObject(this.heldItemMesh);
             }
 
             if (slot.item.type === 'block') {
                 const blockProps = getBlockProperties(slot.item.subtype);
-                const mat = new THREE.MeshLambertMaterial({
-                    map: this.atlas.texture,
-                    alphaTest: 0.5,
-                    transparent: blockProps.transparent || blockProps.isCross || false,
-                    side: blockProps.isCross ? THREE.DoubleSide : THREE.FrontSide
-                });
+                const isSpriteBlock = blockProps.isBed || blockProps.isBedHead || blockProps.isLantern || blockProps.isDoor || blockProps.isCake || blockProps.isCampfire || blockProps.isLever || slot.item.subtype === BLOCKS.TORCH;
 
-                if (blockProps.isCross || slot.item.subtype === BLOCKS.TORCH) {
+                if (blockProps.isCross && !isSpriteBlock) {
+                    const mat = new THREE.MeshLambertMaterial({
+                        map: this.atlas.texture,
+                        alphaTest: 0.5,
+                        transparent: true,
+                        side: THREE.DoubleSide
+                    });
                     const geom = new THREE.BufferGeometry();
-                    const s = 0.15; // slightly smaller
+                    const s = 0.15;
                     const positions = [
                         -s, -s, -s, s, -s, s, s, s, s, -s, s, -s,
                         -s, -s, s, s, -s, -s, s, s, -s, -s, s, s
@@ -2441,50 +2630,26 @@ class Game {
                     geom.setIndex(indices);
                     geom.computeVertexNormals();
                     this.heldItemMesh = new THREE.Mesh(geom, mat);
-                } else if (blockProps.isBed || blockProps.isBedHead || blockProps.isLantern || blockProps.isFence || blockProps.isFenceGate || blockProps.isWall || slot.item.subtype === BLOCKS.CHORUS_PLANT || slot.item.subtype === BLOCKS.CHORUS_FLOWER) {
-                    // Bed/Lantern/Fence/Gate/Wall/Chorus held in hand: Extruded 2D item sprite like authentic Minecraft
+                    this.heldItemMesh.position.set(0.4, -0.2, -0.8);
+                } else if (isSpriteBlock) {
                     const iconCanvas = generateItemTexture(slot.item.type, slot.item.subtype, (c) => {
                         if (this.heldItemMesh && this.heldItemMesh.userData && this.heldItemMesh.userData.item === slot.item) {
-                            const newExtruded = createExtrudedItemMesh(c, 0.45, 0.035);
-                            newExtruded.position.copy(this.heldItemMesh.position);
-                            newExtruded.rotation.copy(this.heldItemMesh.rotation);
-                            newExtruded.userData.item = slot.item;
-                            this.viewModel.remove(this.heldItemMesh);
-                            if (this.heldItemMesh.geometry) this.heldItemMesh.geometry.dispose();
-                            if (this.heldItemMesh.material) this.heldItemMesh.material.dispose();
-                            this.heldItemMesh = newExtruded;
-                            this.viewModel.add(this.heldItemMesh);
+                            this._refreshHeldExtrudedMesh(c, slot.item);
                         }
                     });
                     this.heldItemMesh = createExtrudedItemMesh(iconCanvas, 0.45, 0.035);
-                    this.heldItemMesh.position.set(0.35, -0.32, -0.58);
-                    this.heldItemMesh.rotation.set(-0.2, 0.35, -0.75);
+                    if (slot.item.subtype === BLOCKS.TORCH || blockProps.isLever) {
+                        this.heldItemMesh.position.set(0.36, -0.28, -0.58);
+                        this.heldItemMesh.rotation.set(-0.15, 0.25, -0.25);
+                    } else {
+                        this.heldItemMesh.position.set(0.35, -0.30, -0.58);
+                        this.heldItemMesh.rotation.set(-0.2, 0.35, -0.45);
+                    }
                 } else {
-                    const isCactus = slot.item.subtype === BLOCKS.CACTUS;
-                    const geom = new THREE.BoxGeometry(isCactus ? 0.21875 : 0.25, 0.25, isCactus ? 0.21875 : 0.25).toNonIndexed();
-                    const uvs = geom.attributes.uv.array;
-                    const faceNames = ['side', 'side', 'top', 'bottom', 'side', 'side'];
-                    for (let i = 0; i < 6; i++) {
-                        const uvInfo = this.atlas.getUV(slot.item.subtype, faceNames[i]);
-                        for (let v = 0; v < 6; v++) {
-                            let baseU = uvs[i * 12 + v * 2];
-                            let baseV = uvs[i * 12 + v * 2 + 1];
-                            if (isCactus && (i === 2 || i === 3)) {
-                                baseU = 0.0625 + baseU * 0.875;
-                                baseV = 0.0625 + baseV * 0.875;
-                            }
-                            uvs[i * 12 + v * 2] = uvInfo.u + baseU * uvInfo.uSize;
-                            uvs[i * 12 + v * 2 + 1] = uvInfo.v + baseV * uvInfo.vSize;
-                        }
-                    }
-                    this.heldItemMesh = new THREE.Mesh(geom, mat);
-                }
-                if (!blockProps.isBed && !blockProps.isBedHead && !blockProps.isLantern && !blockProps.isFence && !blockProps.isFenceGate && !blockProps.isWall) {
+                    this.heldItemMesh = createHeldBlockMesh(slot.item.subtype, this.atlas, blockProps, 0.25);
                     this.heldItemMesh.position.set(0.4, -0.2, -0.8);
-                    if (!blockProps.isCross && slot.item.subtype !== BLOCKS.TORCH) {
-                        this.heldItemMesh.rotation.y = -Math.PI / 4;
-                        this.heldItemMesh.rotation.x = Math.PI / 8;
-                    }
+                    this.heldItemMesh.rotation.y = -Math.PI / 4;
+                    this.heldItemMesh.rotation.x = Math.PI / 8;
                 }
 
             } else if (slot.item.type === 'wand') {
@@ -2587,15 +2752,7 @@ class Game {
                     iconCanvas = generateItemTexture(slot.item.type, slot.item.subtype, (c) => {
                         // Update extruded mesh if texture loads asynchronously
                         if (this.heldItemMesh && this.heldItemMesh.userData && this.heldItemMesh.userData.item === slot.item) {
-                            const newExtruded = createExtrudedItemMesh(c, 0.45, 0.035);
-                            applyViewTransform(newExtruded);
-                            newExtruded.userData = Object.assign({}, this.heldItemMesh.userData);
-                            newExtruded.userData.item = slot.item;
-                            this.viewModel.remove(this.heldItemMesh);
-                            if (this.heldItemMesh.geometry) this.heldItemMesh.geometry.dispose();
-                            if (this.heldItemMesh.material) this.heldItemMesh.material.dispose();
-                            this.heldItemMesh = newExtruded;
-                            this.viewModel.add(this.heldItemMesh);
+                            this._refreshHeldExtrudedMesh(c, slot.item);
                         }
                     });
                 }
@@ -2789,6 +2946,11 @@ class Game {
                 this.particles.emit(entityHit.mob.position, 'blood', 5, 0xff0000);
                 this.input.mouse.leftClick = false; // single attack per click
                 this.breakTimer = 0.5; // attack cooldown reuse breakTimer
+            } else if (hit.hit && hit.blockType === BLOCKS.DRAGON_EGG && !this.player.isCreative && !this.input.keys.crouch) {
+                this._warpDragonEgg(hit.blockPos.x, hit.blockPos.y, hit.blockPos.z);
+                this.breakTimer = 0;
+                this.miningOverlay.visible = false;
+                this.input.mouse.leftClick = false;
             } else if (hit.hit && this.breakTimer >= 0) { // Mine block
                 this.breakTimer += dt;
 
@@ -2840,7 +3002,14 @@ class Game {
                         this.player.exhaustion = (this.player.exhaustion || 0) + 0.005;
                     }
                     
-                    if (blockType === BLOCKS.TORCH || blockType === BLOCKS.GLOWSTONE || blockType === BLOCKS.LANTERN || blockType === BLOCKS.SOUL_LANTERN) this.torchSystem.removeTorch(hit.blockPos.x, hit.blockPos.y, hit.blockPos.z);
+                    if (blockType === BLOCKS.TORCH || blockType === BLOCKS.GLOWSTONE || blockType === BLOCKS.LANTERN || blockType === BLOCKS.SOUL_LANTERN || blockType === BLOCKS.SEA_LANTERN || blockType === BLOCKS.SHROOMLIGHT || blockType === BLOCKS.REDSTONE_LAMP_ON || blockType === BLOCKS.CAMPFIRE) this.torchSystem.removeTorch(hit.blockPos.x, hit.blockPos.y, hit.blockPos.z);
+                    if (blockType === BLOCKS.CAMPFIRE) this.campfires.delete(`${hit.blockPos.x},${hit.blockPos.y},${hit.blockPos.z}`);
+                    if (blockType === BLOCKS.SCULK_SENSOR) this.sculkSensors.delete(`${hit.blockPos.x},${hit.blockPos.y},${hit.blockPos.z}`);
+                    if (blockType === BLOCKS.SPORE_BLOSSOM) this.sporeBlossoms.delete(`${hit.blockPos.x},${hit.blockPos.y},${hit.blockPos.z}`);
+                    if (blockType === BLOCKS.REDSTONE_BLOCK || blockType === BLOCKS.LEVER || blockType === BLOCKS.WOODEN_PRESSURE_PLATE || blockType === BLOCKS.STONE_PRESSURE_PLATE || blockType === BLOCKS.SCULK_SENSOR) {
+                        this._updateRedstoneAround(hit.blockPos.x, hit.blockPos.y, hit.blockPos.z);
+                    }
+                    this._triggerSculkNearby(hit.blockPos.x + 0.5, hit.blockPos.y + 0.5, hit.blockPos.z + 0.5);
                     if (blockType === BLOCKS.TALL_FERN) {
                         if (this.world.getBlock(hit.blockPos.x, hit.blockPos.y + 1, hit.blockPos.z) === BLOCKS.TALL_FERN_TOP) {
                             this.world.setBlock(hit.blockPos.x, hit.blockPos.y + 1, hit.blockPos.z, BLOCKS.AIR);
@@ -2950,23 +3119,40 @@ class Game {
             this.miningOverlay.visible = false;
         }
 
-        // Hover Outline
+        // Hover Outline (zero per-frame geometry allocation)
         if (hit.hit && !entityHit.hit) {
             const props = getBlockProperties(hit.blockType);
             if (props.isLiquid) {
                 this.blockOutline.visible = false;
             } else {
-                const isSmall = props.isCross || hit.blockType === BLOCKS.TORCH || hit.blockType === BLOCKS.DEAD_BUSH || hit.blockType === BLOCKS.MUSHROOM_STEM;
-                const size = isSmall ? 0.4 : 1.02;
-
-                this.blockOutline.geometry.dispose();
-                this.blockOutline.geometry = new THREE.EdgesGeometry(new THREE.BoxGeometry(size, size, size));
-
-                if (isSmall) {
-                    this.blockOutline.position.set(hit.blockPos.x + 0.5, hit.blockPos.y + 0.2, hit.blockPos.z + 0.5);
-                } else {
-                    this.blockOutline.position.set(hit.blockPos.x + 0.5, hit.blockPos.y + 0.5, hit.blockPos.z + 0.5);
+                const isCrossLike = props.isCross || hit.blockType === BLOCKS.TORCH || hit.blockType === BLOCKS.DEAD_BUSH || hit.blockType === BLOCKS.MUSHROOM_STEM;
+                let sx = 1.0, sy = 1.0, sz = 1.0;
+                let oy = 0.5;
+                if (isCrossLike) {
+                    sx = sy = sz = 0.42; oy = 0.21;
+                } else if (props.isSlab || props.isCake || props.isSculkSensor || props.isSculkShrieker) {
+                    sy = 0.5; oy = 0.25;
+                } else if (props.isCampfire) {
+                    sy = 0.4375; oy = 0.21875;
+                } else if (props.isStonecutter || hit.blockType === BLOCKS.STONECUTTER) {
+                    sy = 0.5625; oy = 0.28125;
+                } else if (props.isPressurePlate) {
+                    sx = sz = 0.88; sy = 0.08; oy = 0.04;
+                } else if (props.isLever) {
+                    sx = sz = 0.45; sy = 0.6; oy = 0.3;
+                } else if (props.isFarmland || props.isDirtPath) {
+                    sy = 0.9375; oy = 0.46875;
+                } else if (hit.blockType === BLOCKS.PORTAL_FRAME || hit.blockType === BLOCKS.END_PORTAL_FRAME_EYE) {
+                    sy = 0.8125; oy = 0.40625;
+                } else if (props.isBed || props.isBedHead) {
+                    sy = 0.5625; oy = 0.28125;
+                } else if (props.isLantern) {
+                    sx = sz = 0.42; sy = 0.72; oy = 0.36;
+                } else if (props.isLilyPad) {
+                    sy = 0.04; oy = 0.02;
                 }
+                this.blockOutline.scale.set(sx, sy, sz);
+                this.blockOutline.position.set(hit.blockPos.x + 0.5, hit.blockPos.y + oy, hit.blockPos.z + 0.5);
                 this.blockOutline.visible = true;
             }
         } else {
@@ -2978,9 +3164,11 @@ class Game {
             this.input.mouse.middleClick = false;
             if (this.player.isCreative && hit && hit.hit && hit.blockType) {
                 let targetType = hit.blockType;
-                if (targetType === BLOCKS.BED_HEAD) targetType = BLOCKS.BED;
+                if (targetType === BLOCKS.BED_HEAD) targetType = BLOCKS.RED_BED;
                 else if (targetType === BLOCKS.TALL_FERN_TOP) targetType = BLOCKS.TALL_FERN;
                 else if (targetType === BLOCKS.DUNGEON_DOOR_TOP) targetType = BLOCKS.DUNGEON_DOOR;
+                else if (targetType === BLOCKS.IRON_DOOR_TOP) targetType = BLOCKS.IRON_DOOR;
+                else if (targetType === BLOCKS.REDSTONE_LAMP_ON) targetType = BLOCKS.REDSTONE_LAMP;
                 else if (targetType === BLOCKS.KELP_PLANT) targetType = BLOCKS.KELP;
 
                 const blockName = getBlockName(targetType) || 'Block';
@@ -3048,38 +3236,6 @@ class Game {
         // Right click actions
         if (this.input.mouse.rightClick) {
             const slot = this.player.inventory.slots[this.player.selectedSlot];
-
-            // Ender Pearl throw
-            if (slot && slot.item.subtype === 'ender_pearl') {
-                const cam = this.engine.camera;
-                const dir = new THREE.Vector3();
-                cam.getWorldDirection(dir);
-                const pearlCanvas = generateItemTexture('material', 'ender_pearl');
-                const pearlTex = new THREE.CanvasTexture(pearlCanvas);
-                pearlTex.magFilter = THREE.NearestFilter;
-                pearlTex.minFilter = THREE.NearestFilter;
-                pearlTex.colorSpace = THREE.SRGBColorSpace;
-                const pearlMat = new THREE.SpriteMaterial({ map: pearlTex, transparent: true });
-                const pearlMesh = new THREE.Sprite(pearlMat);
-                pearlMesh.scale.set(0.35, 0.35, 0.35);
-                pearlMesh.position.copy(this.player.position).add(new THREE.Vector3(0, 1.5, 0));
-                this.engine.scene.add(pearlMesh);
-                this.thrownPearls.push({
-                    mesh: pearlMesh,
-                    velocity: dir.clone().multiplyScalar(28).add(new THREE.Vector3(0, 6, 0)),
-                    age: 0
-                });
-                // Consume one pearl
-                slot.count--;
-                if (slot.count <= 0) this.player.inventory.slots[this.player.selectedSlot] = null;
-                if (this.audio && this.audio.playEnderPearlThrow) {
-                    this.audio.playEnderPearlThrow();
-                } else if (this.audio && this.audio.playHit) {
-                    this.audio.playHit();
-                }
-                this.input.mouse.rightClick = false;
-                return;
-            }
 
             if (slot && slot.item.subtype === 'flint_and_steel' && hit.hit) {
                 const bx = hit.blockPos.x, by = hit.blockPos.y, bz = hit.blockPos.z;
@@ -3212,17 +3368,36 @@ class Game {
                 return;
             }
 
-            if (hit.hit && hit.blockType === window.BLOCKS.FURNACE) {
-                // Open Furnace
-                this.audio.playClick(); 
+            if (hit.hit && (hit.blockType === window.BLOCKS.FURNACE || hit.blockType === window.BLOCKS.SMOKER)) {
+                const isSmoker = (hit.blockType === window.BLOCKS.SMOKER);
+                this.audio.playClick();
                 const key = `${hit.blockPos.x},${hit.blockPos.y},${hit.blockPos.z}`;
                 if (!this.furnaces.has(key)) {
-                    this._addFurnace(hit.blockPos.x, hit.blockPos.y, hit.blockPos.z);
+                    this._addFurnace(hit.blockPos.x, hit.blockPos.y, hit.blockPos.z, isSmoker);
+                } else if (isSmoker) {
+                    this.furnaces.get(key).isSmoker = true;
                 }
                 this.ui.toggleFurnace(hit.blockPos.x, hit.blockPos.y, hit.blockPos.z, this.furnaces.get(key), () => {
                     this.input.requestPointerLock();
+                }, isSmoker);
+                document.exitPointerLock();
+                this.input.mouse.rightClick = false;
+                return;
+            }
+
+            if (hit.hit && hit.blockType === window.BLOCKS.STONECUTTER) {
+                this.audio.playClick();
+                this.ui.toggleStonecutter(hit.blockPos.x, hit.blockPos.y, hit.blockPos.z, () => {
+                    this.input.requestPointerLock();
                 });
                 document.exitPointerLock();
+                this.input.mouse.rightClick = false;
+                return;
+            }
+
+            if (hit.hit && (hit.blockType === window.BLOCKS.IRON_DOOR || hit.blockType === window.BLOCKS.IRON_DOOR_TOP)) {
+                this.audio.playClick();
+                this.showToast('Iron Door requires Redstone (Lever, Pressure Plate, or Redstone Block)', 2200);
                 this.input.mouse.rightClick = false;
                 return;
             }
@@ -3269,16 +3444,140 @@ class Game {
                 }
             }
 
+            if (hit.hit && hit.blockType === window.BLOCKS.CAKE && !this.input.keys.crouch) {
+                const bx = hit.blockPos.x, by = hit.blockPos.y, bz = hit.blockPos.z;
+                const slicesEaten = this.world.getData ? (this.world.getData(bx, by, bz) || 0) : 0;
+                if (this.player.hunger < 20 || this.player.health < this.player.maxHealth || this.player.isCreative) {
+                    this.player.hunger = Math.min(20, (this.player.hunger || 20) + 3);
+                    this.player.health = Math.min(this.player.maxHealth, this.player.health + 6);
+                    if (this.audio && this.audio.playEat) this.audio.playEat(hit.blockPos);
+                    this.particles.emit({ x: bx + 0.5, y: by + 0.55, z: bz + 0.5 }, 'block_break', 8, 0xf8f5ef);
+                    if (slicesEaten >= 6) {
+                        this.world.setBlock(bx, by, bz, BLOCKS.AIR);
+                    } else {
+                        this.world.setBlock(bx, by, bz, BLOCKS.CAKE, slicesEaten + 1);
+                    }
+                    this.input.mouse.rightClick = false;
+                    return;
+                }
+            }
+
+            if (hit.hit && hit.blockType === window.BLOCKS.NOTE_BLOCK && !this.input.keys.crouch) {
+                this._triggerNoteBlock(hit.blockPos.x, hit.blockPos.y, hit.blockPos.z, true);
+                this.input.mouse.rightClick = false;
+                return;
+            }
+
+            if (hit.hit && hit.blockType === window.BLOCKS.LEVER && !this.input.keys.crouch) {
+                const bx = hit.blockPos.x, by = hit.blockPos.y, bz = hit.blockPos.z;
+                const curData = this.world.getData ? (this.world.getData(bx, by, bz) || 0) : 0;
+                const nextData = curData ^ 8;
+                this.world.setBlock(bx, by, bz, BLOCKS.LEVER, nextData);
+                if (this.audio && this.audio.playLeverClick) this.audio.playLeverClick((nextData & 8) !== 0, hit.blockPos);
+                this._updateRedstoneAround(bx, by, bz);
+                this.input.mouse.rightClick = false;
+                return;
+            }
+
+            if (hit.hit && (hit.blockType === window.BLOCKS.REDSTONE_LAMP || hit.blockType === window.BLOCKS.REDSTONE_LAMP_ON) && (!slot || slot.item.type !== 'block') && !this.input.keys.crouch) {
+                const bx = hit.blockPos.x, by = hit.blockPos.y, bz = hit.blockPos.z;
+                const turnOn = (hit.blockType === window.BLOCKS.REDSTONE_LAMP);
+                this.world.setBlock(bx, by, bz, turnOn ? BLOCKS.REDSTONE_LAMP_ON : BLOCKS.REDSTONE_LAMP);
+                if (this.torchSystem) {
+                    if (turnOn) this.torchSystem.addTorch(bx, by, bz, BLOCKS.REDSTONE_LAMP_ON);
+                    else this.torchSystem.removeTorch(bx, by, bz);
+                }
+                if (this.audio && this.audio.playClick) this.audio.playClick();
+                this.input.mouse.rightClick = false;
+                return;
+            }
+
+            if (hit.hit && hit.blockType === window.BLOCKS.CAMPFIRE && slot && slot.item && !this.input.keys.crouch) {
+                const campCookMap = {
+                    'raw_beef': { subtype: 'cooked_beef', name: 'Steak', heal: 30 },
+                    'raw_porkchop': { subtype: 'cooked_porkchop', name: 'Cooked Porkchop', heal: 30 },
+                    'raw_chicken': { subtype: 'cooked_chicken', name: 'Cooked Chicken', heal: 25 },
+                    'raw_mutton': { subtype: 'cooked_mutton', name: 'Cooked Mutton', heal: 25 },
+                    'raw_fish': { subtype: 'cooked_fish', name: 'Cooked Fish', heal: 25 },
+                    'potato': { subtype: 'baked_potato', name: 'Baked Potato', heal: 20 }
+                };
+                const cooked = campCookMap[slot.item.subtype];
+                if (cooked) {
+                    const bx = hit.blockPos.x, by = hit.blockPos.y, bz = hit.blockPos.z;
+                    if (!this.input.creativeMode) {
+                        slot.count--;
+                        if (slot.count <= 0) this.player.inventory.slots[this.player.selectedSlot] = null;
+                    }
+                    const outFood = new Item('food', cooked.subtype, { heal: cooked.heal }, cooked.name);
+                    outFood.stackable = true; outFood.maxStack = 64;
+                    if (!this.player.inventory.addItem(outFood, 1)) {
+                        this.entityManager.spawnItem(outFood, 1, new THREE.Vector3(bx + 0.5, by + 0.8, bz + 0.5));
+                    }
+                    if (this.audio && this.audio.playSizzle) this.audio.playSizzle(hit.blockPos);
+                    this.particles.emit({ x: bx + 0.5, y: by + 0.65, z: bz + 0.5 }, 'smoke', 10, 0xdddddd);
+                    this.particles.emit({ x: bx + 0.5, y: by + 0.55, z: bz + 0.5 }, 'fire', 6, 0xff7722);
+                    this.showToast(`Cooked ${cooked.name}!`, 1400);
+                    this.ui.renderGrid(this.ui.elements.mainHotbar, this.player.inventory.slots.slice(0, 9), 0, this.player, 'inventory');
+                    this.input.mouse.rightClick = false;
+                    return;
+                }
+            }
+
+            if (hit.hit && hit.blockType === window.BLOCKS.DRAGON_EGG && !this.input.keys.crouch) {
+                this._warpDragonEgg(hit.blockPos.x, hit.blockPos.y, hit.blockPos.z);
+                this.input.mouse.rightClick = false;
+                return;
+            }
+
+            if (hit.hit && hit.blockType === window.BLOCKS.SWEET_BERRY_BUSH) {
+                const bx = hit.blockPos.x, by = hit.blockPos.y, bz = hit.blockPos.z;
+                const berryCount = 1 + Math.floor(Math.random() * 2);
+                const berryItem = new Item('food', 'sweet_berries', { heal: 2, hunger: 2 }, 'Sweet Berries');
+                berryItem.stackable = true; berryItem.maxStack = 64;
+                if (!this.player.inventory.addItem(berryItem, berryCount)) {
+                    this.entityManager.spawnItem(berryItem, berryCount, new THREE.Vector3(bx + 0.5, by + 0.6, bz + 0.5));
+                }
+                if (this.audio && this.audio.playPop) this.audio.playPop(hit.blockPos);
+                this.particles.emit({ x: bx + 0.5, y: by + 0.5, z: bz + 0.5 }, 'block_break', 6, 0xa81c20);
+                this.ui.renderGrid(this.ui.elements.mainHotbar, this.player.inventory.slots.slice(0, 9), 0, this.player, 'inventory');
+                this.input.mouse.rightClick = false;
+                return;
+            }
+
             if (hit.hit && hit.blockType === window.BLOCKS.BOOKSHELF) {
                 // Restore Mana
                 if (this.player.mana < this.player.maxMana) {
-                    this.player.mana += 20;
-                    if (this.player.mana > this.player.maxMana) this.player.mana = this.player.maxMana;
-                    this.audio.playMC('random/levelup', 0.6); 
-                    
-                    // Consume bookshelf? Or let it be reusable? Let's make it reusable but with a tiny cooldown maybe? 
-                    // No cooldown mentioned. 
+                    this.player.mana = Math.min(this.player.maxMana, this.player.mana + 20);
+                    this.audio.playMC('random/levelup', 0.6);
+                    this.particles.emit({ x: hit.blockPos.x + 0.5, y: hit.blockPos.y + 0.8, z: hit.blockPos.z + 0.5 }, 'enchant', 10, 0x55ffff);
+                    this.showToast('Bookshelf Mana +20', 1400);
                 }
+                this.input.mouse.rightClick = false;
+                return;
+            }
+
+            if (slot && slot.item && slot.item.subtype === 'snowball') {
+                this.isSwinging = true;
+                this.swingProgress = 0;
+                if (!this.input.creativeMode) {
+                    slot.count--;
+                    if (slot.count <= 0) this.player.inventory.slots[this.player.selectedSlot] = null;
+                    this.ui.renderGrid(this.ui.elements.mainHotbar, this.player.inventory.slots.slice(0, 9), 0, this.player, 'inventory');
+                }
+                if (this.audio && this.audio.playSnowballThrow) this.audio.playSnowballThrow(this.player.position);
+                const eyePos = this.player.getEyePosition();
+                const lookDir = this.player.getLookDirection();
+                const snowGeo = new THREE.SphereGeometry(0.16, 6, 6);
+                const snowMat = new THREE.MeshStandardMaterial({ color: 0xf4f9ff, roughness: 0.6 });
+                const snowMesh = new THREE.Mesh(snowGeo, snowMat);
+                snowMesh.position.copy(eyePos);
+                this.engine.scene.add(snowMesh);
+                this.thrownSnowballs.push({
+                    mesh: snowMesh,
+                    position: eyePos.clone(),
+                    velocity: lookDir.clone().multiplyScalar(25),
+                    life: 0
+                });
                 this.input.mouse.rightClick = false;
                 return;
             }
@@ -3824,7 +4123,9 @@ class Game {
                         }
                         this.input.mouse.rightClick = false;
                         return;
-                    } else if (slot.item.subtype === BLOCKS.DUNGEON_DOOR) {
+                    } else if (slot.item.subtype === BLOCKS.DUNGEON_DOOR || slot.item.subtype === BLOCKS.IRON_DOOR) {
+                        const isIron = (slot.item.subtype === BLOCKS.IRON_DOOR);
+                        const topDoorType = isIron ? BLOCKS.IRON_DOOR_TOP : BLOCKS.DUNGEON_DOOR_TOP;
                         const curBlockTop = this.world.getBlock(placePos.x, placePos.y + 1, placePos.z);
                         const _topOverlap = (
                             _pp.x - 0.3 < placePos.x + 1 && _pp.x + 0.3 > placePos.x &&
@@ -3833,11 +4134,14 @@ class Game {
                         );
                         if (!_topOverlap && (curBlockTop === BLOCKS.AIR || curBlockTop === BLOCKS.WATER || curBlockTop === BLOCKS.SWAMP_WATER || curBlockTop === BLOCKS.LAVA)) {
                             this.world.setBlock(placePos.x, placePos.y, placePos.z, slot.item.subtype);
-                            this.world.setBlock(placePos.x, placePos.y + 1, placePos.z, BLOCKS.DUNGEON_DOOR_TOP);
+                            this.world.setBlock(placePos.x, placePos.y + 1, placePos.z, topDoorType);
                             this.audio.playPlace(slot.item.subtype, placePos);
-                            slot.count--;
-                            if (slot.count <= 0) {
-                                this.player.inventory.slots[this.player.selectedSlot] = null;
+                            if (isIron) this._updateRedstoneAround(placePos.x, placePos.y, placePos.z);
+                            if (!this.input.creativeMode) {
+                                slot.count--;
+                                if (slot.count <= 0) {
+                                    this.player.inventory.slots[this.player.selectedSlot] = null;
+                                }
                             }
                             this.ui.renderGrid(this.ui.elements.mainHotbar, this.player.inventory.slots.slice(0, 9), 0, this.player, 'inventory');
                             if (this.ui.isOpen) {
@@ -3900,7 +4204,16 @@ class Game {
                         }
 
                         this.world.setBlock(placePos.x, placePos.y, placePos.z, blockToPlace, blockData);
-                        if (slot.item.subtype === BLOCKS.TORCH || slot.item.subtype === BLOCKS.GLOWSTONE || slot.item.subtype === BLOCKS.LANTERN || slot.item.subtype === BLOCKS.SOUL_LANTERN) this.torchSystem.addTorch(placePos.x, placePos.y, placePos.z);
+                        if (blockToPlace === BLOCKS.TORCH || blockToPlace === BLOCKS.GLOWSTONE || blockToPlace === BLOCKS.LANTERN || blockToPlace === BLOCKS.SOUL_LANTERN || blockToPlace === BLOCKS.SEA_LANTERN || blockToPlace === BLOCKS.SHROOMLIGHT || blockToPlace === BLOCKS.REDSTONE_LAMP_ON || blockToPlace === BLOCKS.CAMPFIRE) {
+                            this.torchSystem.addTorch(placePos.x, placePos.y, placePos.z, blockToPlace);
+                        }
+                        if (blockToPlace === BLOCKS.CAMPFIRE) this.campfires.add(`${placePos.x},${placePos.y},${placePos.z}`);
+                        if (blockToPlace === BLOCKS.SCULK_SENSOR) this.sculkSensors.add(`${placePos.x},${placePos.y},${placePos.z}`);
+                        if (blockToPlace === BLOCKS.SPORE_BLOSSOM) this.sporeBlossoms.add(`${placePos.x},${placePos.y},${placePos.z}`);
+                        if (blockToPlace === BLOCKS.REDSTONE_BLOCK || blockToPlace === BLOCKS.REDSTONE_LAMP || blockToPlace === BLOCKS.LEVER || blockToPlace === BLOCKS.TNT) {
+                            this._updateRedstoneAround(placePos.x, placePos.y, placePos.z);
+                        }
+                        this._triggerSculkNearby(placePos.x + 0.5, placePos.y + 0.5, placePos.z + 0.5);
                         this.audio.playPlace(slot.item.subtype, placePos);
                         if (!this.input.creativeMode) {
                             slot.count--;
@@ -5107,7 +5420,7 @@ class Game {
             const blockHit = this.world.raycast(p.position, rayDir, rayDist);
             
             const hit = blockHit && blockHit.hit;
-            const hitPos = (blockHit && blockHit.hit) ? blockHit.point : nextPos;
+            const hitPos = (blockHit && blockHit.hit) ? (blockHit.position || nextPos) : nextPos;
             
             if (hit || p.life > 6.0) {
                 if (hit) {
@@ -5214,8 +5527,34 @@ class Game {
                 // 2. Check world block collisions
                 const blockHit = this.world.raycast(arr.position, stepDir, stepDist);
                 if (blockHit && blockHit.hit) {
-                    if (this.audio && this.audio.playPop) this.audio.playPop(blockHit.point);
-                    this.particles.emit(blockHit.point, 'smoke', 4, 0xaaaaaa);
+                    const hitPt = blockHit.position || nextPos;
+                    if (this.audio && this.audio.playPop) this.audio.playPop(hitPt);
+                    this.particles.emit(hitPt, 'smoke', 4, 0xaaaaaa);
+                    if (blockHit.blockType === BLOCKS.TARGET) {
+                        const hp = blockHit.blockPos;
+                        this.particles.emit(hitPt, 'crit', 16, 0xffd700);
+                        if (this.audio && this.audio.playNoteBlock) this.audio.playNoteBlock(24, 'bell', hitPt);
+                        this.showToast('Bullseye!', 1500);
+                        this._updateRedstoneAround(hp.x, hp.y, hp.z);
+                        const dirs = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+                        for (const [dx, dy, dz] of dirs) {
+                            const nb = this.world.getBlock(hp.x + dx, hp.y + dy, hp.z + dz);
+                            if (nb === BLOCKS.REDSTONE_LAMP) {
+                                this.world.setBlock(hp.x + dx, hp.y + dy, hp.z + dz, BLOCKS.REDSTONE_LAMP_ON);
+                                if (this.torchSystem) this.torchSystem.addTorch(hp.x + dx, hp.y + dy, hp.z + dz, BLOCKS.REDSTONE_LAMP_ON);
+                                setTimeout(() => {
+                                    if (this.world.getBlock(hp.x + dx, hp.y + dy, hp.z + dz) === BLOCKS.REDSTONE_LAMP_ON && !this._hasRedstonePower(hp.x + dx, hp.y + dy, hp.z + dz)) {
+                                        this.world.setBlock(hp.x + dx, hp.y + dy, hp.z + dz, BLOCKS.REDSTONE_LAMP);
+                                        if (this.torchSystem) this.torchSystem.removeTorch(hp.x + dx, hp.y + dy, hp.z + dz);
+                                    }
+                                }, 1200);
+                            } else if (nb === BLOCKS.NOTE_BLOCK) {
+                                this._triggerNoteBlock(hp.x + dx, hp.y + dy, hp.z + dz, false);
+                            } else if (nb === BLOCKS.TNT) {
+                                this.igniteTNT(hp.x + dx, hp.y + dy, hp.z + dz);
+                            }
+                        }
+                    }
                     this.engine.scene.remove(arr.mesh);
                     this.arrows.splice(i, 1);
                     continue;
@@ -5233,6 +5572,112 @@ class Game {
             }
         }
 
+        // Update Thrown Snowballs
+        if (this.thrownSnowballs && this.thrownSnowballs.length > 0) {
+            for (let i = this.thrownSnowballs.length - 1; i >= 0; i--) {
+                const sb = this.thrownSnowballs[i];
+                sb.life += dt;
+                sb.velocity.y -= 20 * dt;
+                const nextPos = sb.position.clone().addScaledVector(sb.velocity, dt);
+                const stepVec = nextPos.clone().sub(sb.position);
+                const stepDist = stepVec.length();
+                const stepDir = stepDist > 0.0001 ? stepVec.clone().normalize() : new THREE.Vector3(0, -1, 0);
+
+                if (Math.random() < 0.5) this.particles.emit(sb.position, 'smoke', 1, 0xf4f9ff);
+
+                let hitMob = null;
+                if (this.entityManager && this.entityManager.mobs) {
+                    const eHit = this.entityManager.raycast(sb.position, stepDir, stepDist + 0.3);
+                    if (eHit && eHit.hit && eHit.mob) hitMob = eHit.mob;
+                }
+                if (hitMob) {
+                    const dmg = (hitMob.type === 'LAVASLIME' || hitMob.type === 'PIGLIN_BRUISER') ? 3 : 0.5;
+                    hitMob.takeDamage(dmg, stepDir.clone().multiplyScalar(1.4));
+                    if (this.audio && this.audio.playPop) this.audio.playPop(sb.position);
+                    this.particles.emit(sb.position, 'block_break', 10, 0xe8eff5);
+                    this.engine.scene.remove(sb.mesh); sb.mesh.geometry.dispose(); sb.mesh.material.dispose();
+                    this.thrownSnowballs.splice(i, 1);
+                    continue;
+                }
+
+                const blockHit = this.world.raycast(sb.position, stepDir, stepDist);
+                if ((blockHit && blockHit.hit) || sb.life > 6.0 || sb.position.y < -30) {
+                    const pt = (blockHit && blockHit.position) ? blockHit.position : sb.position;
+                    this.particles.emit(pt, 'block_break', 10, 0xe8eff5);
+                    if (this.audio && this.audio.playPop) this.audio.playPop(pt);
+                    if (blockHit && blockHit.blockType === BLOCKS.TARGET) {
+                        this.particles.emit(pt, 'crit', 10, 0xffd700);
+                        if (this.audio && this.audio.playNoteBlock) this.audio.playNoteBlock(18, 'bell', pt);
+                        this.showToast('Target Hit!', 1200);
+                    }
+                    this.engine.scene.remove(sb.mesh); sb.mesh.geometry.dispose(); sb.mesh.material.dispose();
+                    this.thrownSnowballs.splice(i, 1);
+                    continue;
+                }
+                sb.position.copy(nextPos);
+                sb.mesh.position.copy(nextPos);
+            }
+        }
+
+        // Pressure Plate step detection & auto-release
+        if (this.player && this.world) {
+            const px = Math.floor(this.player.position.x);
+            const py = Math.floor(this.player.position.y + 0.05);
+            const pz = Math.floor(this.player.position.z);
+            const footBlock = this.world.getBlock(px, py, pz);
+            if (footBlock === BLOCKS.WOODEN_PRESSURE_PLATE || footBlock === BLOCKS.STONE_PRESSURE_PLATE) {
+                const pKey = `${px},${py},${pz}`;
+                const wasActive = this.pressedPlates.has(pKey);
+                this.pressedPlates.set(pKey, { x: px, y: py, z: pz, blockType: footBlock, timer: 0.45 });
+                if (!wasActive) {
+                    this.world.setBlock(px, py, pz, footBlock, 1);
+                    if (this.audio && this.audio.playLeverClick) this.audio.playLeverClick(true, { x: px, y: py, z: pz });
+                    this._updateRedstoneAround(px, py, pz);
+                }
+            }
+            for (const [pKey, pl] of this.pressedPlates.entries()) {
+                pl.timer -= dt;
+                if (pl.timer <= 0) {
+                    this.pressedPlates.delete(pKey);
+                    const curB = this.world.getBlock(pl.x, pl.y, pl.z);
+                    if (curB === BLOCKS.WOODEN_PRESSURE_PLATE || curB === BLOCKS.STONE_PRESSURE_PLATE) {
+                        this.world.setBlock(pl.x, pl.y, pl.z, curB, 0);
+                        if (this.audio && this.audio.playLeverClick) this.audio.playLeverClick(false, pl);
+                        this._updateRedstoneAround(pl.x, pl.y, pl.z);
+                    }
+                }
+            }
+
+            // Sculk Sensor footstep detection (sneaking bypasses vibrations!)
+            if (this.sculkSensors.size > 0 && !this.input.keys.crouch) {
+                const pSpeed = Math.hypot(this.player.velocity.x, this.player.velocity.z);
+                if (pSpeed > 1.8 || !this.player.grounded) {
+                    this._triggerSculkNearby(this.player.position.x, this.player.position.y, this.player.position.z);
+                }
+            }
+
+            // Campfire & Spore Blossom ambient particles
+            for (const cKey of this.campfires) {
+                if (Math.random() < 0.25) {
+                    const [cx, cy, cz] = cKey.split(',').map(Number);
+                    if (this.world.getBlock(cx, cy, cz) !== BLOCKS.CAMPFIRE) { this.campfires.delete(cKey); continue; }
+                    if ((cx - this.player.position.x) ** 2 + (cz - this.player.position.z) ** 2 < 900) {
+                        this.particles.emit({ x: cx + 0.35 + Math.random() * 0.3, y: cy + 0.55, z: cz + 0.35 + Math.random() * 0.3 }, 'smoke', 1, 0xbbbbbb);
+                        if (Math.random() < 0.35) this.particles.emit({ x: cx + 0.3 + Math.random() * 0.4, y: cy + 0.4, z: cz + 0.3 + Math.random() * 0.4 }, 'fire', 1, 0xff7722);
+                    }
+                }
+            }
+            for (const sKey of this.sporeBlossoms) {
+                if (Math.random() < 0.18) {
+                    const [sx, sy, sz] = sKey.split(',').map(Number);
+                    if (this.world.getBlock(sx, sy, sz) !== BLOCKS.SPORE_BLOSSOM) { this.sporeBlossoms.delete(sKey); continue; }
+                    if ((sx - this.player.position.x) ** 2 + (sz - this.player.position.z) ** 2 < 900) {
+                        this.particles.emit({ x: sx + Math.random(), y: sy - 0.1, z: sz + Math.random() }, 'bonemeal', 1, Math.random() < 0.4 ? 0xffa6d8 : 0x8dff72);
+                    }
+                }
+            }
+        }
+
         // Update particles
         if (this.particles) this.particles.update(dt);
         
@@ -5246,10 +5691,26 @@ class Game {
             this.atlas.updateAnimatedTextures(time);
         }
         
-        // 1. Main Render Pass (ensure shadow map updates only once per frame)
+        // 1. Main Render Pass (update shadow map when player moves >= 0.5 blocks, chunk nearby updates, or every 110ms)
         this.engine.renderer.autoClear = false;
         this.engine.renderer.shadowMap.autoUpdate = false;
-        this.engine.renderer.shadowMap.needsUpdate = true;
+        let needShadow = false;
+        if (!this._lastShadowPos) {
+            this._lastShadowPos = this.player.position.clone();
+            this._lastShadowTime = time;
+            needShadow = true;
+        } else {
+            const sp = this._lastShadowPos;
+            const pp = this.player.position;
+            const movedSq = (pp.x - sp.x) * (pp.x - sp.x) + (pp.y - sp.y) * (pp.y - sp.y) + (pp.z - sp.z) * (pp.z - sp.z);
+            if (movedSq >= 0.25 || (time - this._lastShadowTime >= 110) || (this.world && this.world._shadowDirty)) {
+                needShadow = true;
+                this._lastShadowPos.copy(pp);
+                this._lastShadowTime = time;
+                if (this.world) this.world._shadowDirty = false;
+            }
+        }
+        this.engine.renderer.shadowMap.needsUpdate = needShadow;
         this.engine.renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
         this.engine.renderer.setScissorTest(false);
         this.engine.renderer.clear();
@@ -5279,7 +5740,7 @@ class Game {
             }
 
             const isUnderground = this.currentDimension === 'nether' || (this.engine.planetParams && this.engine.planetParams.theme === 'nether');
-            this._minimapFrameCounter = (this._minimapFrameCounter + 1) % 6;
+            this._minimapFrameCounter = (this._minimapFrameCounter + 1) % 10;
 
             if (!isUnderground && this._minimapFrameCounter === 1) {
                 const camY = 250;
@@ -5303,7 +5764,7 @@ class Game {
                 visArray.length = 0;
 
                 for (const chunk of this.world.chunks.values()) {
-                    const isNear = Math.abs(chunk.cx - pChunkX) <= 6 && Math.abs(chunk.cz - pChunkZ) <= 6;
+                    const isNear = Math.abs(chunk.cx - pChunkX) <= 4 && Math.abs(chunk.cz - pChunkZ) <= 4;
                     const m = chunk.mesh;
                     const cm = chunk.crossMesh;
                     const wm = chunk.waterMesh;
@@ -6446,7 +6907,7 @@ function setupOptionsUI(game) {
         startValId: 'start-render-distance-val',
         pauseValId: 'render-distance-val',
         storageKey: 'slopcraft_render_dist',
-        defaultVal: 10,
+        defaultVal: 8,
         onApply: (val) => {
             if (game) game.renderDistance = val;
             if (game && game.world) game.world.setRenderDistance(val);

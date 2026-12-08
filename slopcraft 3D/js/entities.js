@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { CHUNK_HEIGHT, CHUNK_SIZE } from './constants.js?v=116';
 import { generateRandomWand, generateRandomSpell, generateRandomModifier } from './magic.js?v=116';
-import { getBlockProperties, BLOCKS, generateItemTexture, generateMobTexture, generatePlayerSkinTextures, createSteveBodyMaterials, getMobBoxMaterials, createExtrudedItemMesh } from './textures.js?v=157';
+import { getBlockProperties, BLOCKS, generateItemTexture, generateMobTexture, generatePlayerSkinTextures, createSteveBodyMaterials, getMobBoxMaterials, createExtrudedItemMesh, createHeldBlockMesh } from './textures.js?v=160';
 
 // Pre-allocated buffers for GC-free math
 const _tempMin = new THREE.Vector3();
@@ -420,6 +420,50 @@ export class Player {
         if (blockUnderFeet === BLOCKS.QUICKSOIL || (window.BLOCKS && blockUnderFeet === window.BLOCKS.QUICKSOIL)) {
             drag = 2.5; // Slippery fast Aether quicksoil
             speed *= 1.6;
+        } else if (blockUnderFeet === BLOCKS.BLUE_ICE) {
+            drag = 1.6;
+            speed *= 1.45;
+        } else if (blockUnderFeet === BLOCKS.ICE || blockUnderFeet === BLOCKS.PACKED_ICE) {
+            drag = 2.8;
+            speed *= 1.15;
+        } else if (blockUnderFeet === BLOCKS.SOUL_SAND) {
+            speed *= 0.55;
+            if (this.grounded && moveDir.lengthSq() > 0 && Math.random() < 0.12 && window.game && window.game.particles) {
+                window.game.particles.emit(this.position, 'smoke', 1, 0x6b5647);
+            }
+        }
+
+        // Surface & contact hazards (Magma, Campfire, Cactus, Sweet Berry Bush)
+        if (!this.isCreative && world) {
+            this._hazardTimer = Math.max(0, (this._hazardTimer || 0) - dt);
+            if (this._hazardTimer <= 0) {
+                let hazardDmg = 0;
+                if (!keys.crouch && blockUnderFeet === BLOCKS.MAGMA) {
+                    hazardDmg = 1;
+                } else if (blockUnderFeet === BLOCKS.CAMPFIRE || blockIn === BLOCKS.CAMPFIRE) {
+                    hazardDmg = 1;
+                } else {
+                    const bx = Math.floor(this.position.x);
+                    const by = Math.floor(this.position.y + 0.5);
+                    const bz = Math.floor(this.position.z);
+                    if (blockIn === BLOCKS.CACTUS || blockUnderFeet === BLOCKS.CACTUS) {
+                        hazardDmg = 1;
+                    } else if (world.getBlock(bx + 1, by, bz) === BLOCKS.CACTUS && (this.position.x + 0.34 > bx + 1 - 0.06)) hazardDmg = 1;
+                    else if (world.getBlock(bx - 1, by, bz) === BLOCKS.CACTUS && (this.position.x - 0.34 < bx + 0.06)) hazardDmg = 1;
+                    else if (world.getBlock(bx, by, bz + 1) === BLOCKS.CACTUS && (this.position.z + 0.34 > bz + 1 - 0.06)) hazardDmg = 1;
+                    else if (world.getBlock(bx, by, bz - 1) === BLOCKS.CACTUS && (this.position.z - 0.34 < bz + 0.06)) hazardDmg = 1;
+                    else if (blockIn === BLOCKS.SWEET_BERRY_BUSH && moveDir.lengthSq() > 0) hazardDmg = 1;
+                }
+                if (hazardDmg > 0) {
+                    this.takeDamage(hazardDmg);
+                    this._hazardTimer = 0.7;
+                    const d = document.getElementById('damage-flash');
+                    if (d) { d.classList.add('active'); setTimeout(() => d.classList.remove('active'), 180); }
+                    if (window.game && window.game.audio && window.game.audio.playHurt) {
+                        window.game.audio.playHurt(this.position);
+                    }
+                }
+            }
         }
 
         // X/Z velocity update
@@ -588,6 +632,21 @@ export class Player {
                 this.grounded = false;
                 this.fallDistance = 0;
                 if (window.game && window.game.particles) window.game.particles.emit(this.position, 'cloud', 10, 0xffffff);
+            } else if (blockUnder === BLOCKS.SLIME_BLOCK && !keys.crouch) {
+                if (this.fallDistance > 0.6) {
+                    const bounce = Math.min(20, Math.max(8.5, Math.sqrt(this.fallDistance * 24) * 0.78));
+                    this.velocity.y = bounce;
+                    this.grounded = false;
+                    this.fallStartY = this.position.y;
+                    if (window.game && window.game.particles) window.game.particles.emit(this.position, 'magic', 12, 0x76d435);
+                    if (window.game && window.game.audio && window.game.audio.playSquish) window.game.audio.playSquish(this.position);
+                }
+                this.fallDistance = 0;
+            } else if (blockUnder === BLOCKS.HAY_BALE) {
+                if (this.fallDistance > 1.5 && window.game && window.game.particles) {
+                    window.game.particles.emit(this.position, 'block_break', 8, 0xc89b2b);
+                }
+                this.fallDistance *= 0.2;
             } else {
                 // Farmland trampling on landing from a fall
                 const fx = Math.floor(this.position.x);
@@ -637,7 +696,7 @@ export class Player {
                     for (let z = minZ; z <= maxZ; z++) {
                         const b = world.getBlock(x, y, z);
                         if (getBlockProperties(b).solid) {
-                            if (!(b === window.BLOCKS.DUNGEON_DOOR && world.isDoorOpen && world.isDoorOpen(x, y, z))) {
+                            if (!(getBlockProperties(b).isDoor && world.isDoorOpen && world.isDoorOpen(x, y, z))) {
                                 isStuck = true;
                                 break;
                             }
@@ -1072,15 +1131,29 @@ export class Player {
         if (slot.item.type === 'block') {
             const atlas = window.game && window.game.atlas;
             const blockProps = getBlockProperties ? getBlockProperties(slot.item.subtype) : {};
-            if (atlas) {
-                const mat = new THREE.MeshLambertMaterial({
-                    map: atlas.texture,
-                    alphaTest: 0.5,
-                    transparent: blockProps.transparent || blockProps.isCross || false,
-                    side: blockProps.isCross ? THREE.DoubleSide : THREE.FrontSide
+            const isSpriteBlock = blockProps.isBed || blockProps.isBedHead || blockProps.isLantern || blockProps.isDoor || blockProps.isCake || blockProps.isCampfire || blockProps.isLever || slot.item.subtype === BLOCKS.TORCH;
+            if (isSpriteBlock) {
+                const iconCanvas = generateItemTexture(slot.item.type, slot.item.subtype, (c) => {
+                    if (heldContainer.userData.currentKey === currentKey) {
+                        clearHeld();
+                        const m = createExtrudedItemMesh(c, 0.42, 0.035);
+                        m.position.set(0, 0.12, -0.08);
+                        m.rotation.set(-Math.PI / 6, Math.PI / 4, 0);
+                        heldContainer.add(m);
+                    }
                 });
-
-                if (blockProps.isCross || slot.item.subtype === BLOCKS.TORCH) {
+                const m = createExtrudedItemMesh(iconCanvas, 0.42, 0.035);
+                m.position.set(0, 0.12, -0.08);
+                m.rotation.set(-Math.PI / 6, Math.PI / 4, 0);
+                heldContainer.add(m);
+            } else if (atlas) {
+                if (blockProps.isCross) {
+                    const mat = new THREE.MeshLambertMaterial({
+                        map: atlas.texture,
+                        alphaTest: 0.5,
+                        transparent: true,
+                        side: THREE.DoubleSide
+                    });
                     const geom = new THREE.BufferGeometry();
                     const s = 0.12;
                     const positions = [
@@ -1101,19 +1174,7 @@ export class Player {
                     m.position.set(0, 0.12, -0.08);
                     heldContainer.add(m);
                 } else {
-                    const geom = new THREE.BoxGeometry(0.25, 0.25, 0.25).toNonIndexed();
-                    const uvs = geom.attributes.uv.array;
-                    const faceNames = ['side', 'side', 'top', 'bottom', 'side', 'side'];
-                    for (let i = 0; i < 6; i++) {
-                        const uvInfo = atlas.getUV(slot.item.subtype, faceNames[i]);
-                        for (let v = 0; v < 6; v++) {
-                            const baseU = uvs[i * 12 + v * 2];
-                            const baseV = uvs[i * 12 + v * 2 + 1];
-                            uvs[i * 12 + v * 2] = uvInfo.u + baseU * uvInfo.uSize;
-                            uvs[i * 12 + v * 2 + 1] = uvInfo.v + baseV * uvInfo.vSize;
-                        }
-                    }
-                    const m = new THREE.Mesh(geom, mat);
+                    const m = createHeldBlockMesh(slot.item.subtype, atlas, blockProps, 0.25);
                     m.position.set(0, 0.10, -0.12);
                     m.rotation.set(Math.PI / 8, -Math.PI / 4, 0);
                     heldContainer.add(m);

@@ -391,27 +391,24 @@ class Car {
             if (!this.airborne) {
                 const corners = this.getCorners();
                 if (typeof currentTrack !== 'undefined' && currentTrack && typeof TILE_TYPES !== 'undefined') {
-                    let touchingCrossroad = false;
-                    for (const c of corners) {
-                        const col = Math.floor(c.x / 100);
-                        const row = Math.floor(c.y / 100);
+                    let hasHOver = false;
+                    let hasVOver = false;
+                    const samplePts = [{ x: this.x, y: this.y }, ...corners];
+                    for (const pt of samplePts) {
+                        const col = Math.floor(pt.x / 100);
+                        const row = Math.floor(pt.y / 100);
                         const tileId = currentTrack.getTile(col, row);
-                        if (tileId === TILE_TYPES.CROSSROAD_H_OVER.id || tileId === TILE_TYPES.CROSSROAD_V_OVER.id || (tileId >= TILE_TYPES.SPLIT_UP.id && tileId <= TILE_TYPES.SPLIT_LEFT.id)) {
-                            touchingCrossroad = true;
-                            break;
-                        }
+                        if (tileId === TILE_TYPES.CROSSROAD_H_OVER.id) hasHOver = true;
+                        else if (tileId === TILE_TYPES.CROSSROAD_V_OVER.id) hasVOver = true;
                     }
-                    
-                    if (touchingCrossroad) {
+
+                    if (hasHOver || hasVOver) {
                         if (!this.crossroadAxis) {
                             this.crossroadAxis = Math.abs(Math.cos(this.angle)) > Math.abs(Math.sin(this.angle)) ? 'H' : 'V';
                         }
-                        
-                        // Determine if car is on the overpass for rendering order
-                        this.isOnOverpass = false;
-                        const centerTileId = currentTrack.getTile(Math.floor(this.x / 100), Math.floor(this.y / 100));
-                        if (centerTileId === TILE_TYPES.CROSSROAD_H_OVER.id && this.crossroadAxis === 'H') this.isOnOverpass = true;
-                        if (centerTileId === TILE_TYPES.CROSSROAD_V_OVER.id && this.crossroadAxis === 'V') this.isOnOverpass = true;
+
+                        // Keep overpass render priority whenever any corner or center touches a matching bridge deck
+                        this.isOnOverpass = (hasHOver && this.crossroadAxis === 'H') || (hasVOver && this.crossroadAxis === 'V');
                     } else {
                         this.crossroadAxis = null;
                         this.isOnOverpass = false;
@@ -699,20 +696,33 @@ class Car {
         // We use a more generous 5% margin (vs the 10% collision canvas margin) to avoid false
         // violations caused by diagonal corners on the pixel boundary.
         if (typeof currentTrack !== 'undefined' && currentTrack && typeof TILE_TYPES !== 'undefined') {
-            const pointCol = (px / 100) | 0;
-            const pointRow = (py / 100) | 0;
+            const pointCol = Math.floor(px / 100);
+            const pointRow = Math.floor(py / 100);
             const tileId = currentTrack.getTile(pointCol, pointRow);
-            if ((tileId === TILE_TYPES.CROSSROAD_H_OVER.id || tileId === TILE_TYPES.CROSSROAD_V_OVER.id) && this.crossroadAxis) {
-                const isCarHorizontal = this.crossroadAxis === 'H';
-                const localX = px - pointCol * 100;
-                const localY = py - pointRow * 100;
-                
-                if (isCarHorizontal) {
-                    // Driving H: the top and bottom edges (y < 10 or y > 90) are off-limits
-                    if (localY < 10 || localY > 90) return false;
-                } else {
-                    // Driving V: the left and right edges (x < 10 or x > 90) are off-limits
-                    if (localX < 10 || localX > 90) return false;
+            if (tileId === TILE_TYPES.CROSSROAD_H_OVER.id || tileId === TILE_TYPES.CROSSROAD_V_OVER.id) {
+                const carCol = Math.floor(this.x / 100);
+                const carRow = Math.floor(this.y / 100);
+                let axis = null;
+                if (this.crossroadAxis && Math.abs(pointCol - carCol) <= 1 && Math.abs(pointRow - carRow) <= 1) {
+                    axis = this.crossroadAxis;
+                } else if (pointCol === carCol && pointRow !== carRow) {
+                    axis = 'V';
+                } else if (pointRow === carRow && pointCol !== carCol) {
+                    axis = 'H';
+                }
+
+                if (axis) {
+                    const isCarHorizontal = axis === 'H';
+                    const localX = px - pointCol * 100;
+                    const localY = py - pointRow * 100;
+
+                    if (isCarHorizontal) {
+                        // Driving H: the top and bottom edges (y < 10 or y > 90) are off-limits
+                        if (localY < 10 || localY > 90) return false;
+                    } else {
+                        // Driving V: the left and right edges (x < 10 or x > 90) are off-limits
+                        if (localX < 10 || localX > 90) return false;
+                    }
                 }
             }
         }

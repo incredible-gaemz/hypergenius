@@ -100,7 +100,9 @@ const PROJECT_NAMES = {
     'coin-restoration': 'Coin Cleaning (Restoration Studio)',
     'pixeltopo': 'PixelTopo',
     'pixelearth': 'PixelEarth',
-    'unlock-simulator': 'Unlock Simulator'
+    'unlock-simulator': 'Unlock Simulator',
+    'krillion': 'Krillion Unlimited',
+    'pixel-kitchen': 'Pixel Kitchen'
 };
 
 function getDisplayProjectName(rawName) {

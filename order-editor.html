@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Site Order Editor — Hypergenius12</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #09090b;
+    --surface: #121216;
+    --surface-hover: #1a1a21;
+    --border: #27272a;
+    --border-strong: #3f3f46;
+    --text: #fafafa;
+    --muted: #a1a1aa;
+    --accent: #a855f7;
+    --accent-soft: rgba(168, 85, 247, 0.16);
+    --green: #22c55e;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Space Grotesk", system-ui, sans-serif;
+    min-height: 100vh;
+  }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 24px;
+    background: rgba(9, 9, 11, 0.9);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .brand h1 {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  .count-pill {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 0.78rem;
+    padding: 3px 8px;
+    border: 1px solid var(--border-strong);
+    color: var(--muted);
+    background: var(--surface);
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .btn {
+    font-family: "Space Grotesk", system-ui, sans-serif;
+    font-size: 0.88rem;
+    font-weight: 600;
+    padding: 8px 14px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--text);
+    cursor: pointer;
+    transition: background-color 140ms ease, border-color 140ms ease, transform 80ms ease;
+  }
+
+  .btn:hover {
+    background: var(--surface-hover);
+    border-color: #71717a;
+  }
+
+  .btn:active {
+    transform: translateY(1px);
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  .btn-primary:hover {
+    background: #9333ea;
+    border-color: #9333ea;
+  }
+
+  .btn-success {
+    border-color: var(--green);
+    color: #86efac;
+  }
+
+  .wrap {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 20px 24px 64px;
+  }
+
+  .hint-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 18px;
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  @media (max-width: 960px) {
+    .grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 620px) {
+    .grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+    view-transition-name: match-element;
+    transition: border-color 140ms ease, box-shadow 140ms ease, opacity 140ms ease;
+  }
+
+  .card:hover {
+    border-color: var(--border-strong);
+  }
+
+  .card.dragging {
+    opacity: 0.4;
+    border-color: var(--accent);
+  }
+
+  .card.drop-before {
+    box-shadow: inset 4px 0 0 var(--accent);
+    border-color: var(--accent);
+  }
+
+  .card.drop-after {
+    box-shadow: inset -4px 0 0 var(--accent);
+    border-color: var(--accent);
+  }
+
+  .media {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    background: #0e0e11;
+    border-bottom: 1px solid var(--border);
+    cursor: grab;
+  }
+
+  .media:active {
+    cursor: grabbing;
+  }
+
+  .media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    pointer-events: none;
+  }
+
+  .rank-badge {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 0.85rem;
+    font-weight: 700;
+    padding: 4px 9px;
+    background: rgba(9, 9, 11, 0.88);
+    border: 1px solid var(--border-strong);
+    color: #fff;
+  }
+
+  .cat-badge {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    padding: 3px 7px;
+    background: rgba(9, 9, 11, 0.86);
+    border: 1px solid var(--border-strong);
+    color: #d4d4d8;
+  }
+
+  .card-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    flex: 1;
+  }
+
+  .card-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: grab;
+  }
+
+  .card-title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+
+  .card-href {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 0.72rem;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .card-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: auto;
+    padding-top: 6px;
+    border-top: 1px solid var(--border);
+  }
+
+  .mini-btn {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 0.76rem;
+    font-weight: 600;
+    padding: 5px 8px;
+    background: #18181d;
+    border: 1px solid var(--border-strong);
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  .mini-btn:hover:not(:disabled) {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
+
+  .mini-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+
+  .pos-input {
+    width: 48px;
+    margin-left: auto;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 0.78rem;
+    padding: 4px 6px;
+    background: #09090b;
+    border: 1px solid var(--border-strong);
+    color: var(--text);
+    text-align: center;
+  }
+
+  dialog {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border-strong);
+    padding: 20px;
+    width: min(680px, 92vw);
+    max-width: 92vw;
+  }
+
+  dialog::backdrop {
+    background: rgba(0, 0, 0, 0.75);
+  }
+
+  .dialog-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+
+  .dialog-head h2 {
+    margin: 0;
+    font-size: 1.05rem;
+  }
+
+  textarea {
+    width: 100%;
+    height: 300px;
+    padding: 12px;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 0.82rem;
+    line-height: 1.45;
+    background: #09090b;
+    color: var(--text);
+    border: 1px solid var(--border-strong);
+    resize: vertical;
+  }
+
+  .dialog-foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+      animation: none;
+    }
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>Site Order Editor</h1>
+      <span id="item-count" class="count-pill">26 items</span>
+    </div>
+    <div class="actions">
+      <button id="btn-copy" class="btn btn-primary" type="button">Copy Order</button>
+      <button id="btn-export" class="btn" type="button">Export View / File</button>
+      <button id="btn-reset" class="btn" type="button">Reset</button>
+      <a class="btn" href="index.html">Open Site</a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="hint-bar">
+      <span>Drag cards, use Left / Right buttons, or type a slot number to set the order.</span>
+      <span id="save-status">Loaded from index.html</span>
+    </div>
+
+    <div id="grid" class="grid"></div>
+    <p id="status-live" role="status" class="visually-hidden"></p>
+  </main>
+
+  <dialog id="export-dialog">
+    <div class="dialog-head">
+      <h2>Export Order</h2>
+      <button id="btn-close-dialog" class="mini-btn" type="button">Close</button>
+    </div>
+    <textarea id="export-text" readonly></textarea>
+    <div class="dialog-foot">
+      <button id="btn-dialog-copy" class="btn btn-primary" type="button">Copy Text</button>
+      <button id="btn-download-txt" class="btn" type="button">Download .txt</button>
+      <button id="btn-download-json" class="btn" type="button">Download .json</button>
+    </div>
+  </dialog>
+
+<script>
+(() => {
+  const STORAGE_KEY = "hg12_custom_order_v1";
+
+  const FALLBACK_ITEMS = [
+    { href: "Computer%20Xp/index.html", category: "games", img: "screenshot_xp.png", title: "Windows XP" },
+    { href: "krillion/index.html", category: "games", img: "screenshot_krillion.png", title: "Krillion Unlimited" },
+    { href: "pixel-kitchen/index.html", category: "games", img: "screenshot_pixel_kitchen.png", title: "Pixel Kitchen" },
+    { href: "slopcraft%203D/index.html", category: "3d", img: "screenshot_slopcraft.png", title: "Slopcraft 3D" },
+    { href: "pixelearth/index.html", category: "3d", img: "screenshot_pixelearth.png", title: "PixelEarth" },
+    { href: "joyful-rutherford/index.html", category: "games", img: "screenshot_joyful.png", title: "Seleste" },
+    { href: "neurotrack/index.html", category: "games", img: "screenshot_neurotrack.png", title: "NeuroTrack" },
+    { href: "fun%20fishing/index.html", category: "games", img: "screenshot_fishing.png?v=2", title: "Fun Fishing" },
+    { href: "unlock-simulator/index.html", category: "games", img: "screenshot_unlock_simulator.png?v=2", title: "Unlock Simulator" },
+    { href: "cmd/index.html", category: "games", img: "screenshot_cmd.png", title: "The Elias Thorne Mystery" },
+    { href: "Cyber/index.html", category: "games", img: "screenshot_cyber.png", title: "Exodus Adventure" },
+    { href: "backrooms/index.html", category: "3d", img: "screenshot_backrooms.png", title: "The Backrooms" },
+    { href: "coin-cleaning/index.html", category: "games", img: "screenshot_coin_cleaning.png?v=2", title: "Coin Cleaning (Restoration Studio)" },
+    { href: "pixeltopo/index.html", category: "tools", img: "screenshot_pixeltopo.png", title: "PixelTopo" },
+    { href: "snake/index.html", category: "games", img: "screenshot_snake.png", title: "Dev Snake" },
+    { href: "Itch/index.html", category: "tools", img: "screenshot_itch.png", title: "Itch.io Unblocked" },
+    { href: "rubiks/index.html", category: "3d", img: "screenshot_rubiks.png", title: "Cube Solver" },
+    { href: "timeline/index.html", category: "tools", img: "screenshot_timeline.png", title: "Interactive US History Timeline" },
+    { href: "florr.io-craft-sim/index.html", category: "tools", img: "screenshot_florr.png", title: "Florr.io Craft Sim" },
+    { href: "hyper/index.html", category: "tools", img: "screenshot_waveform.png", title: "Waveform Editor" },
+    { href: "color-pallete-generator/index.html#264653-2a9d8f-e9c46a-f4a261-e76f51", category: "tools", img: "screenshot_chromacraft.png", title: "ChromaCraft" },
+    { href: "dvd/index.html", category: "tools", img: "dvd.png", title: "DVD Logo Simulator" },
+    { href: "raycaster/index.html", category: "3d", img: "screenshot_crapcaster.png", title: "Crapcaster" },
+    { href: "synesthesia/index.html", category: "3d", img: "screenshot_synesthesia.png", title: "Synesthesia" },
+    { href: "paths.html", category: "tools", img: "screenshot_paths.png", title: "Text Adventure Editor" },
+    { href: "satisfy/index.html", category: "3d", img: "screenshot_satisfy.png", title: "Satisfy" }
+  ];
+
+  const grid = document.getElementById("grid");
+  const countEl = document.getElementById("item-count");
+  const statusEl = document.getElementById("save-status");
+  const liveEl = document.getElementById("status-live");
+  const dialog = document.getElementById("export-dialog");
+  const exportText = document.getElementById("export-text");
+  const btnCopy = document.getElementById("btn-copy");
+
+  let defaultItems = [];
+  let cardsMap = new Map();
+  let dragHref = null;
+  let dropSide = "before";
+
+  async function loadFromSite() {
+    try {
+      const res = await fetch("index.html", { cache: "no-store" });
+      if (!res.ok) throw new Error("Failed to read index.html");
+      const html = await res.text();
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const parsed = [...doc.querySelectorAll(".projects-grid .project-card")].map(card => ({
+        href: card.getAttribute("href") || "",
+        category: card.getAttribute("data-category") || "games",
+        img: card.querySelector("img")?.getAttribute("src") || "",
+        title: card.querySelector(".project-title")?.textContent.trim() || ""
+      })).filter(x => x.href && x.title);
+      if (parsed.length > 0) return parsed;
+    } catch (_) {}
+    return FALLBACK_ITEMS.map(x => ({ ...x }));
+  }
+
+  function currentNodes() {
+    return [...grid.children];
+  }
+
+  function syncLabels() {
+    const nodes = currentNodes();
+    countEl.textContent = `${nodes.length} items`;
+    nodes.forEach((el, idx) => {
+      el.querySelector(".rank-badge").textContent = `#${idx + 1}`;
+      const input = el.querySelector(".pos-input");
+      if (document.activeElement !== input) input.value = String(idx + 1);
+      el.querySelector("[data-act='left']").disabled = idx === 0;
+      el.querySelector("[data-act='top']").disabled = idx === 0;
+      el.querySelector("[data-act='right']").disabled = idx === nodes.length - 1;
+    });
+  }
+
+  function saveOrder() {
+    const order = currentNodes().map(n => n.dataset.href);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(order));
+      statusEl.textContent = "Saved locally";
+    } catch (_) {}
+  }
+
+  function reorderDom(orderedNodes, announceMsg) {
+    const apply = () => {
+      const move = Object.hasOwn(Element.prototype, "moveBefore")
+        ? node => grid.moveBefore(node, null)
+        : node => grid.append(node);
+      for (const node of orderedNodes) move(node);
+      syncLabels();
+      saveOrder();
+    };
+    if (grid.startViewTransition) {
+      grid.startViewTransition(apply);
+    } else if (document.startViewTransition) {
+      document.startViewTransition(apply);
+    } else {
+      apply();
+    }
+    if (announceMsg) liveEl.textContent = announceMsg;
+  }
+
+  function moveByIndex(fromIdx, toIdx) {
+    const nodes = currentNodes();
+    const clamped = Math.max(0, Math.min(nodes.length - 1, toIdx));
+    if (fromIdx === clamped) return;
+    const [item] = nodes.splice(fromIdx, 1);
+    nodes.splice(clamped, 0, item);
+    reorderDom(nodes, `Moved ${item.dataset.title} to #${clamped + 1}`);
+  }
+
+  function buildCard(item) {
+    const el = document.createElement("article");
+    el.className = "card";
+    el.draggable = true;
+    el.dataset.href = item.href;
+    el.dataset.title = item.title;
+    el.dataset.category = item.category;
+
+    el.innerHTML = `
+      <div class="media">
+        <img alt="">
+        <span class="rank-badge">#1</span>
+        <span class="cat-badge"></span>
+      </div>
+      <div class="card-body">
+        <div class="card-title-row">
+          <h2 class="card-title"></h2>
+        </div>
+        <div class="card-href"></div>
+        <div class="card-controls">
+          <button type="button" class="mini-btn" data-act="top" title="Move to #1">Top</button>
+          <button type="button" class="mini-btn" data-act="left" title="Move left">&#8592;</button>
+          <button type="button" class="mini-btn" data-act="right" title="Move right">&#8594;</button>
+          <input type="number" min="1" class="pos-input" aria-label="Position number">
+        </div>
+      </div>
+    `;
+
+    const img = el.querySelector("img");
+    img.src = item.img;
+    img.alt = item.title;
+    img.onerror = () => {
+      img.src = "data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22280%22 height=%22160%22%3E%3Crect width=%22100%25%22 height=%22100%25%22 fill=%22%2318181b%22/%3E%3C/svg%3E";
+    };
+    el.querySelector(".cat-badge").textContent = item.category;
+    el.querySelector(".card-title").textContent = item.title;
+    el.querySelector(".card-href").textContent = item.href;
+
+    el.addEventListener("click", e => {
+      const btn = e.target.closest("button[data-act]");
+      if (!btn) return;
+      const idx = currentNodes().indexOf(el);
+      if (btn.dataset.act === "top") moveByIndex(idx, 0);
+      if (btn.dataset.act === "left") moveByIndex(idx, idx - 1);
+      if (btn.dataset.act === "right") moveByIndex(idx, idx + 1);
+    });
+
+    const posInput = el.querySelector(".pos-input");
+    posInput.addEventListener("change", () => {
+      const idx = currentNodes().indexOf(el);
+      const val = Number.parseInt(posInput.value, 10);
+      if (Number.isFinite(val)) moveByIndex(idx, val - 1);
+      else syncLabels();
+    });
+    posInput.addEventListener("keydown", e => {
+      if (e.key === "Enter") posInput.blur();
+    });
+
+    el.addEventListener("dragstart", e => {
+      if (e.target.closest("button, input")) {
+        e.preventDefault();
+        return;
+      }
+      dragHref = el.dataset.href;
+      el.classList.add("dragging");
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", dragHref);
+      }
+    });
+
+    el.addEventListener("dragend", () => {
+      dragHref = null;
+      for (const n of currentNodes()) {
+        n.classList.remove("dragging", "drop-before", "drop-after");
+      }
+    });
+
+    el.addEventListener("dragover", e => {
+      if (!dragHref || dragHref === el.dataset.href) return;
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      dropSide = e.clientX < rect.left + rect.width / 2 ? "before" : "after";
+      for (const n of currentNodes()) n.classList.remove("drop-before", "drop-after");
+      el.classList.add(dropSide === "before" ? "drop-before" : "drop-after");
+    });
+
+    el.addEventListener("dragleave", () => {
+      el.classList.remove("drop-before", "drop-after");
+    });
+
+    el.addEventListener("drop", e => {
+      e.preventDefault();
+      el.classList.remove("drop-before", "drop-after");
+      if (!dragHref || dragHref === el.dataset.href) return;
+      const nodes = currentNodes();
+      const fromIdx = nodes.findIndex(n => n.dataset.href === dragHref);
+      if (fromIdx === -1) return;
+      const [moved] = nodes.splice(fromIdx, 1);
+      const targetIdx = nodes.indexOf(el);
+      const insertIdx = dropSide === "before" ? targetIdx : targetIdx + 1;
+      nodes.splice(insertIdx, 0, moved);
+      reorderDom(nodes, `Moved ${moved.dataset.title} to #${insertIdx + 1}`);
+    });
+
+    return el;
+  }
+
+  function formatOrderText() {
+    return currentNodes().map((el, i) =>
+      `${i + 1}. ${el.dataset.title} (${el.dataset.category}) — ${el.dataset.href}`
+    ).join("\n");
+  }
+
+  function formatOrderJson() {
+    return JSON.stringify(currentNodes().map((el, i) => ({
+      order: i + 1,
+      title: el.dataset.title,
+      category: el.dataset.category,
+      href: el.dataset.href
+    })), null, 2);
+  }
+
+  async function copyText(text, triggerBtn) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (_) {
+      exportText.value = text;
+      if (!dialog.open) dialog.showModal();
+      exportText.select();
+      document.execCommand("copy");
+    }
+    const orig = triggerBtn.textContent;
+    triggerBtn.textContent = "Copied!";
+    triggerBtn.classList.add("btn-success");
+    setTimeout(() => {
+      triggerBtn.textContent = orig;
+      triggerBtn.classList.remove("btn-success");
+    }, 1500);
+  }
+
+  function downloadFile(filename, content, mime) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  btnCopy.addEventListener("click", () => copyText(formatOrderText(), btnCopy));
+
+  document.getElementById("btn-export").addEventListener("click", () => {
+    exportText.value = formatOrderText();
+    dialog.showModal();
+  });
+
+  document.getElementById("btn-close-dialog").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("click", e => {
+    if (e.target === dialog) dialog.close();
+  });
+
+  document.getElementById("btn-dialog-copy").addEventListener("click", e => {
+    copyText(exportText.value, e.currentTarget);
+  });
+
+  document.getElementById("btn-download-txt").addEventListener("click", () => {
+    downloadFile("site-order.txt", formatOrderText(), "text/plain");
+  });
+
+  document.getElementById("btn-download-json").addEventListener("click", () => {
+    downloadFile("site-order.json", formatOrderJson(), "application/json");
+  });
+
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+    const ordered = defaultItems.map(item => cardsMap.get(item.href)).filter(Boolean);
+    reorderDom(ordered, "Reset to current index.html order");
+    statusEl.textContent = "Reset to index.html order";
+  });
+
+  (async () => {
+    defaultItems = await loadFromSite();
+    let initialItems = defaultItems;
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+      if (Array.isArray(saved) && saved.length > 0) {
+        const byHref = new Map(defaultItems.map(x => [x.href, x]));
+        const restored = [];
+        for (const h of saved) {
+          if (byHref.has(h)) {
+            restored.push(byHref.get(h));
+            byHref.delete(h);
+          }
+        }
+        for (const rem of byHref.values()) restored.push(rem);
+        initialItems = restored;
+        statusEl.textContent = "Restored saved order";
+      }
+    } catch (_) {}
+
+    for (const item of initialItems) {
+      const node = buildCard(item);
+      cardsMap.set(item.href, node);
+      grid.appendChild(node);
+    }
+    syncLabels();
+  })();
+})();
+</script>
+</body>
+</html>

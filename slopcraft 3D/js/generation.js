@@ -2,17 +2,17 @@
 // generation.js  -  Procedural Generation, Biomes, Dungeons
 // ============================================
 import { createNoise2D, createNoise3D, fbm2D, fbm3D, ridgeFbm2D, seededRandom, hashSeed } from './noise.js?v=116';
-import { BLOCKS } from './textures.js?v=148';
+import { BLOCKS } from './textures.js?v=160';
 
-import { CHUNK_SIZE, CHUNK_HEIGHT } from './engine.js?v=148';
+import { CHUNK_SIZE, CHUNK_HEIGHT } from './engine.js?v=160';
 
 // Planet configurations
 export const BIOMES = {
-    FOREST: { name: 'Forest', surface: BLOCKS.GRASS, dirt: BLOCKS.DIRT, freq: 1.0, hasTrees: true, grassColor: [0.475, 0.753, 0.353], foliageColor: [0.349, 0.682, 0.188] },
-    BIRCH_FOREST: { name: 'Birch Forest', surface: BLOCKS.GRASS, dirt: BLOCKS.DIRT, freq: 0.8, hasTrees: true, isBirch: true, grassColor: [0.533, 0.737, 0.439], foliageColor: [0.502, 0.655, 0.333] },
-    PLAINS: { name: 'Plains', surface: BLOCKS.GRASS, dirt: BLOCKS.DIRT, freq: 1.0, hasTrees: false, grassColor: [0.569, 0.741, 0.349], foliageColor: [0.467, 0.671, 0.184] },
-    DESERT: { name: 'Desert', surface: BLOCKS.SAND, dirt: BLOCKS.SAND, freq: 0.5, hasTrees: false, hasDeadBush: true, hasCactus: true, grassColor: [0.749, 0.718, 0.333], foliageColor: [0.682, 0.643, 0.165] },
-    BEACH: { name: 'Beach', surface: BLOCKS.SAND, dirt: BLOCKS.SAND, freq: 0.5, hasTrees: false, isBeach: true, grassColor: [0.569, 0.741, 0.349], foliageColor: [0.467, 0.671, 0.184] },
+    FOREST: { name: 'Forest', surface: BLOCKS.GRASS, dirt: BLOCKS.DIRT, freq: 1.0, hasTrees: true, grassColor: [0.357, 0.761, 0.212], foliageColor: [0.349, 0.682, 0.188] },
+    BIRCH_FOREST: { name: 'Birch Forest', surface: BLOCKS.GRASS, dirt: BLOCKS.DIRT, freq: 0.8, hasTrees: true, isBirch: true, grassColor: [0.475, 0.769, 0.294], foliageColor: [0.502, 0.655, 0.333] },
+    PLAINS: { name: 'Plains', surface: BLOCKS.GRASS, dirt: BLOCKS.DIRT, freq: 1.0, hasTrees: false, grassColor: [0.451, 0.788, 0.220], foliageColor: [0.467, 0.671, 0.184] },
+    DESERT: { name: 'Desert', surface: BLOCKS.SAND, dirt: BLOCKS.SAND, freq: 0.5, hasTrees: false, hasDeadBush: true, hasCactus: true, grassColor: [0.769, 0.729, 0.286], foliageColor: [0.682, 0.643, 0.165] },
+    BEACH: { name: 'Beach', surface: BLOCKS.SAND, dirt: BLOCKS.SAND, freq: 0.5, hasTrees: false, isBeach: true, grassColor: [0.451, 0.788, 0.220], foliageColor: [0.467, 0.671, 0.184] },
     BADLANDS: { name: 'Badlands', surface: BLOCKS.RED_SAND, dirt: BLOCKS.TERRACOTTA, freq: 0.5, hasTrees: false, hasDeadBush: true, hasDeadTrees: true, hasCactus: true, grassColor: [0.565, 0.506, 0.302], foliageColor: [0.620, 0.506, 0.302] },
     TUNDRA: { name: 'Tundra', surface: BLOCKS.SNOW, dirt: BLOCKS.DIRT, freq: 0.8, hasTrees: false, grassColor: [0.502, 0.706, 0.592], foliageColor: [0.376, 0.631, 0.482] },
     ICE_SPIKES: { name: 'Ice Spikes', surface: BLOCKS.SNOW, dirt: BLOCKS.ICE, freq: 0.3, hasTrees: false, hasIceSpikes: true, grassColor: [0.502, 0.706, 0.592], foliageColor: [0.376, 0.631, 0.482] },
@@ -20,16 +20,16 @@ export const BIOMES = {
     VOLCANIC: { name: 'Volcanic', surface: BLOCKS.BASALT, dirt: BLOCKS.BLACKSTONE, freq: 0.5, hasTrees: false, isVolcanic: true, grassColor: [0.333, 0.333, 0.333], foliageColor: [0.267, 0.267, 0.267] },
     SWAMP: { name: 'Swamp', surface: BLOCKS.GRASS, dirt: BLOCKS.MUD, freq: 0.6, hasTrees: true, swampFlora: true, grassColor: [0.416, 0.439, 0.224], foliageColor: [0.416, 0.439, 0.224] },
     JUNGLE: { name: 'Jungle', surface: BLOCKS.GRASS, dirt: BLOCKS.DIRT, freq: 0.7, hasTrees: true, jungleFlora: true, grassColor: [0.349, 0.788, 0.235], foliageColor: [0.188, 0.733, 0.043] },
-    SAVANNA: { name: 'Savanna', surface: BLOCKS.GRASS, dirt: BLOCKS.DIRT, freq: 0.8, hasTrees: true, savannaFlora: true, grassColor: [0.749, 0.718, 0.333], foliageColor: [0.682, 0.643, 0.165] },
-    MOUNTAINS: { name: 'Mountains', surface: BLOCKS.GRASS, dirt: BLOCKS.DIRT, freq: 0.4, hasTrees: true, grassColor: [0.520, 0.745, 0.490], foliageColor: [0.380, 0.650, 0.380] },
-    DEEP_OCEAN: { name: 'Deep Ocean', surface: BLOCKS.SAND, dirt: BLOCKS.STONE, freq: 0.3, hasTrees: false, grassColor: [0.557, 0.725, 0.443], foliageColor: [0.443, 0.655, 0.302] },
+    SAVANNA: { name: 'Savanna', surface: BLOCKS.GRASS, dirt: BLOCKS.DIRT, freq: 0.8, hasTrees: true, savannaFlora: true, grassColor: [0.769, 0.729, 0.286], foliageColor: [0.682, 0.643, 0.165] },
+    MOUNTAINS: { name: 'Mountains', surface: BLOCKS.GRASS, dirt: BLOCKS.DIRT, freq: 0.4, hasTrees: true, grassColor: [0.427, 0.769, 0.329], foliageColor: [0.380, 0.650, 0.380] },
+    DEEP_OCEAN: { name: 'Deep Ocean', surface: BLOCKS.SAND, dirt: BLOCKS.STONE, freq: 0.3, hasTrees: false, grassColor: [0.451, 0.788, 0.220], foliageColor: [0.443, 0.655, 0.302] },
     CHERRY_GROVE: { name: 'Cherry Grove', surface: BLOCKS.GRASS, dirt: BLOCKS.DIRT, freq: 0.7, hasTrees: true, isCherry: true, grassColor: [0.714, 0.859, 0.404], foliageColor: [0.467, 0.671, 0.184] },
     OASIS: { name: 'Oasis', surface: BLOCKS.SAND, dirt: BLOCKS.SAND, freq: 0.2, hasTrees: true, isOasis: true, grassColor: [0.380, 0.776, 0.278], foliageColor: [0.282, 0.714, 0.157] },
     CORAL_REEF: { name: 'Coral Reef', surface: BLOCKS.SAND, dirt: BLOCKS.SAND, freq: 0.3, hasTrees: false, isCoralReef: true, grassColor: [0.557, 0.725, 0.443], foliageColor: [0.443, 0.655, 0.302] },
     DARK_FOREST: { name: 'Dark Forest', surface: BLOCKS.GRASS, dirt: BLOCKS.DIRT, freq: 0.8, hasTrees: true, isDark: true, hasMushrooms: true, grassColor: [0.314, 0.478, 0.196], foliageColor: [0.314, 0.478, 0.196] },
     MYSTIC_GROVE: { name: 'Mystic Grove', surface: BLOCKS.GRASS, dirt: BLOCKS.DIRT, freq: 0.6, hasTrees: true, isMystic: true, grassColor: [0.478, 0.902, 0.710], foliageColor: [0.322, 0.851, 0.639] },
-    TAIGA: { name: 'Taiga', surface: BLOCKS.GRASS, dirt: BLOCKS.DIRT, freq: 0.8, hasTrees: true, isTaiga: true, grassColor: [0.525, 0.718, 0.514], foliageColor: [0.408, 0.647, 0.369] },
-    REDWOOD_FOREST: { name: 'Redwood Forest', surface: BLOCKS.PODZOL, dirt: BLOCKS.DIRT, freq: 0.5, hasTrees: true, isRedwood: true, isTaiga: true, grassColor: [0.525, 0.718, 0.514], foliageColor: [0.408, 0.647, 0.369] }
+    TAIGA: { name: 'Taiga', surface: BLOCKS.GRASS, dirt: BLOCKS.DIRT, freq: 0.8, hasTrees: true, isTaiga: true, grassColor: [0.431, 0.753, 0.345], foliageColor: [0.408, 0.647, 0.369] },
+    REDWOOD_FOREST: { name: 'Redwood Forest', surface: BLOCKS.PODZOL, dirt: BLOCKS.DIRT, freq: 0.5, hasTrees: true, isRedwood: true, isTaiga: true, grassColor: [0.431, 0.753, 0.345], foliageColor: [0.408, 0.647, 0.369] }
 };
 
 export function generateAetherChunk(cx, cz, params) {
@@ -1710,9 +1710,12 @@ export function generateChunkTerrain(cx, cz, params) {
                         limit *= 0.72; // Tunnels narrow slightly at hillside mouths for clean archways
                     }
                     const nA = params.noise3D(wx * 0.036, y * 0.046, wz * 0.036);
-                    const nB = params.caveNoise(wx * 0.036 + 73, y * 0.046 + 73, wz * 0.036 + 73);
-                    if ((nA * nA + nB * nB) < limit) {
-                        carveAir = true;
+                    const nA2 = nA * nA;
+                    if (nA2 < limit) {
+                        const nB = params.caveNoise(wx * 0.036 + 73, y * 0.046 + 73, wz * 0.036 + 73);
+                        if ((nA2 + nB * nB) < limit) {
+                            carveAir = true;
+                        }
                     }
                 }
 

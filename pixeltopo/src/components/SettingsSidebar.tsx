@@ -196,18 +196,18 @@ export function SettingsSidebar({
           color: ui.textPrimary,
           transform: isOpen ? 'translateX(0)' : 'translateX(-100%)',
         }}
-        className="sidebar-transition pointer-events-auto fixed inset-y-0 left-0 flex w-[232px] flex-col justify-between border-r px-5 py-6 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] overflow-y-auto"
+        className="sidebar-transition pointer-events-auto fixed inset-y-0 left-0 flex w-[232px] flex-col justify-between gap-3 border-r px-4 py-4 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] overflow-y-auto"
       >
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-3.5">
           {/* Palette Swatches */}
-          <fieldset className="flex flex-col gap-2.5 border-0 p-0 m-0">
+          <fieldset className="flex flex-col gap-2 border-0 p-0 m-0">
             <legend
               className="text-xs font-medium tracking-wide"
               style={{ color: ui.textMuted }}
             >
               Palette
             </legend>
-            <div className="grid grid-cols-5 gap-2">
+            <div className="grid grid-cols-5 gap-1.5">
               {PALETTES.map((p) => {
                 const active = settings.palette === p.id;
                 return (
@@ -223,10 +223,10 @@ export function SettingsSidebar({
                       borderColor: active ? ui.accent : ui.panelBorder,
                       boxShadow: active ? `inset 0 0 0 1px ${ui.accent}` : 'none',
                     }}
-                    className="relative flex h-8 w-full cursor-pointer items-center justify-center border transition-transform duration-150 hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2"
+                    className="relative flex h-7 w-full cursor-pointer items-center justify-center border transition-transform duration-150 hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2"
                   >
                     <span
-                      className="block h-2.5 w-2.5"
+                      className="block h-2 w-2"
                       style={{ backgroundColor: p.swatchAccent }}
                     />
                   </button>
@@ -236,7 +236,7 @@ export function SettingsSidebar({
           </fieldset>
 
           {/* Sliders */}
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-2.5">
             <SliderRow
               id="topo-pixel-size"
               label="Pixel"
@@ -299,7 +299,21 @@ export function SettingsSidebar({
           </div>
 
           {/* Toggles */}
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              aria-pressed={settings.mode3d}
+              onClick={() => onChange({ mode3d: !settings.mode3d })}
+              style={{
+                backgroundColor: settings.mode3d ? ui.accent : ui.controlBg,
+                color: settings.mode3d ? ui.accentText : ui.textPrimary,
+                borderColor: settings.mode3d ? ui.accent : ui.panelBorder,
+              }}
+              className="h-8 cursor-pointer border text-xs font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2"
+            >
+              3D
+            </button>
+
             <button
               type="button"
               aria-pressed={settings.fill}
@@ -309,7 +323,7 @@ export function SettingsSidebar({
                 color: settings.fill ? ui.accentText : ui.textPrimary,
                 borderColor: settings.fill ? ui.accent : ui.panelBorder,
               }}
-              className="h-10 cursor-pointer border text-xs font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2"
+              className="h-8 cursor-pointer border text-xs font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2"
             >
               Fill
             </button>
@@ -323,7 +337,7 @@ export function SettingsSidebar({
                 color: settings.drift ? ui.accentText : ui.textPrimary,
                 borderColor: settings.drift ? ui.accent : ui.panelBorder,
               }}
-              className="h-10 cursor-pointer border text-xs font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2"
+              className="h-8 cursor-pointer border text-xs font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2"
             >
               Drift
             </button>
@@ -337,16 +351,84 @@ export function SettingsSidebar({
                 color: settings.disturb ? ui.accentText : ui.textPrimary,
                 borderColor: settings.disturb ? ui.accent : ui.panelBorder,
               }}
-              className="h-10 cursor-pointer border text-xs font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2"
+              className="h-8 cursor-pointer border text-xs font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2"
             >
               Mouse
             </button>
           </div>
 
+          {/* 3D Layer Controls */}
+          {settings.mode3d && (
+            <div
+              className="flex flex-col gap-2.5 border-t pt-3"
+              style={{ borderColor: ui.panelBorder }}
+            >
+              <SliderRow
+                id="topo-depth"
+                label="Depth"
+                valueDisplay={`${settings.depth}px`}
+                min={SETTING_LIMITS.depth.min}
+                max={SETTING_LIMITS.depth.max}
+                step={SETTING_LIMITS.depth.step}
+                value={settings.depth}
+                mutedColor={ui.textMuted}
+                onDragStart={() => {
+                  isDraggingRef.current = true;
+                }}
+                onChange={(v) => onChange({ depth: v })}
+              />
+
+              <SliderRow
+                id="topo-tilt"
+                label="Tilt"
+                valueDisplay={`${settings.tilt}°`}
+                min={SETTING_LIMITS.tilt.min}
+                max={SETTING_LIMITS.tilt.max}
+                step={SETTING_LIMITS.tilt.step}
+                value={settings.tilt}
+                mutedColor={ui.textMuted}
+                onDragStart={() => {
+                  isDraggingRef.current = true;
+                }}
+                onChange={(v) => onChange({ tilt: v })}
+              />
+
+              <SliderRow
+                id="topo-angle"
+                label="Angle"
+                valueDisplay={`${settings.angle}°`}
+                min={SETTING_LIMITS.angle.min}
+                max={SETTING_LIMITS.angle.max}
+                step={SETTING_LIMITS.angle.step}
+                value={settings.angle}
+                mutedColor={ui.textMuted}
+                onDragStart={() => {
+                  isDraggingRef.current = true;
+                }}
+                onChange={(v) => onChange({ angle: v })}
+              />
+
+              <SliderRow
+                id="topo-parallax"
+                label="Parallax"
+                valueDisplay={settings.parallax.toFixed(1)}
+                min={SETTING_LIMITS.parallax.min}
+                max={SETTING_LIMITS.parallax.max}
+                step={SETTING_LIMITS.parallax.step}
+                value={settings.parallax}
+                mutedColor={ui.textMuted}
+                onDragStart={() => {
+                  isDraggingRef.current = true;
+                }}
+                onChange={(v) => onChange({ parallax: v })}
+              />
+            </div>
+          )}
+
           {/* Mouse Disturbance Controls */}
           {settings.disturb && (
             <div
-              className="flex flex-col gap-4 border-t pt-4"
+              className="flex flex-col gap-2.5 border-t pt-3"
               style={{ borderColor: ui.panelBorder }}
             >
               <SliderRow
@@ -384,7 +466,7 @@ export function SettingsSidebar({
 
         {/* Bottom Actions */}
         <div
-          className="grid grid-cols-2 gap-2 border-t pt-4"
+          className="grid grid-cols-2 gap-1.5 border-t pt-3"
           style={{ borderColor: ui.panelBorder }}
         >
           <ActionButton
@@ -457,8 +539,8 @@ function SliderRow({
   onChange,
 }: SliderRowProps) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex items-center justify-between text-xs">
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center justify-between text-xs leading-none">
         <label htmlFor={id} className="font-medium" style={{ color: mutedColor }}>
           {label}
         </label>
@@ -506,7 +588,7 @@ function ActionButton({
         borderColor: ui.panelBorder,
         color: ui.textPrimary,
       }}
-      className={`flex h-10 cursor-pointer items-center justify-center gap-1.5 border text-xs font-medium whitespace-nowrap transition-opacity duration-150 hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 ${className}`}
+      className={`flex h-8 cursor-pointer items-center justify-center gap-1.5 border text-xs font-medium whitespace-nowrap transition-opacity duration-150 hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 ${className}`}
     >
       {icon}
       <span>{label}</span>

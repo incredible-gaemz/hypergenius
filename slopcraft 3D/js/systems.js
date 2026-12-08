@@ -2,7 +2,7 @@
 // systems.js — Lighting, Particles, Audio, UI
 // ============================================
 import * as THREE from 'three';
-import { BLOCKS, getBlockProperties, generateItemTexture, drawDynamicCompassCanvas, drawDynamicClockCanvas } from './textures.js?v=157';
+import { BLOCKS, getBlockProperties, generateItemTexture, drawDynamicCompassCanvas, drawDynamicClockCanvas } from './textures.js?v=160';
 import { Spell, SPELL_TYPES, Wand, Modifier, MODIFIER_TYPES } from './magic.js?v=148';
 
 export class LightingSystem {
@@ -621,8 +621,8 @@ export class TorchLightSystem {
         this._sortCooldown = 0;
         this._torchesDirty = false;
         
-        // Light Pool to drastically improve FPS (max 8 dynamic lights ever compiled in shader)
-        this.poolSize = 8;
+        // Light Pool (max 4 dynamic lights in shader halves GLSL per-pixel point light overhead)
+        this.poolSize = 4;
         this.lightPool = [];
         for (let i = 0; i < this.poolSize; i++) {
             const light = new THREE.PointLight(0xff6a00, 0, 60);
@@ -633,13 +633,21 @@ export class TorchLightSystem {
         }
     }
 
-    addTorch(x, y, z) {
+    addTorch(x, y, z, blockType = null) {
         const key = `${x},${y},${z}`;
         if (this.torches.has(key)) return;
+        const B = (typeof BLOCKS !== 'undefined') ? BLOCKS : window.BLOCKS;
+        let r = 1.0, g = 0.52, b = 0.12;
+        if (B && (blockType === B.SOUL_LANTERN || blockType === B.SEA_LANTERN)) {
+            r = 0.35; g = 0.88; b = 1.0;
+        } else if (B && (blockType === B.REDSTONE_LAMP_ON || blockType === B.GLOWSTONE)) {
+            r = 1.0; g = 0.78; b = 0.42;
+        }
         
         this.torches.set(key, {
             position: new THREE.Vector3(x + 0.5, y + 0.92, z + 0.5),
-            flickerOffset: Math.random() * 100
+            flickerOffset: Math.random() * 100,
+            r, g, b
         });
         this._torchesDirty = true;
     }
@@ -684,12 +692,12 @@ export class TorchLightSystem {
                               + Math.sin(t * 13.7) * 0.08
                               + Math.sin(t * 23.1) * 0.04;
 
-                const baseTorchIntensity = 8.0;
+                const baseTorchIntensity = 9.0;
                 light.intensity = baseTorchIntensity * (1 + flicker);
-                light.distance = 36;
-                const r = 1.0;
-                const g = 0.52 + flicker * 0.10;
-                const b = 0.12;
+                light.distance = 32;
+                const r = torch.r !== undefined ? torch.r : 1.0;
+                const g = Math.min(1.0, (torch.g !== undefined ? torch.g : 0.52) + flicker * 0.10);
+                const b = torch.b !== undefined ? torch.b : 0.12;
                 light.color.setRGB(r, g, b);
             } else {
                 light.intensity = 0;
@@ -1158,7 +1166,7 @@ class UISystem {
         this.elements.chestPanel.classList.remove('hidden');
     }
 
-    toggleFurnace(x, y, z, data, onClose) {
+    toggleFurnace(x, y, z, data, onClose, isSmoker = false) {
         if (this.furnacePos && this.furnacePos.x === x && this.furnacePos.y === y && this.furnacePos.z === z) {
             this.closeFurnace();
             if (this.isOpen) this.toggle(); // Close UI
@@ -1177,7 +1185,11 @@ class UISystem {
         this.onFurnaceClose = onClose;
         if (this.elements.survivalTopPanel) this.elements.survivalTopPanel.classList.add('hidden');
         if (this.elements.stonecutterPanel) this.elements.stonecutterPanel.classList.add('hidden');
-        this.elements.furnacePanel.classList.remove('hidden');
+        if (this.elements.furnacePanel) {
+            const titleEl = this.elements.furnacePanel.querySelector('.mc-container-title');
+            if (titleEl) titleEl.textContent = isSmoker ? 'Smoker' : 'Furnace';
+            this.elements.furnacePanel.classList.remove('hidden');
+        }
     }
 
     toggleStonecutter(x, y, z, onClose) {
@@ -1365,6 +1377,7 @@ class UISystem {
         // Skip AIR, internal/invisible/removed blocks, multi-part sub-blocks, growing crop stages, farmland, stems, and biome grass duplicates
         const skip = new Set([
             0, 27, 57, 58, 59, 77, 106, 111, 119, 126, 131, 144, 194, 248, 294,
+            406, 411, // Lit Redstone Lamp (variant) and Iron Door Top (multi-part)
             // Biome grass duplicates (grass color dynamically adapts to biome)
             37, 38, 42,
             // Farmland (tilled in-game via hoe)
@@ -1613,6 +1626,7 @@ class UISystem {
             { type: 'material',  subtype: 'melon_seeds',     name: 'Melon Seeds' },
             { type: 'material',  subtype: 'beetroot_seeds',  name: 'Beetroot Seeds' },
             { type: 'material',  subtype: 'arrow',           name: 'Arrow' },
+            { type: 'material',  subtype: 'snowball',        name: 'Snowball' },
             { type: 'material',  subtype: 'compass',         name: 'Compass' },
             { type: 'material',  subtype: 'clock',           name: 'Clock' },
             { type: 'material',  subtype: 'ender_pearl',     name: 'Ender Pearl' },
@@ -2238,30 +2252,36 @@ class UISystem {
 
         // 1. Hotbar Selector position
         const selector = document.getElementById('mc-hotbar-selector');
-        if (selector) {
-            selector.style.left = `${pSelected * 50 - 3}px`;
+        const nextSelLeft = `${pSelected * 50 - 3}px`;
+        if (selector && this._prevSelLeft !== nextSelLeft) {
+            this._prevSelLeft = nextSelLeft;
+            selector.style.left = nextSelLeft;
         }
 
         // 2. Blue Mana Bar (Repurposed XP bar)
         const manaFill = document.getElementById('mc-mana-fill');
         const manaText = document.getElementById('mc-mana-text');
-        if (manaFill) {
-            const manaPct = Math.max(0, Math.min(100, (pMana / pMaxMana) * 100));
-            manaFill.style.width = `${manaPct}%`;
+        const manaPctStr = `${Math.max(0, Math.min(100, (pMana / pMaxMana) * 100)).toFixed(1)}%`;
+        if (manaFill && this._prevManaPct !== manaPctStr) {
+            this._prevManaPct = manaPctStr;
+            manaFill.style.width = manaPctStr;
         }
-        if (manaText) {
-            manaText.textContent = `${Math.ceil(pMana)}`;
+        const manaTxtStr = `${Math.ceil(pMana)}`;
+        if (manaText && this._prevManaText !== manaTxtStr) {
+            this._prevManaText = manaTxtStr;
+            manaText.textContent = manaTxtStr;
         }
 
         // 3. Health Hearts (10 hearts total, 10 HP per heart)
         const healthBar = document.getElementById('mc-health-bar');
         if (healthBar) {
             if (player && (player.isCreative || player.isSpectator)) {
-                healthBar.style.display = 'none';
-                healthBar.classList.add('hidden');
+                if (this._prevHealthHtml !== '__hidden__') {
+                    this._prevHealthHtml = '__hidden__';
+                    healthBar.style.display = 'none';
+                    healthBar.classList.add('hidden');
+                }
             } else {
-                healthBar.style.display = 'flex';
-                healthBar.classList.remove('hidden');
                 const maxHearts = 10;
                 const hpPerHeart = pMaxHealth / maxHearts; // 10 HP
                 const halfHp = hpPerHeart / 2; // 5 HP
@@ -2293,7 +2313,14 @@ class UISystem {
                     const lowHealthShake = (pHealth <= 20 && Math.random() > 0.6) ? 'transform: translateY(-2px);' : '';
                     heartsHtml += `<img src="assets/mc/hud/${heartImg}" class="mc-heart" style="${lowHealthShake}" />`;
                 }
-                healthBar.innerHTML = heartsHtml;
+                if (this._prevHealthHtml !== heartsHtml) {
+                    if (this._prevHealthHtml === '__hidden__' || this._prevHealthHtml === undefined) {
+                        healthBar.style.display = 'flex';
+                        healthBar.classList.remove('hidden');
+                    }
+                    this._prevHealthHtml = heartsHtml;
+                    healthBar.innerHTML = heartsHtml;
+                }
             }
         }
 
@@ -2310,7 +2337,6 @@ class UISystem {
             }
 
             if (totalArmor > 0) {
-                armorBar.classList.remove('hidden');
                 let armorHtml = '';
                 const maxArmorIcons = 10;
                 const armorPerIcon = 2;
@@ -2324,8 +2350,15 @@ class UISystem {
                     }
                     armorHtml += `<img src="assets/mc/hud/${armorImg}" class="mc-armor" />`;
                 }
-                armorBar.innerHTML = armorHtml;
-            } else {
+                if (this._prevArmorHtml !== armorHtml) {
+                    if (this._prevArmorHtml === '__hidden__' || this._prevArmorHtml === undefined) {
+                        armorBar.classList.remove('hidden');
+                    }
+                    this._prevArmorHtml = armorHtml;
+                    armorBar.innerHTML = armorHtml;
+                }
+            } else if (this._prevArmorHtml !== '__hidden__') {
+                this._prevArmorHtml = '__hidden__';
                 armorBar.classList.add('hidden');
             }
         }
@@ -2334,17 +2367,13 @@ class UISystem {
         const hungerBar = document.getElementById('mc-hunger-bar');
         if (hungerBar) {
             if (player && (player.isCreative || player.isSpectator)) {
-                hungerBar.style.display = 'none';
-                hungerBar.classList.add('hidden');
-            } else {
-                hungerBar.style.display = 'flex';
-                hungerBar.classList.remove('hidden');
-                const pHunger = (player && player.hunger !== undefined) ? player.hunger : 20;
-                if (pHunger <= 6) {
-                    hungerBar.classList.add('mc-shaking');
-                } else {
-                    hungerBar.classList.remove('mc-shaking');
+                if (this._prevFoodHtml !== '__hidden__') {
+                    this._prevFoodHtml = '__hidden__';
+                    hungerBar.style.display = 'none';
+                    hungerBar.classList.add('hidden');
                 }
+            } else {
+                const pHunger = (player && player.hunger !== undefined) ? player.hunger : 20;
                 const maxFoodIcons = 10;
                 let foodHtml = '';
                 const hasHungerEffect = player && player.hungerEffectTimer > 0;
@@ -2360,7 +2389,16 @@ class UISystem {
                     const effectFilter = hasHungerEffect ? 'filter: hue-rotate(65deg) saturate(1.4);' : '';
                     foodHtml += `<img src="assets/mc/hud/${foodImg}" class="mc-food" style="${lowHungerShake} ${effectFilter}" />`;
                 }
-                hungerBar.innerHTML = foodHtml;
+                if (this._prevFoodHtml !== foodHtml) {
+                    if (this._prevFoodHtml === '__hidden__' || this._prevFoodHtml === undefined) {
+                        hungerBar.style.display = 'flex';
+                        hungerBar.classList.remove('hidden');
+                    }
+                    if (pHunger <= 6) hungerBar.classList.add('mc-shaking');
+                    else hungerBar.classList.remove('mc-shaking');
+                    this._prevFoodHtml = foodHtml;
+                    hungerBar.innerHTML = foodHtml;
+                }
             }
         }
 
@@ -2368,11 +2406,16 @@ class UISystem {
         const offhandHud = document.getElementById('mc-hotbar-offhand');
         if (offhandHud) {
             if (player && player.inventory && player.inventory.offhand) {
-                offhandHud.classList.remove('hidden');
+                if (this._prevOffhandHidden !== false) {
+                    this._prevOffhandHidden = false;
+                    offhandHud.classList.remove('hidden');
+                }
                 this.renderSlotItem(offhandHud, player.inventory.offhand);
-            } else {
+            } else if (this._prevOffhandHidden !== true) {
+                this._prevOffhandHidden = true;
                 offhandHud.classList.add('hidden');
                 offhandHud.innerHTML = '';
+                offhandHud._cacheKey = 'empty';
             }
         }
 
@@ -2428,13 +2471,17 @@ class UISystem {
             el._slotInfo = { type, index: actualIndex };
             const slot = slotsData[i];
             
-            if (type === 'inventory' && actualIndex === player.selectedSlot) el.classList.add('active');
-            else el.classList.remove('active');
+            const isActive = (type === 'inventory' && actualIndex === player.selectedSlot);
+            if (el._wasActive !== isActive) {
+                el._wasActive = isActive;
+                if (isActive) el.classList.add('active');
+                else el.classList.remove('active');
+            }
 
-            if (this.dragState.isDragging && this.dragState.sourceType === type && this.dragState.sourceIndex === actualIndex) {
-                el.style.opacity = '0.3';
-            } else {
-                el.style.opacity = '1.0';
+            const isDimmed = !!(this.dragState.isDragging && this.dragState.sourceType === type && this.dragState.sourceIndex === actualIndex);
+            if (el._wasDimmed !== isDimmed) {
+                el._wasDimmed = isDimmed;
+                el.style.opacity = isDimmed ? '0.3' : '1.0';
             }
 
             this.renderSlotItem(el, slot, forceUpdate);
@@ -3780,6 +3827,7 @@ class UISystem {
         if (!B) return [];
         const table = {
             [B.STONE]: [
+                { block: B.SMOOTH_STONE, count: 1, name: 'Smooth Stone' },
                 { block: B.STONE_SLAB, count: 2, name: 'Stone Slab' },
                 { block: B.STONE_STAIRS, count: 1, name: 'Stone Stairs' },
                 { block: B.STONE_BRICKS, count: 1, name: 'Stone Bricks' },
@@ -3793,15 +3841,24 @@ class UISystem {
                 { block: B.COBBLESTONE_WALL, count: 1, name: 'Cobblestone Wall' }
             ],
             [B.STONE_BRICKS]: [
+                { block: B.STONE_BRICK_SLAB, count: 2, name: 'Stone Brick Slab' },
+                { block: B.STONE_BRICK_STAIRS, count: 1, name: 'Stone Brick Stairs' },
                 { block: B.STONE_BRICK_WALL, count: 1, name: 'Stone Brick Wall' },
                 { block: B.CHISELED_STONE_BRICKS, count: 1, name: 'Chiseled Stone Bricks' },
+                { block: B.MOSSY_STONE_BRICKS, count: 1, name: 'Mossy Stone Bricks' },
                 { block: B.STONE_SLAB, count: 2, name: 'Stone Slab' },
                 { block: B.STONE_STAIRS, count: 1, name: 'Stone Stairs' }
+            ],
+            [B.MOSSY_STONE_BRICKS]: [
+                { block: B.MOSSY_STONE_BRICK_WALL, count: 1, name: 'Mossy Stone Brick Wall' }
             ],
             [B.MOSSY_COBBLESTONE]: [
                 { block: B.MOSSY_COBBLESTONE_WALL, count: 1, name: 'Mossy Cobblestone Wall' }
             ],
             [B.SANDSTONE]: [
+                { block: B.CUT_SANDSTONE, count: 1, name: 'Cut Sandstone' },
+                { block: B.SANDSTONE_SLAB, count: 2, name: 'Sandstone Slab' },
+                { block: B.SANDSTONE_STAIRS, count: 1, name: 'Sandstone Stairs' },
                 { block: B.SANDSTONE_WALL, count: 1, name: 'Sandstone Wall' },
                 { block: B.CHISELED_SANDSTONE, count: 1, name: 'Chiseled Sandstone' }
             ],
@@ -3820,14 +3877,32 @@ class UISystem {
                 { block: B.CHISELED_POLISHED_BLACKSTONE, count: 1, name: 'Chiseled Polished Blackstone' },
                 { block: B.BLACKSTONE_WALL, count: 1, name: 'Blackstone Wall' }
             ],
+            [B.DEEPSLATE_BRICKS]: [
+                { block: B.DEEPSLATE_TILES, count: 1, name: 'Deepslate Tiles' },
+                { block: B.DEEPSLATE_BRICK_SLAB, count: 2, name: 'Deepslate Brick Slab' },
+                { block: B.DEEPSLATE_BRICK_STAIRS, count: 1, name: 'Deepslate Brick Stairs' },
+                { block: B.DEEPSLATE_BRICK_WALL, count: 1, name: 'Deepslate Brick Wall' }
+            ],
+            [B.PRISMARINE_BRICKS]: [
+                { block: B.PRISMARINE_BRICK_SLAB, count: 2, name: 'Prismarine Brick Slab' },
+                { block: B.PRISMARINE_BRICK_STAIRS, count: 1, name: 'Prismarine Brick Stairs' },
+                { block: B.PRISMARINE_BRICK_WALL, count: 1, name: 'Prismarine Brick Wall' }
+            ],
             [B.BRICKS]: [
+                { block: B.BRICK_SLAB, count: 2, name: 'Brick Slab' },
+                { block: B.BRICK_STAIRS, count: 1, name: 'Brick Stairs' },
                 { block: B.BRICK_WALL, count: 1, name: 'Brick Wall' }
             ],
             [B.NETHER_BRICKS]: [
                 { block: B.NETHER_BRICK_WALL, count: 1, name: 'Nether Brick Wall' },
-                { block: B.CHISELED_NETHER_BRICKS, count: 1, name: 'Chiseled Nether Bricks' }
+                { block: B.CHISELED_NETHER_BRICKS, count: 1, name: 'Chiseled Nether Bricks' },
+                { block: B.RED_NETHER_BRICKS, count: 1, name: 'Red Nether Bricks' }
             ],
-            [B.AETHER_HOLYSTONE]: [
+            [B.RED_NETHER_BRICKS]: [
+                { block: B.RED_NETHER_BRICK_WALL, count: 1, name: 'Red Nether Brick Wall' }
+            ],
+            [B.HOLYSTONE]: [
+                { block: B.CARVED_HOLYSTONE, count: 1, name: 'Carved Holystone' },
                 { block: B.HOLYSTONE_WALL, count: 1, name: 'Holystone Wall' }
             ]
         };
@@ -4165,12 +4240,13 @@ class UISystem {
             [B.GOLDEN_OAK_WOOD]: { block: B.GOLDEN_OAK_PLANKS, name: 'Golden Oak Planks' },
             [B.ENCHANTED_AETHER_LOG]: { block: B.GOLDEN_OAK_PLANKS, name: 'Golden Oak Planks' },
             [B.AETHER_WOOD]: { block: B.AETHER_PLANKS, name: 'Skyroot Planks' },
+            [B.PALE_OAK_LOG]: { block: B.PALE_OAK_PLANKS, name: 'Pale Oak Planks' },
         };
         const woodType = s.find(x => x !== null && woodToPlankMap[x]);
         const isPlank = (t) => [
             B.PLANKS, B.ACACIA_PLANKS, B.CHERRY_PLANKS, B.AUTUMN_PLANKS, B.PALM_PLANKS,
             B.PINE_PLANKS, B.CRIMSON_PLANKS, B.DARK_OAK_PLANKS, B.BIRCH_PLANKS, B.MANGROVE_PLANKS,
-            B.MAGIC_PLANKS, B.REDWOOD_PLANKS, B.WARPED_PLANKS, B.GOLDEN_OAK_PLANKS, B.AETHER_PLANKS
+            B.MAGIC_PLANKS, B.REDWOOD_PLANKS, B.WARPED_PLANKS, B.GOLDEN_OAK_PLANKS, B.AETHER_PLANKS, B.PALE_OAK_PLANKS
         ].includes(t);
         const countAnyPlank = s.filter(x => x !== null && isPlank(x)).length;
         const isLog = (t) => t !== null && woodToPlankMap[t] !== undefined;
@@ -4322,7 +4398,23 @@ class UISystem {
         if (getCount(B.CLAY) === 4 && totalItems === 4) return block(B.BRICKS, 'Bricks', 4);
         if (countAnyPlank === 4 && totalItems === 4) return block(B.CRAFTING_TABLE, 'Crafting Table', 1);
         if (getCount('iron_ingot') === 1 && (getCount(B.GRAVEL) === 1 || getCount('flint') === 1) && totalItems === 2) return equip('flint_and_steel', { damage: 0 }, 'Flint and Steel', 'Lights fires.');
-        if (getCount(B.COBBLESTONE) === 1 && (getCount(B.LEAVES) === 1 || getCount(B.CHERRY_LEAVES) === 1 || getCount(B.AUTUMN_LEAVES) === 1) && totalItems === 2) return block(B.MOSSY_COBBLESTONE, 'Mossy Cobble', 1);
+        if (getCount(B.COBBLESTONE) === 1 && (getCount(B.LEAVES) === 1 || getCount(B.CHERRY_LEAVES) === 1 || getCount(B.AUTUMN_LEAVES) === 1 || getCount(B.VINES) === 1) && totalItems === 2) return block(B.MOSSY_COBBLESTONE, 'Mossy Cobble', 1);
+        if (getCount(B.STONE_BRICKS) === 1 && (getCount(B.LEAVES) === 1 || getCount(B.VINES) === 1 || getCount(B.MOSS_BLOCK) === 1) && totalItems === 2) return block(B.MOSSY_STONE_BRICKS, 'Mossy Stone Bricks', 1);
+        if (getCount(B.DIRT) === 2 && getCount(B.GRAVEL) === 2 && totalItems === 4) return block(B.COARSE_DIRT, 'Coarse Dirt', 4);
+        if (getCount('snowball') === 4 && totalItems === 4) return block(B.SNOW, 'Snow Block', 1);
+        if (getCount(B.SNOW) === 1 && totalItems === 1) return mat('snowball', 'Snowball', 4);
+        if (getCount(B.COBBLESTONE) === 1 && getCount('stick') === 1 && totalItems === 2) return block(B.LEVER, 'Lever', 1);
+        if (getCount(B.STONE) === 2 && totalItems === 2) return block(B.STONE_PRESSURE_PLATE, 'Stone Pressure Plate', 1);
+        if (countAnyPlank === 2 && totalItems === 2) {
+            if ((s[0] && s[1] && isPlank(s[0]) && isPlank(s[1])) || (s[3] && s[4] && isPlank(s[3]) && isPlank(s[4])) || (s[6] && s[7] && isPlank(s[6]) && isPlank(s[7]))) {
+                return block(B.WOODEN_PRESSURE_PLATE, 'Wooden Pressure Plate', 1);
+            }
+        }
+        if (getCount(B.STONE_BRICKS) === 4 && totalItems === 4) return block(B.DEEPSLATE_BRICKS, 'Deepslate Bricks', 4);
+        if (getCount(B.DEEPSLATE_BRICKS) === 4 && totalItems === 4) return block(B.DEEPSLATE_TILES, 'Deepslate Tiles', 4);
+        if (getCount(B.NETHER_BRICKS) === 2 && getCount(B.NETHERRACK) === 2 && totalItems === 4) return block(B.RED_NETHER_BRICKS, 'Red Nether Bricks', 4);
+        if (getCount('prismarine_shard') === 4 && totalItems === 4) return block(B.PRISMARINE_BRICKS, 'Prismarine Bricks', 1);
+        if (getCount(B.HAY_BALE) === 1 && totalItems === 1) return mat('wheat', 'Wheat', 9);
         
         if (getCount('string') === 4 && totalItems === 4) return block(B.WOOL, 'Wool', 1);
         if (getCount(B.NETHERRACK) === 4 && totalItems === 4) return block(B.NETHER_BRICKS, 'Nether Bricks', 4);
@@ -4654,6 +4746,19 @@ class UISystem {
             if (getCount(B.COBBLESTONE) === 8 && totalItems === 8) return block(B.FURNACE, 'Furnace', 1);
             if (isPlank(s[0]) && isPlank(s[1]) && !s[2] && isPlank(s[3]) && isPlank(s[4]) && !s[5] && isPlank(s[6]) && isPlank(s[7]) && !s[8]) return block(B.DUNGEON_DOOR, 'Door', 3);
             if (!s[0] && isPlank(s[1]) && isPlank(s[2]) && !s[3] && isPlank(s[4]) && isPlank(s[5]) && !s[6] && isPlank(s[7]) && isPlank(s[8])) return block(B.DUNGEON_DOOR, 'Door', 3);
+            if (((s[0] === 'iron_ingot' && s[1] === 'iron_ingot' && !s[2] && s[3] === 'iron_ingot' && s[4] === 'iron_ingot' && !s[5] && s[6] === 'iron_ingot' && s[7] === 'iron_ingot' && !s[8]) ||
+                 (!s[0] && s[1] === 'iron_ingot' && s[2] === 'iron_ingot' && !s[3] && s[4] === 'iron_ingot' && s[5] === 'iron_ingot' && !s[6] && s[7] === 'iron_ingot' && s[8] === 'iron_ingot'))) {
+                return block(B.IRON_DOOR, 'Iron Door', 3);
+            }
+
+            // Redstone, Campfire, Music & Decorative
+            if (countAnyPlank === 8 && s[4] === 'redstone' && totalItems === 9) return block(B.NOTE_BLOCK, 'Note Block', 1);
+            if (s[4] === B.GLOWSTONE && getCount('redstone') === 4 && totalItems === 5) return block(B.REDSTONE_LAMP, 'Redstone Lamp', 1);
+            if (getCount('wheat') === 9 && totalItems === 9) return block(B.HAY_BALE, 'Hay Bale', 1);
+            if (s[4] === B.HAY_BALE && getCount('redstone') === 4 && totalItems === 5) return block(B.TARGET, 'Target', 1);
+            if (getCount('stick') === 3 && (getCount('coal') === 1 || getCount('charcoal') === 1) && countAnyLog === 3 && totalItems === 7) return block(B.CAMPFIRE, 'Campfire', 1);
+            if (getCount('prismarine_shard') === 4 && (getCount('glowstone_dust') === 5 || getCount(B.GLOWSTONE) === 5) && totalItems === 9) return block(B.SEA_LANTERN, 'Sea Lantern', 1);
+            if (getCount(B.PRISMARINE_BRICKS) === 4 && (getCount(B.GLOWSTONE) === 1 || getCount('glowstone_dust') === 1) && totalItems === 5) return block(B.SEA_LANTERN, 'Sea Lantern', 4);
 
             // Workstations & Furniture
             if (getCount(B.FURNACE) === 1 && countAnyLog === 4 && totalItems === 5) return block(B.SMOKER, 'Smoker', 1);
@@ -4692,6 +4797,16 @@ class UISystem {
             if (isRow(0, B.BIRCH_PLANKS) || isRow(1, B.BIRCH_PLANKS) || isRow(2, B.BIRCH_PLANKS)) return block(B.BIRCH_SLAB, 'Birch Slab', 6);
             if (isRow(0, B.COBBLESTONE) || isRow(1, B.COBBLESTONE) || isRow(2, B.COBBLESTONE)) return block(B.COBBLESTONE_SLAB, 'Cobblestone Slab', 6);
             if (isRow(0, B.STONE) || isRow(1, B.STONE) || isRow(2, B.STONE)) return block(B.STONE_SLAB, 'Stone Slab', 6);
+            if (isRow(0, B.STONE_BRICKS) || isRow(1, B.STONE_BRICKS) || isRow(2, B.STONE_BRICKS)) return block(B.STONE_BRICK_SLAB, 'Stone Brick Slab', 6);
+            if (isRow(0, B.SANDSTONE) || isRow(1, B.SANDSTONE) || isRow(2, B.SANDSTONE)) return block(B.SANDSTONE_SLAB, 'Sandstone Slab', 6);
+            if (isRow(0, B.BRICKS) || isRow(1, B.BRICKS) || isRow(2, B.BRICKS)) return block(B.BRICK_SLAB, 'Brick Slab', 6);
+            if (isRow(0, B.DEEPSLATE_BRICKS) || isRow(1, B.DEEPSLATE_BRICKS) || isRow(2, B.DEEPSLATE_BRICKS)) return block(B.DEEPSLATE_BRICK_SLAB, 'Deepslate Brick Slab', 6);
+            if (isRow(0, B.PRISMARINE_BRICKS) || isRow(1, B.PRISMARINE_BRICKS) || isRow(2, B.PRISMARINE_BRICKS)) return block(B.PRISMARINE_BRICK_SLAB, 'Prismarine Brick Slab', 6);
+            if (isRow(0, B.PINE_PLANKS) || isRow(1, B.PINE_PLANKS) || isRow(2, B.PINE_PLANKS)) return block(B.SPRUCE_SLAB, 'Spruce Slab', 6);
+            if (isRow(0, B.DARK_OAK_PLANKS) || isRow(1, B.DARK_OAK_PLANKS) || isRow(2, B.DARK_OAK_PLANKS)) return block(B.DARK_OAK_SLAB, 'Dark Oak Slab', 6);
+            if (isRow(0, B.CHERRY_PLANKS) || isRow(1, B.CHERRY_PLANKS) || isRow(2, B.CHERRY_PLANKS)) return block(B.CHERRY_SLAB, 'Cherry Slab', 6);
+            if (isRow(0, B.CRIMSON_PLANKS) || isRow(1, B.CRIMSON_PLANKS) || isRow(2, B.CRIMSON_PLANKS)) return block(B.CRIMSON_SLAB, 'Crimson Slab', 6);
+            if (isRow(0, B.WARPED_PLANKS) || isRow(1, B.WARPED_PLANKS) || isRow(2, B.WARPED_PLANKS)) return block(B.WARPED_SLAB, 'Warped Slab', 6);
 
             // Fences (Plank + Stick + Plank across 2 rows)
             const isFence = (plankType) => {
@@ -4750,6 +4865,10 @@ class UISystem {
             if (isWallMat(B.HOLYSTONE)) return block(B.HOLYSTONE_WALL, 'Holystone Wall', 6);
             if (isWallMat(B.BRICKS)) return block(B.BRICK_WALL, 'Brick Wall', 6);
             if (isWallMat(B.NETHER_BRICKS)) return block(B.NETHER_BRICK_WALL, 'Nether Brick Wall', 6);
+            if (isWallMat(B.DEEPSLATE_BRICKS)) return block(B.DEEPSLATE_BRICK_WALL, 'Deepslate Brick Wall', 6);
+            if (isWallMat(B.MOSSY_STONE_BRICKS)) return block(B.MOSSY_STONE_BRICK_WALL, 'Mossy Stone Brick Wall', 6);
+            if (isWallMat(B.RED_NETHER_BRICKS)) return block(B.RED_NETHER_BRICK_WALL, 'Red Nether Brick Wall', 6);
+            if (isWallMat(B.PRISMARINE_BRICKS)) return block(B.PRISMARINE_BRICK_WALL, 'Prismarine Brick Wall', 6);
 
             // Stairs
             const isStairMat = (mat) => {
@@ -4761,6 +4880,16 @@ class UISystem {
             if (isStairMat(B.BIRCH_PLANKS)) return block(B.BIRCH_STAIRS, 'Birch Stairs', 4);
             if (isStairMat(B.COBBLESTONE)) return block(B.COBBLESTONE_STAIRS, 'Cobblestone Stairs', 4);
             if (isStairMat(B.STONE)) return block(B.STONE_STAIRS, 'Stone Stairs', 4);
+            if (isStairMat(B.STONE_BRICKS)) return block(B.STONE_BRICK_STAIRS, 'Stone Brick Stairs', 4);
+            if (isStairMat(B.SANDSTONE)) return block(B.SANDSTONE_STAIRS, 'Sandstone Stairs', 4);
+            if (isStairMat(B.BRICKS)) return block(B.BRICK_STAIRS, 'Brick Stairs', 4);
+            if (isStairMat(B.DEEPSLATE_BRICKS)) return block(B.DEEPSLATE_BRICK_STAIRS, 'Deepslate Brick Stairs', 4);
+            if (isStairMat(B.PRISMARINE_BRICKS)) return block(B.PRISMARINE_BRICK_STAIRS, 'Prismarine Brick Stairs', 4);
+            if (isStairMat(B.PINE_PLANKS)) return block(B.SPRUCE_STAIRS, 'Spruce Stairs', 4);
+            if (isStairMat(B.DARK_OAK_PLANKS)) return block(B.DARK_OAK_STAIRS, 'Dark Oak Stairs', 4);
+            if (isStairMat(B.CHERRY_PLANKS)) return block(B.CHERRY_STAIRS, 'Cherry Stairs', 4);
+            if (isStairMat(B.CRIMSON_PLANKS)) return block(B.CRIMSON_STAIRS, 'Crimson Stairs', 4);
+            if (isStairMat(B.WARPED_PLANKS)) return block(B.WARPED_STAIRS, 'Warped Stairs', 4);
 
 
 
@@ -5043,7 +5172,20 @@ class UISystem {
             { name: "Yellow Dye", desc: "Crafted from yellow flowers.", grid: [[_,_,_],[_,blk(B.YELLOW_FLOWER),_],[_,_,_]], out: mat('yellow_dye'), outCount: 1, needs3x3: false },
             { name: "Blue Dye", desc: "Crafted from blue flowers.", grid: [[_,_,_],[_,blk(B.BLUE_FLOWER),_],[_,_,_]], out: mat('blue_dye'), outCount: 1, needs3x3: false },
             { name: "Red Wool", desc: "Dye wool with red dye.", grid: [[_,_,_],[_,blk(B.WOOL),mat('red_dye')],[_,_,_]], out: blk(B.RED_WOOL), outCount: 1, needs3x3: false },
-            { name: "Blue Wool", desc: "Dye wool with blue dye.", grid: [[_,_,_],[_,blk(B.WOOL),mat('blue_dye')],[_,_,_]], out: blk(B.BLUE_WOOL), outCount: 1, needs3x3: false }
+            { name: "Blue Wool", desc: "Dye wool with blue dye.", grid: [[_,_,_],[_,blk(B.WOOL),mat('blue_dye')],[_,_,_]], out: blk(B.BLUE_WOOL), outCount: 1, needs3x3: false },
+            { name: "Note Block", desc: "Plays pitched musical notes by surface.", grid: [[blk(B.PLANKS),blk(B.PLANKS),blk(B.PLANKS)],[blk(B.PLANKS),mat('redstone'),blk(B.PLANKS)],[blk(B.PLANKS),blk(B.PLANKS),blk(B.PLANKS)]], out: blk(B.NOTE_BLOCK), outCount: 1, needs3x3: true },
+            { name: "Redstone Lamp", desc: "Illuminates when powered.", grid: [[_,mat('redstone'),_],[mat('redstone'),blk(B.GLOWSTONE),mat('redstone')],[_,mat('redstone'),_]], out: blk(B.REDSTONE_LAMP), outCount: 1, needs3x3: true },
+            { name: "Lever", desc: "Toggles redstone power on click.", grid: [[_,_,_],[_,mat('stick'),_],[_,blk(B.COBBLESTONE),_]], out: blk(B.LEVER), outCount: 1, needs3x3: false },
+            { name: "Wooden Pressure Plate", desc: "Pulses redstone when stepped on.", grid: [[_,_,_],[blk(B.PLANKS),blk(B.PLANKS),_],[_,_,_]], out: blk(B.WOODEN_PRESSURE_PLATE), outCount: 1, needs3x3: false },
+            { name: "Stone Pressure Plate", desc: "Pulses redstone when stepped on.", grid: [[_,_,_],[blk(B.STONE),blk(B.STONE),_],[_,_,_]], out: blk(B.STONE_PRESSURE_PLATE), outCount: 1, needs3x3: false },
+            { name: "Iron Door (3)", desc: "Redstone-operated steel door.", grid: [[mat('iron_ingot'),mat('iron_ingot'),_],[mat('iron_ingot'),mat('iron_ingot'),_],[mat('iron_ingot'),mat('iron_ingot'),_]], out: blk(B.IRON_DOOR), outCount: 3, needs3x3: true },
+            { name: "Campfire", desc: "Glows warmly and cooks raw food on click.", grid: [[_,mat('stick'),_],[mat('stick'),mat('coal'),mat('stick')],[blk(B.WOOD),blk(B.WOOD),blk(B.WOOD)]], out: blk(B.CAMPFIRE), outCount: 1, needs3x3: true },
+            { name: "Hay Bale", desc: "Cushions 80% fall damage.", grid: [[mat('wheat'),mat('wheat'),mat('wheat')],[mat('wheat'),mat('wheat'),mat('wheat')],[mat('wheat'),mat('wheat'),mat('wheat')]], out: blk(B.HAY_BALE), outCount: 1, needs3x3: true },
+            { name: "Target", desc: "Emits redstone when hit by arrows.", grid: [[_,mat('redstone'),_],[mat('redstone'),blk(B.HAY_BALE),mat('redstone')],[_,mat('redstone'),_]], out: blk(B.TARGET), outCount: 1, needs3x3: true },
+            { name: "Sea Lantern (4)", desc: "Bright ocean light block.", grid: [[_,blk(B.PRISMARINE_BRICKS),_],[blk(B.PRISMARINE_BRICKS),blk(B.GLOWSTONE),blk(B.PRISMARINE_BRICKS)],[_,blk(B.PRISMARINE_BRICKS),_]], out: blk(B.SEA_LANTERN), outCount: 4, needs3x3: true },
+            { name: "Deepslate Bricks (4)", desc: "Dark slate masonry.", grid: [[_,_,_],[blk(B.STONE_BRICKS),blk(B.STONE_BRICKS),_],[blk(B.STONE_BRICKS),blk(B.STONE_BRICKS),_]], out: blk(B.DEEPSLATE_BRICKS), outCount: 4, needs3x3: false },
+            { name: "Stone Brick Slab (6)", desc: "Half stone brick block.", grid: [[_,_,_],[blk(B.STONE_BRICKS),blk(B.STONE_BRICKS),blk(B.STONE_BRICKS)],[_,_,_]], out: blk(B.STONE_BRICK_SLAB), outCount: 6, needs3x3: true },
+            { name: "Stone Brick Stairs (4)", desc: "Stone brick steps.", grid: [[blk(B.STONE_BRICKS),_,_],[blk(B.STONE_BRICKS),blk(B.STONE_BRICKS),_],[blk(B.STONE_BRICKS),blk(B.STONE_BRICKS),blk(B.STONE_BRICKS)]], out: blk(B.STONE_BRICK_STAIRS), outCount: 4, needs3x3: true }
         ];
 
         const searchInput = document.getElementById('recipe-search');

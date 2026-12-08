@@ -354,6 +354,7 @@ export const BLOCKS = {
     BEETROOTS_0: 365,
     BEETROOTS_1: 366,
     BEETROOTS_2: 367,
+    BEETROOTS_3: 368,
     PUMPKIN: 370,
     PUMPKIN_STEM: 371,
     MELON_STEM: 372,
@@ -366,7 +367,69 @@ export const BLOCKS = {
     SCULK: 379,
     SCULK_CATALYST: 380,
     DIRT_PATH: 383,
-    SLIME_BLOCK: 384
+    SLIME_BLOCK: 384,
+
+    // Masonry, Deep Dark, Nature & Interactive Blocks
+    COARSE_DIRT: 385,
+    POLISHED_BLACKSTONE: 386,
+    DEEPSLATE_BRICKS: 387,
+    DEEPSLATE_TILES: 388,
+    SMOOTH_STONE: 389,
+    CUT_SANDSTONE: 390,
+    PRISMARINE_BRICKS: 391,
+    MOSSY_STONE_BRICKS: 392,
+    RED_NETHER_BRICKS: 393,
+    CHISELED_STONE_BRICKS: 394,
+    CHISELED_SANDSTONE: 395,
+    CHISELED_NETHER_BRICKS: 396,
+    SEA_LANTERN: 397,
+    PALE_OAK_LOG: 398,
+    PALE_OAK_LEAVES: 399,
+    PALE_OAK_PLANKS: 400,
+    SCULK_SENSOR: 401,
+    SCULK_SHRIEKER: 402,
+    CAKE: 403,
+    NOTE_BLOCK: 404,
+    REDSTONE_LAMP: 405,
+    REDSTONE_LAMP_ON: 406,
+    LEVER: 407,
+    WOODEN_PRESSURE_PLATE: 408,
+    STONE_PRESSURE_PLATE: 409,
+    IRON_DOOR: 410,
+    IRON_DOOR_TOP: 411,
+    CAMPFIRE: 412,
+    HAY_BALE: 413,
+    TARGET: 414,
+
+    // Slabs
+    STONE_BRICK_SLAB: 415,
+    SANDSTONE_SLAB: 416,
+    BRICK_SLAB: 417,
+    DEEPSLATE_BRICK_SLAB: 418,
+    PRISMARINE_BRICK_SLAB: 419,
+    SPRUCE_SLAB: 420,
+    DARK_OAK_SLAB: 421,
+    CHERRY_SLAB: 422,
+    CRIMSON_SLAB: 423,
+    WARPED_SLAB: 424,
+
+    // Stairs
+    STONE_BRICK_STAIRS: 425,
+    SANDSTONE_STAIRS: 426,
+    BRICK_STAIRS: 427,
+    DEEPSLATE_BRICK_STAIRS: 428,
+    PRISMARINE_BRICK_STAIRS: 429,
+    SPRUCE_STAIRS: 430,
+    DARK_OAK_STAIRS: 431,
+    CHERRY_STAIRS: 432,
+    CRIMSON_STAIRS: 433,
+    WARPED_STAIRS: 434,
+
+    // Walls
+    DEEPSLATE_BRICK_WALL: 435,
+    MOSSY_STONE_BRICK_WALL: 436,
+    RED_NETHER_BRICK_WALL: 437,
+    PRISMARINE_BRICK_WALL: 438
 };
 
 // Block properties
@@ -724,7 +787,69 @@ const BLOCK_PROPS = {
     // Sculk Blocks
     [BLOCKS.SCULK]:            { name: 'Sculk',            health: 1.5, transparent: false, emissive: 0.1, solid: true, drops: BLOCKS.SCULK },
     [BLOCKS.SCULK_CATALYST]:   { name: 'Sculk Catalyst',   health: 4, transparent: false, emissive: 0.4, solid: true, drops: BLOCKS.SCULK_CATALYST },
-    [BLOCKS.DIRT_PATH]:        { name: 'Dirt Path',        health: 2, transparent: true, emissive: 0, solid: true, isDirtPath: true, drops: BLOCKS.DIRT }
+    [BLOCKS.DIRT_PATH]:        { name: 'Dirt Path',        health: 2, transparent: true, emissive: 0, solid: true, isDirtPath: true, drops: BLOCKS.DIRT },
+
+    // Masonry, Deep Dark, Nature & Interactive Blocks
+    [BLOCKS.COARSE_DIRT]:               { name: 'Coarse Dirt',               health: 3, transparent: false, emissive: 0, solid: true, drops: BLOCKS.COARSE_DIRT },
+    [BLOCKS.POLISHED_BLACKSTONE]:       { name: 'Polished Blackstone',       health: 8, transparent: false, emissive: 0, solid: true, drops: BLOCKS.POLISHED_BLACKSTONE },
+    [BLOCKS.DEEPSLATE_BRICKS]:          { name: 'Deepslate Bricks',          health: 9, transparent: false, emissive: 0, solid: true, drops: BLOCKS.DEEPSLATE_BRICKS },
+    [BLOCKS.DEEPSLATE_TILES]:           { name: 'Deepslate Tiles',           health: 9, transparent: false, emissive: 0, solid: true, drops: BLOCKS.DEEPSLATE_TILES },
+    [BLOCKS.SMOOTH_STONE]:              { name: 'Smooth Stone',              health: 7, transparent: false, emissive: 0, solid: true, drops: BLOCKS.SMOOTH_STONE },
+    [BLOCKS.CUT_SANDSTONE]:             { name: 'Cut Sandstone',             health: 5, transparent: false, emissive: 0, solid: true, drops: BLOCKS.CUT_SANDSTONE },
+    [BLOCKS.PRISMARINE_BRICKS]:         { name: 'Prismarine Bricks',         health: 7, transparent: false, emissive: 0, solid: true, drops: BLOCKS.PRISMARINE_BRICKS },
+    [BLOCKS.MOSSY_STONE_BRICKS]:        { name: 'Mossy Stone Bricks',        health: 7, transparent: false, emissive: 0, solid: true, drops: BLOCKS.MOSSY_STONE_BRICKS },
+    [BLOCKS.RED_NETHER_BRICKS]:         { name: 'Red Nether Bricks',         health: 10, transparent: false, emissive: 0, solid: true, drops: BLOCKS.RED_NETHER_BRICKS },
+    [BLOCKS.CHISELED_STONE_BRICKS]:     { name: 'Chiseled Stone Bricks',     health: 7, transparent: false, emissive: 0, solid: true, drops: BLOCKS.CHISELED_STONE_BRICKS },
+    [BLOCKS.CHISELED_SANDSTONE]:        { name: 'Chiseled Sandstone',        health: 5, transparent: false, emissive: 0, solid: true, drops: BLOCKS.CHISELED_SANDSTONE },
+    [BLOCKS.CHISELED_NETHER_BRICKS]:    { name: 'Chiseled Nether Bricks',    health: 10, transparent: false, emissive: 0, solid: true, drops: BLOCKS.CHISELED_NETHER_BRICKS },
+    [BLOCKS.SEA_LANTERN]:               { name: 'Sea Lantern',               health: 2, transparent: false, emissive: 1.0, solid: true, drops: BLOCKS.SEA_LANTERN, lightLevel: 15 },
+    [BLOCKS.PALE_OAK_LOG]:              { name: 'Pale Oak Log',              health: 5, transparent: false, emissive: 0, solid: true, drops: BLOCKS.PALE_OAK_LOG, flammable: true, isLog: true },
+    [BLOCKS.PALE_OAK_LEAVES]:           { name: 'Pale Oak Leaves',           health: 1, transparent: true, emissive: 0, solid: true, drops: null, flammable: true, isLeaves: true },
+    [BLOCKS.PALE_OAK_PLANKS]:           { name: 'Pale Oak Planks',           health: 4, transparent: false, emissive: 0, solid: true, drops: BLOCKS.PALE_OAK_PLANKS, flammable: true },
+    [BLOCKS.SCULK_SENSOR]:              { name: 'Sculk Sensor',              health: 2, transparent: true, emissive: 0.45, solid: true, drops: BLOCKS.SCULK_SENSOR, isSculkSensor: true, lightLevel: 4 },
+    [BLOCKS.SCULK_SHRIEKER]:            { name: 'Sculk Shrieker',            health: 4, transparent: true, emissive: 0.25, solid: true, drops: BLOCKS.SCULK_SHRIEKER, isSculkShrieker: true },
+    [BLOCKS.CAKE]:                      { name: 'Cake',                      health: 1.5, transparent: true, emissive: 0, solid: true, drops: null, isCake: true },
+    [BLOCKS.NOTE_BLOCK]:                { name: 'Note Block',                health: 3, transparent: false, emissive: 0, solid: true, drops: BLOCKS.NOTE_BLOCK, flammable: true, isNoteBlock: true },
+    [BLOCKS.REDSTONE_LAMP]:             { name: 'Redstone Lamp',             health: 3, transparent: false, emissive: 0, solid: true, drops: BLOCKS.REDSTONE_LAMP, isRedstoneLamp: true },
+    [BLOCKS.REDSTONE_LAMP_ON]:          { name: 'Lit Redstone Lamp',         health: 3, transparent: false, emissive: 1.0, solid: true, drops: BLOCKS.REDSTONE_LAMP, isRedstoneLamp: true, lightLevel: 15 },
+    [BLOCKS.LEVER]:                     { name: 'Lever',                     health: 0.5, transparent: true, emissive: 0, solid: false, drops: BLOCKS.LEVER, isLever: true },
+    [BLOCKS.WOODEN_PRESSURE_PLATE]:     { name: 'Wooden Pressure Plate',     health: 1, transparent: true, emissive: 0, solid: false, drops: BLOCKS.WOODEN_PRESSURE_PLATE, isPressurePlate: true, flammable: true },
+    [BLOCKS.STONE_PRESSURE_PLATE]:      { name: 'Stone Pressure Plate',      health: 1.5, transparent: true, emissive: 0, solid: false, drops: BLOCKS.STONE_PRESSURE_PLATE, isPressurePlate: true },
+    [BLOCKS.IRON_DOOR]:                 { name: 'Iron Door',                 health: 12, transparent: true, emissive: 0, solid: true, drops: BLOCKS.IRON_DOOR, isDoor: true, isIronDoor: true },
+    [BLOCKS.IRON_DOOR_TOP]:             { name: 'Iron Door Top',             health: 12, transparent: true, emissive: 0, solid: true, drops: null, isDoor: true, isIronDoor: true },
+    [BLOCKS.CAMPFIRE]:                  { name: 'Campfire',                  health: 3, transparent: true, emissive: 1.0, solid: true, drops: 'coal', isCampfire: true, lightLevel: 15 },
+    [BLOCKS.HAY_BALE]:                  { name: 'Hay Bale',                  health: 2, transparent: false, emissive: 0, solid: true, drops: BLOCKS.HAY_BALE, flammable: true, isLog: true, isHayBale: true },
+    [BLOCKS.TARGET]:                    { name: 'Target',                    health: 2, transparent: false, emissive: 0, solid: true, drops: BLOCKS.TARGET, flammable: true, isTarget: true },
+
+    // Additional Slabs
+    [BLOCKS.STONE_BRICK_SLAB]:          { name: 'Stone Brick Slab',          health: 6, transparent: true, emissive: 0, solid: true, drops: BLOCKS.STONE_BRICK_SLAB, isSlab: true },
+    [BLOCKS.SANDSTONE_SLAB]:            { name: 'Sandstone Slab',            health: 5, transparent: true, emissive: 0, solid: true, drops: BLOCKS.SANDSTONE_SLAB, isSlab: true },
+    [BLOCKS.BRICK_SLAB]:                { name: 'Brick Slab',                health: 6, transparent: true, emissive: 0, solid: true, drops: BLOCKS.BRICK_SLAB, isSlab: true },
+    [BLOCKS.DEEPSLATE_BRICK_SLAB]:      { name: 'Deepslate Brick Slab',      health: 7, transparent: true, emissive: 0, solid: true, drops: BLOCKS.DEEPSLATE_BRICK_SLAB, isSlab: true },
+    [BLOCKS.PRISMARINE_BRICK_SLAB]:     { name: 'Prismarine Brick Slab',     health: 6, transparent: true, emissive: 0, solid: true, drops: BLOCKS.PRISMARINE_BRICK_SLAB, isSlab: true },
+    [BLOCKS.SPRUCE_SLAB]:               { name: 'Spruce Slab',               health: 4, transparent: true, emissive: 0, solid: true, drops: BLOCKS.SPRUCE_SLAB, flammable: true, isSlab: true },
+    [BLOCKS.DARK_OAK_SLAB]:             { name: 'Dark Oak Slab',             health: 4, transparent: true, emissive: 0, solid: true, drops: BLOCKS.DARK_OAK_SLAB, flammable: true, isSlab: true },
+    [BLOCKS.CHERRY_SLAB]:               { name: 'Cherry Slab',               health: 4, transparent: true, emissive: 0, solid: true, drops: BLOCKS.CHERRY_SLAB, flammable: true, isSlab: true },
+    [BLOCKS.CRIMSON_SLAB]:              { name: 'Crimson Slab',              health: 4, transparent: true, emissive: 0, solid: true, drops: BLOCKS.CRIMSON_SLAB, flammable: false, isSlab: true },
+    [BLOCKS.WARPED_SLAB]:               { name: 'Warped Slab',               health: 4, transparent: true, emissive: 0, solid: true, drops: BLOCKS.WARPED_SLAB, flammable: false, isSlab: true },
+
+    // Additional Stairs
+    [BLOCKS.STONE_BRICK_STAIRS]:        { name: 'Stone Brick Stairs',        health: 6, transparent: true, emissive: 0, solid: true, drops: BLOCKS.STONE_BRICK_STAIRS, isStair: true, hasFacing: true },
+    [BLOCKS.SANDSTONE_STAIRS]:          { name: 'Sandstone Stairs',          health: 5, transparent: true, emissive: 0, solid: true, drops: BLOCKS.SANDSTONE_STAIRS, isStair: true, hasFacing: true },
+    [BLOCKS.BRICK_STAIRS]:              { name: 'Brick Stairs',              health: 6, transparent: true, emissive: 0, solid: true, drops: BLOCKS.BRICK_STAIRS, isStair: true, hasFacing: true },
+    [BLOCKS.DEEPSLATE_BRICK_STAIRS]:    { name: 'Deepslate Brick Stairs',    health: 7, transparent: true, emissive: 0, solid: true, drops: BLOCKS.DEEPSLATE_BRICK_STAIRS, isStair: true, hasFacing: true },
+    [BLOCKS.PRISMARINE_BRICK_STAIRS]:   { name: 'Prismarine Brick Stairs',   health: 6, transparent: true, emissive: 0, solid: true, drops: BLOCKS.PRISMARINE_BRICK_STAIRS, isStair: true, hasFacing: true },
+    [BLOCKS.SPRUCE_STAIRS]:             { name: 'Spruce Stairs',             health: 4, transparent: true, emissive: 0, solid: true, drops: BLOCKS.SPRUCE_STAIRS, flammable: true, isStair: true, hasFacing: true },
+    [BLOCKS.DARK_OAK_STAIRS]:           { name: 'Dark Oak Stairs',           health: 4, transparent: true, emissive: 0, solid: true, drops: BLOCKS.DARK_OAK_STAIRS, flammable: true, isStair: true, hasFacing: true },
+    [BLOCKS.CHERRY_STAIRS]:             { name: 'Cherry Stairs',             health: 4, transparent: true, emissive: 0, solid: true, drops: BLOCKS.CHERRY_STAIRS, flammable: true, isStair: true, hasFacing: true },
+    [BLOCKS.CRIMSON_STAIRS]:            { name: 'Crimson Stairs',            health: 4, transparent: true, emissive: 0, solid: true, drops: BLOCKS.CRIMSON_STAIRS, flammable: false, isStair: true, hasFacing: true },
+    [BLOCKS.WARPED_STAIRS]:             { name: 'Warped Stairs',             health: 4, transparent: true, emissive: 0, solid: true, drops: BLOCKS.WARPED_STAIRS, flammable: false, isStair: true, hasFacing: true },
+
+    // Additional Walls
+    [BLOCKS.DEEPSLATE_BRICK_WALL]:      { name: 'Deepslate Brick Wall',      health: 7, transparent: true, emissive: 0, solid: true, drops: BLOCKS.DEEPSLATE_BRICK_WALL, isWall: true },
+    [BLOCKS.MOSSY_STONE_BRICK_WALL]:    { name: 'Mossy Stone Brick Wall',    health: 6, transparent: true, emissive: 0, solid: true, drops: BLOCKS.MOSSY_STONE_BRICK_WALL, isWall: true },
+    [BLOCKS.RED_NETHER_BRICK_WALL]:     { name: 'Red Nether Brick Wall',     health: 7, transparent: true, emissive: 0, solid: true, drops: BLOCKS.RED_NETHER_BRICK_WALL, isWall: true },
+    [BLOCKS.PRISMARINE_BRICK_WALL]:     { name: 'Prismarine Brick Wall',     health: 6, transparent: true, emissive: 0, solid: true, drops: BLOCKS.PRISMARINE_BRICK_WALL, isWall: true }
 };
 
 export function getBlockProperties(type) {
@@ -742,29 +867,182 @@ const BLOCK_COUNT = Object.keys(BLOCKS).length;
 const ATLAS_ROWS = Math.ceil(BLOCK_COUNT / ATLAS_COLS);
 
 export const BIOME_GRASS_HUES = {
-    'Plains': '#91BD59',
-    'Forest': '#79C05A',
-    'Birch Forest': '#88BC70',
-    'Jungle': '#59C93C',
+    'Plains': '#73C938',
+    'Forest': '#5BC236',
+    'Birch Forest': '#79C44B',
+    'Jungle': '#48CC2E',
     'Swamp': '#6A7039',
-    'Savanna': '#BFB755',
-    'Dark Forest': '#507A32',
+    'Savanna': '#C4BA49',
+    'Dark Forest': '#477A28',
     'Badlands': '#90814D',
-    'Desert': '#BFB755',
-    'Tundra': '#80B497',
-    'Ice Spikes': '#80B497',
-    'Taiga': '#86B783',
-    'Mountains': '#84BE7D',
-    'Beach': '#91BD59',
-    'Deep Ocean': '#91BD59',
-    'Cherry Grove': '#B6DB67',
+    'Desert': '#C4BA49',
+    'Tundra': '#76B58F',
+    'Ice Spikes': '#76B58F',
+    'Taiga': '#6EC058',
+    'Mountains': '#6DC454',
+    'Beach': '#73C938',
+    'Deep Ocean': '#73C938',
+    'Cherry Grove': '#ADE056',
     'Mushroom': '#55C93F'
 };
 
 export const ATLAS_SIZE = { cols: ATLAS_COLS, rows: ATLAS_ROWS, texSize: TEX_SIZE };
 
-// ---- Minimal Fallback Texture Generator ----
+// ---- Procedural Pixel-Art Fallback & Custom Block Texture Generator ----
 function generateBlockTexture(ctx, blockType, face, rng) {
+    const px = (x, y, col, w = 1, h = 1) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
+
+    if (blockType === BLOCKS.CAKE) {
+        if (face === 'top') {
+            px(0, 0, '#f7f3eb', 16, 16);
+            px(1, 1, '#ffffff', 14, 14);
+            // Red berry toppings
+            const berries = [[3,3],[11,3],[7,6],[4,10],[11,11],[8,2],[2,8]];
+            for (const [bx, by] of berries) {
+                px(bx, by, '#c82020', 2, 2);
+                px(bx, by, '#f05555', 1, 1);
+            }
+        } else if (face === 'bottom') {
+            px(0, 0, '#9d6435', 16, 16);
+            px(2, 2, '#b87a43', 12, 12);
+        } else {
+            px(0, 0, '#b5743c', 16, 16);
+            // Frosting top drip
+            px(0, 0, '#f8f5ef', 16, 5);
+            for (let x = 0; x < 16; x++) {
+                if ((x % 3) === 0) px(x, 5, '#f2ede4', 1, 2);
+                if ((x % 5) === 1) px(x, 5, '#e8e0d2', 1, 1);
+            }
+            // Creamy filling stripe
+            px(0, 10, '#e9dcc6', 16, 2);
+            // Crumbs / sponge highlights
+            px(2, 7, '#d18e4f', 2, 1); px(9, 8, '#965a28', 2, 1); px(12, 13, '#d18e4f', 2, 1);
+        }
+        return;
+    }
+
+    if (blockType === BLOCKS.NOTE_BLOCK) {
+        px(0, 0, '#5d3720', 16, 16);
+        px(1, 1, '#78482c', 14, 14);
+        px(2, 2, '#693d24', 12, 12);
+        // Decorative wooden border & musical note inlay
+        px(0, 0, '#442615', 16, 1); px(0, 15, '#442615', 16, 1);
+        px(0, 0, '#442615', 1, 16); px(15, 0, '#442615', 1, 16);
+        // Speaker grille slats + emerald-teal note motif
+        px(3, 5, '#301a0e', 10, 1);
+        px(3, 10, '#301a0e', 10, 1);
+        px(7, 4, '#24d8c0', 2, 7); px(9, 4, '#24d8c0', 3, 2); px(5, 9, '#24d8c0', 3, 3);
+        return;
+    }
+
+    if (blockType === BLOCKS.REDSTONE_LAMP || blockType === BLOCKS.REDSTONE_LAMP_ON) {
+        const on = blockType === BLOCKS.REDSTONE_LAMP_ON;
+        px(0, 0, on ? '#b07b28' : '#3a2210', 16, 16);
+        px(1, 1, on ? '#ffdf88' : '#734a27', 14, 14);
+        // Crisp redstone lattice
+        const gridCol = on ? '#d89a38' : '#4a2b13';
+        px(4, 1, gridCol, 1, 14); px(11, 1, gridCol, 1, 14);
+        px(1, 4, gridCol, 14, 1); px(1, 11, gridCol, 14, 1);
+        px(5, 5, on ? '#fff5c8' : '#96653a', 6, 6);
+        return;
+    }
+
+    if (blockType === BLOCKS.CAMPFIRE) {
+        if (face === 'top' || face === 'front') {
+            // Flame sprite (alpha-masked cross)
+            ctx.clearRect(0, 0, 16, 16);
+            px(5, 8, '#e84d15', 6, 8);
+            px(4, 10, '#ff6a00', 8, 6);
+            px(6, 4, '#ff8811', 4, 6);
+            px(7, 2, '#ffcc33', 2, 4);
+            px(6, 9, '#ffd84d', 4, 5);
+            px(7, 11, '#fff6a8', 2, 4);
+        } else {
+            // Lit charcoal embers / charred oak log side
+            px(0, 0, '#4f351e', 16, 16);
+            px(0, 2, '#6a4729', 16, 3);
+            px(0, 9, '#3c2715', 16, 4);
+            px(3, 6, '#ff6b14', 2, 2); px(10, 7, '#ffaa22', 2, 1); px(6, 13, '#ff4800', 3, 2);
+        }
+        return;
+    }
+
+    if (blockType === BLOCKS.LEVER) {
+        px(0, 0, '#727272', 16, 16);
+        px(2, 2, '#8b8b8b', 12, 12);
+        px(5, 5, '#595959', 6, 6);
+        px(7, 2, '#7b5530', 2, 10); // handle wood tone
+        return;
+    }
+
+    if (blockType === BLOCKS.WOODEN_PRESSURE_PLATE) {
+        px(0, 0, '#9c7847', 16, 16);
+        px(1, 1, '#b88f56', 14, 14);
+        px(0, 4, '#805e34', 16, 1); px(0, 11, '#805e34', 16, 1);
+        return;
+    }
+
+    if (blockType === BLOCKS.STONE_PRESSURE_PLATE) {
+        px(0, 0, '#767676', 16, 16);
+        px(1, 1, '#8e8e8e', 14, 14);
+        px(3, 5, '#686868', 3, 2); px(10, 10, '#686868', 4, 2);
+        return;
+    }
+
+    if (blockType === BLOCKS.HAY_BALE) {
+        px(0, 0, '#c89b2b', 16, 16);
+        for (let y = 0; y < 16; y += 2) {
+            px(0, y, y % 4 === 0 ? '#dfb33a' : '#b28420', 16, 1);
+        }
+        if (face !== 'top' && face !== 'bottom') {
+            // Red twine bands
+            px(0, 4, '#a6261e', 16, 2);
+            px(0, 10, '#a6261e', 16, 2);
+        } else {
+            px(2, 2, '#d8aa32', 12, 12);
+            px(5, 5, '#b68720', 6, 6);
+        }
+        return;
+    }
+
+    if (blockType === BLOCKS.TARGET) {
+        px(0, 0, '#e8dfd1', 16, 16);
+        px(1, 1, '#c82b2b', 14, 14);
+        px(3, 3, '#f2ece1', 10, 10);
+        px(5, 5, '#c82b2b', 6, 6);
+        px(7, 7, '#fff2e5', 2, 2);
+        return;
+    }
+
+    if (blockType === BLOCKS.COARSE_DIRT) {
+        px(0, 0, '#755338', 16, 16);
+        for (let i = 0; i < 48; i++) {
+            const rx = Math.floor(rng() * 16), ry = Math.floor(rng() * 16);
+            px(rx, ry, i % 3 === 0 ? '#5c5c5c' : (i % 2 === 0 ? '#5b3f29' : '#8f6948'));
+        }
+        return;
+    }
+
+    if (blockType === BLOCKS.PALE_OAK_PLANKS) {
+        px(0, 0, '#d8d2cb', 16, 16);
+        for (let y = 0; y < 16; y += 4) {
+            px(0, y, '#beb7af', 16, 1);
+            px((y * 3) % 14 + 1, y + 1, '#c7c0b8', 1, 3);
+        }
+        return;
+    }
+
+    if (blockType === BLOCKS.CHISELED_STONE_BRICKS || blockType === BLOCKS.CHISELED_SANDSTONE || blockType === BLOCKS.CHISELED_NETHER_BRICKS) {
+        const bg = blockType === BLOCKS.CHISELED_SANDSTONE ? '#dac997' : (blockType === BLOCKS.CHISELED_NETHER_BRICKS ? '#341a1d' : '#7b7b7b');
+        const hi = blockType === BLOCKS.CHISELED_SANDSTONE ? '#eae0b8' : (blockType === BLOCKS.CHISELED_NETHER_BRICKS ? '#4b262b' : '#969696');
+        const dk = blockType === BLOCKS.CHISELED_SANDSTONE ? '#b7a272' : (blockType === BLOCKS.CHISELED_NETHER_BRICKS ? '#200f12' : '#555555');
+        px(0, 0, bg, 16, 16);
+        px(0, 0, hi, 16, 1); px(0, 15, dk, 16, 1);
+        px(2, 2, dk, 12, 12); px(3, 3, bg, 10, 10);
+        px(5, 5, dk, 6, 6); px(6, 6, hi, 4, 4);
+        return;
+    }
+
     // Missing texture fallback: black & magenta 2x2 checkerboard
     ctx.fillStyle = '#f0f';
     ctx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
@@ -783,6 +1061,10 @@ function hasFaceVariants(blockType) {
         BLOCKS.MANGROVE_LOG, BLOCKS.MANGROVE_ROOTS, BLOCKS.MUDDY_MANGROVE_ROOTS, BLOCKS.ENCHANTED_AETHER_LOG,
         BLOCKS.BIRCH_WOOD, BLOCKS.FARMLAND, BLOCKS.FARMLAND_MOIST, BLOCKS.DIRT_PATH, BLOCKS.PUMPKIN, BLOCKS.JUNGLE_LOG,
         BLOCKS.SCULK_CATALYST,
+        BLOCKS.SCULK_SENSOR, BLOCKS.SCULK_SHRIEKER, BLOCKS.CUT_SANDSTONE, BLOCKS.CHISELED_SANDSTONE,
+        BLOCKS.PALE_OAK_LOG, BLOCKS.CAKE, BLOCKS.HAY_BALE, BLOCKS.SMOOTH_STONE, BLOCKS.CAMPFIRE,
+        BLOCKS.TARGET, BLOCKS.LEVER,
+        BLOCKS.SANDSTONE_SLAB, BLOCKS.SANDSTONE_STAIRS,
         BLOCKS.POINTED_DRIPSTONE_DOWN, BLOCKS.POINTED_DRIPSTONE_UP
     ].includes(blockType);
 }
@@ -1166,7 +1448,64 @@ const MC_TEXTURE_MAP = {
     [BLOCKS.DIRT_PATH]: { top: 'dirt_path_top', side: 'dirt_path_side', bottom: 'dirt' },
     [BLOCKS.OAK_PLANKS]: 'oak_planks',
     [BLOCKS.WHITE_WOOL]: 'white_wool',
-    [BLOCKS.CHISELED_POLISHED_BLACKSTONE]: 'chiseled_polished_blackstone'
+    [BLOCKS.CHISELED_POLISHED_BLACKSTONE]: 'chiseled_polished_blackstone',
+    [BLOCKS.COARSE_DIRT]: 'coarse_dirt',
+    [BLOCKS.POLISHED_BLACKSTONE]: 'polished_blackstone',
+    [BLOCKS.DEEPSLATE_BRICKS]: 'deepslate_bricks',
+    [BLOCKS.DEEPSLATE_TILES]: 'deepslate_tiles',
+    [BLOCKS.SMOOTH_STONE]: { top: 'smooth_stone', side: 'smooth_stone', bottom: 'smooth_stone' },
+    [BLOCKS.CUT_SANDSTONE]: { top: 'sandstone_top', side: 'cut_sandstone', bottom: 'sandstone_bottom' },
+    [BLOCKS.PRISMARINE_BRICKS]: 'prismarine_bricks',
+    [BLOCKS.MOSSY_STONE_BRICKS]: 'mossy_stone_bricks',
+    [BLOCKS.RED_NETHER_BRICKS]: 'red_nether_bricks',
+    [BLOCKS.CHISELED_STONE_BRICKS]: 'chiseled_stone_bricks',
+    [BLOCKS.CHISELED_SANDSTONE]: { top: 'sandstone_top', side: 'chiseled_sandstone', bottom: 'sandstone_bottom' },
+    [BLOCKS.CHISELED_NETHER_BRICKS]: 'chiseled_nether_bricks',
+    [BLOCKS.SEA_LANTERN]: 'sea_lantern',
+    [BLOCKS.PALE_OAK_LOG]: { top: 'pale_oak_log_top', side: 'pale_oak_log', bottom: 'pale_oak_log_top' },
+    [BLOCKS.PALE_OAK_LEAVES]: 'pale_oak_leaves',
+    [BLOCKS.PALE_OAK_PLANKS]: 'pale_oak_planks',
+    [BLOCKS.SCULK_SENSOR]: { top: 'sculk_sensor_top', side: 'sculk_sensor_side', bottom: 'sculk_sensor_bottom', front: 'sculk_sensor_tendril_inactive' },
+    [BLOCKS.SCULK_SHRIEKER]: { top: 'sculk_shrieker_top', side: 'sculk_shrieker_side', bottom: 'sculk_shrieker_bottom', front: 'sculk_shrieker_inner_top' },
+    [BLOCKS.CAKE]: { top: 'cake_top', side: 'cake_side', bottom: 'cake_bottom', front: 'cake_inner' },
+    [BLOCKS.NOTE_BLOCK]: 'note_block',
+    [BLOCKS.REDSTONE_LAMP]: 'redstone_lamp',
+    [BLOCKS.REDSTONE_LAMP_ON]: 'redstone_lamp_on',
+    [BLOCKS.LEVER]: { top: 'lever', side: 'cobblestone', bottom: 'cobblestone', front: 'lever' },
+    [BLOCKS.WOODEN_PRESSURE_PLATE]: 'oak_planks',
+    [BLOCKS.STONE_PRESSURE_PLATE]: 'stone',
+    [BLOCKS.IRON_DOOR]: 'iron_door_bottom',
+    [BLOCKS.IRON_DOOR_TOP]: 'iron_door_top',
+    [BLOCKS.CAMPFIRE]: { top: 'campfire_fire', side: 'campfire_log_lit', bottom: 'campfire_log', front: 'campfire_log_lit' },
+    [BLOCKS.HAY_BALE]: { top: 'hay_block_top', side: 'hay_block_side', bottom: 'hay_block_top' },
+    [BLOCKS.TARGET]: { top: 'target_top', side: 'target_side', bottom: 'target_top' },
+    // Additional Slabs
+    [BLOCKS.STONE_BRICK_SLAB]: 'stone_bricks',
+    [BLOCKS.SANDSTONE_SLAB]: { top: 'sandstone_top', side: 'sandstone', bottom: 'sandstone_bottom' },
+    [BLOCKS.BRICK_SLAB]: 'bricks',
+    [BLOCKS.DEEPSLATE_BRICK_SLAB]: 'deepslate_bricks',
+    [BLOCKS.PRISMARINE_BRICK_SLAB]: 'prismarine_bricks',
+    [BLOCKS.SPRUCE_SLAB]: 'spruce_planks',
+    [BLOCKS.DARK_OAK_SLAB]: 'dark_oak_planks',
+    [BLOCKS.CHERRY_SLAB]: 'cherry_planks',
+    [BLOCKS.CRIMSON_SLAB]: 'crimson_planks',
+    [BLOCKS.WARPED_SLAB]: 'warped_planks',
+    // Additional Stairs
+    [BLOCKS.STONE_BRICK_STAIRS]: 'stone_bricks',
+    [BLOCKS.SANDSTONE_STAIRS]: { top: 'sandstone_top', side: 'sandstone', bottom: 'sandstone_bottom' },
+    [BLOCKS.BRICK_STAIRS]: 'bricks',
+    [BLOCKS.DEEPSLATE_BRICK_STAIRS]: 'deepslate_bricks',
+    [BLOCKS.PRISMARINE_BRICK_STAIRS]: 'prismarine_bricks',
+    [BLOCKS.SPRUCE_STAIRS]: 'spruce_planks',
+    [BLOCKS.DARK_OAK_STAIRS]: 'dark_oak_planks',
+    [BLOCKS.CHERRY_STAIRS]: 'cherry_planks',
+    [BLOCKS.CRIMSON_STAIRS]: 'crimson_planks',
+    [BLOCKS.WARPED_STAIRS]: 'warped_planks',
+    // Additional Walls
+    [BLOCKS.DEEPSLATE_BRICK_WALL]: 'deepslate_bricks',
+    [BLOCKS.MOSSY_STONE_BRICK_WALL]: 'mossy_stone_bricks',
+    [BLOCKS.RED_NETHER_BRICK_WALL]: 'red_nether_bricks',
+    [BLOCKS.PRISMARINE_BRICK_WALL]: 'prismarine_bricks'
 };
 
 let _mcChestPromise = null;
@@ -1476,8 +1815,61 @@ const LOCAL_ASSET_MAP = {
     "nether_wart_block": "assets/mc/block/nether_wart_block.png",
     "oak_door_bottom": "assets/mc/block/oak_door_bottom.png",
     "oak_door_top": "assets/mc/block/oak_door_top.png",
+    "iron_door_bottom": "assets/mc/block/iron_door_bottom.png",
+    "iron_door_top": "assets/mc/block/iron_door_top.png",
+    "sculk": "assets/mc/block/sculk.png",
+    "sculk_catalyst_top": "assets/mc/block/sculk_catalyst_top.png",
+    "sculk_catalyst_side": "assets/mc/block/sculk_catalyst_side.png",
+    "sculk_catalyst_bottom": "assets/mc/block/sculk_catalyst_bottom.png",
+    "sculk_sensor_top": "assets/mc/block/sculk_sensor_top.png",
+    "sculk_sensor_side": "assets/mc/block/sculk_sensor_side.png",
+    "sculk_sensor_bottom": "assets/mc/block/sculk_sensor_bottom.png",
+    "sculk_sensor_tendril_inactive": "assets/mc/block/sculk_sensor_tendril_inactive.png",
+    "sculk_sensor_tendril_active": "assets/mc/block/sculk_sensor_tendril_active.png",
+    "sculk_shrieker_top": "assets/mc/block/sculk_shrieker_top.png",
+    "sculk_shrieker_side": "assets/mc/block/sculk_shrieker_side.png",
+    "sculk_shrieker_bottom": "assets/mc/block/sculk_shrieker_bottom.png",
+    "sculk_shrieker_inner_top": "assets/mc/block/sculk_shrieker_inner_top.png",
     "oak_door": "assets/mc/item/oak_door.png",
+    "item/oak_door": "assets/mc/item/oak_door.png",
     "iron_door": "assets/mc/item/iron_door.png",
+    "item/iron_door": "assets/mc/item/iron_door.png",
+    "coarse_dirt": "assets/mc/block/coarse_dirt.png",
+    "chiseled_stone_bricks": "assets/mc/block/chiseled_stone_bricks.png",
+    "chiseled_sandstone": "assets/mc/block/chiseled_sandstone.png",
+    "chiseled_nether_bricks": "assets/mc/block/chiseled_nether_bricks.png",
+    "pale_oak_planks": "assets/mc/block/pale_oak_planks.png",
+    "cake_top": "assets/mc/block/cake_top.png",
+    "cake_side": "assets/mc/block/cake_side.png",
+    "cake_bottom": "assets/mc/block/cake_bottom.png",
+    "cake_inner": "assets/mc/block/cake_inner.png",
+    "cake": "assets/mc/item/cake.png",
+    "item/cake": "assets/mc/item/cake.png",
+    "note_block": "assets/mc/block/note_block.png",
+    "redstone_lamp": "assets/mc/block/redstone_lamp.png",
+    "redstone_lamp_on": "assets/mc/block/redstone_lamp_on.png",
+    "lever": "assets/mc/block/lever.png",
+    "campfire_fire": "assets/mc/block/campfire_fire.png",
+    "campfire_log": "assets/mc/block/campfire_log.png",
+    "campfire_log_lit": "assets/mc/block/campfire_log_lit.png",
+    "campfire": "assets/mc/item/campfire.png",
+    "item/campfire": "assets/mc/item/campfire.png",
+    "hay_block_top": "assets/mc/block/hay_block_top.png",
+    "hay_block_side": "assets/mc/block/hay_block_side.png",
+    "target_top": "assets/mc/block/target_top.png",
+    "target_side": "assets/mc/block/target_side.png",
+    "egg": "assets/mc/item/egg.png",
+    "item/egg": "assets/mc/item/egg.png",
+    "milk_bucket": "assets/mc/item/milk_bucket.png",
+    "item/milk_bucket": "assets/mc/item/milk_bucket.png",
+    "golden_carrot": "assets/mc/item/golden_carrot.png",
+    "item/golden_carrot": "assets/mc/item/golden_carrot.png",
+    "glistering_melon_slice": "assets/mc/item/glistering_melon_slice.png",
+    "item/glistering_melon_slice": "assets/mc/item/glistering_melon_slice.png",
+    "item/prismarine_shard": "assets/mc/item/prismarine_shard.png",
+    "tropical_fish": "assets/mc/item/tropical_fish.png",
+    "item/tropical_fish": "assets/mc/item/tropical_fish.png",
+    "item/redstone": "assets/mc/item/redstone.png",
     "oak_leaves": "assets/mc/block/oak_leaves.png",
     "oak_log": "assets/mc/block/oak_log.png",
     "oak_log_top": "assets/mc/block/oak_log_top.png",
@@ -1842,14 +2234,19 @@ const LOCAL_ASSET_MAP = {
     "golden_feather": "assets/mc/item/golden_feather.png"
 };
 
+const _mcRawTexCache = new Map();
 function loadMinecraftTexture(name) {
     if (name.startsWith('chest://')) {
         return loadMinecraftChestTexture(name.slice(8));
     }
     const cleanName = name.replace(/^aether:\/\//, '');
     const localPath = LOCAL_ASSET_MAP[cleanName] || LOCAL_ASSET_MAP[cleanName.replace(/^.*\//, '')];
+    const cacheKey = localPath || cleanName;
+    if (_mcRawTexCache.has(cacheKey)) {
+        return _mcRawTexCache.get(cacheKey);
+    }
 
-    return new Promise((resolve) => {
+    const p = new Promise((resolve) => {
         const img = new Image();
         img.onload = () => resolve(img);
         img.onerror = () => {
@@ -1909,6 +2306,8 @@ function loadMinecraftTexture(name) {
             img.src = "https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@1.21.4/assets/minecraft/textures/" + subPath + '.png';
         }
     });
+    _mcRawTexCache.set(cacheKey, p);
+    return p;
 }
 
 function applyNormalizedTint(ctx, width, height, hexColor) {
@@ -2000,7 +2399,7 @@ export async function createTextureAtlas(useMinecraft = true) {
     const canvas = document.createElement('canvas');
     canvas.width = atlasW;
     canvas.height = atlasH;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const ctx = canvas.getContext('2d');
     ctx.imageSmoothingEnabled = false;
 
     const extrudeTile = (tx, ty) => {
@@ -2112,11 +2511,11 @@ export async function createTextureAtlas(useMinecraft = true) {
                         const isStem = (texName === 'pumpkin_stem' || texName === 'melon_stem');
                         const requiresTint = (texName === 'grass_block_top' || texName.includes('leaves') || texName === 'vine' || texName.includes('fern') || texName.includes('tall_grass') || texName === 'lily_pad' || isWater || isStem);
                         
-                        // Helper: force all pixels in atlas region to fully opaque
-                        const forceOpaque = (fx, fy) => {
-                            const pd = ctx.getImageData(fx, fy, TEX_SIZE, TEX_SIZE);
+                        // Helper: force all pixels in 16x16 canvas context to fully opaque
+                        const forceOpaqueCtx = (targetCtx) => {
+                            const pd = targetCtx.getImageData(0, 0, TEX_SIZE, TEX_SIZE);
                             for (let pi = 3; pi < pd.data.length; pi += 4) pd.data[pi] = 255;
-                            ctx.putImageData(pd, fx, fy);
+                            targetCtx.putImageData(pd, 0, 0);
                         };
 
                         let tintColor = null;
@@ -2128,7 +2527,7 @@ export async function createTextureAtlas(useMinecraft = true) {
                             tCtx.imageSmoothingEnabled = false;
                             
                             // Determine authentic Minecraft tint color
-                            let tint = '#85B84B'; // Authentic vibrant Minecraft plains tall grass/fern green
+                            let tint = '#73C938'; // Rich vibrant plains tall grass/fern green
                             
                             if (isWater) {
                                 tint = (bt === BLOCKS.SWAMP_WATER) ? '#617B59' : '#3F76E4';
@@ -2138,9 +2537,9 @@ export async function createTextureAtlas(useMinecraft = true) {
                                 if (bt === BLOCKS.SWAMP_GRASS) {
                                     tint = '#6A7039'; // Authentic dark murky swamp grass
                                 } else if (bt === BLOCKS.SAVANNA_GRASS) {
-                                    tint = '#BFB755'; // Authentic dry golden savanna grass
+                                    tint = '#C4BA49'; // Warm savanna grass
                                 } else {
-                                    tint = '#91BD59'; // Authentic official Minecraft plains grass (#91BD59)
+                                    tint = '#73C938'; // Rich saturated plains grass top
                                 }
                             } else if (texName.includes('leaves')) {
                                 if (texName === 'azalea_leaves' || texName === 'flowering_azalea_leaves' || texName === 'cherry_leaves' || texName === 'pale_oak_leaves' || bt === BLOCKS.CHERRY_LEAVES) {
@@ -2165,7 +2564,7 @@ export async function createTextureAtlas(useMinecraft = true) {
                             } else if (texName === 'vine') {
                                 tint = '#ffffff'; // Kept grayscale in atlas so vertex colors dynamically apply authentic biome foliage color!
                             } else {
-                                tint = '#85B84B';
+                                tint = '#73C938';
                             }
 
                             tCtx.drawImage(img, 0, 0, TEX_SIZE, TEX_SIZE, 0, 0, TEX_SIZE, TEX_SIZE);
@@ -2173,10 +2572,10 @@ export async function createTextureAtlas(useMinecraft = true) {
                             if (tint && tint !== '#ffffff') {
                                 applyNormalizedTint(tCtx, TEX_SIZE, TEX_SIZE, tint);
                             }
-                            ctx.drawImage(tCanvas, ax, ay);
                             if (isWater) {
-                                forceOpaque(ax, ay);
+                                forceOpaqueCtx(tCtx);
                             }
+                            ctx.drawImage(tCanvas, ax, ay);
                         } else if (texName === 'end_portal_frame_side') {
                             ctx.drawImage(img, 0, 3, TEX_SIZE, 13, ax, ay, TEX_SIZE, TEX_SIZE);
                         } else if (texName === 'stonecutter_side') {
@@ -2224,10 +2623,6 @@ export async function createTextureAtlas(useMinecraft = true) {
                             }
                         }
 
-                        // For water blocks: force all atlas pixels fully opaque so material opacity controls transparency
-                        if (isWater) {
-                            forceOpaque(ax, ay);
-                        }
                         extrudeTile(ax, ay);
                         
                         // If animated strip, save it to animatedFrames
@@ -2431,7 +2826,8 @@ export async function createTextureAtlas(useMinecraft = true) {
         }
 
         if (props.isDoor) {
-            const doorItem = _itemCanvasCache.get('oak_door') || _itemCanvasCache.get('door');
+            const doorKey = props.isIronDoor ? 'iron_door' : 'oak_door';
+            const doorItem = _itemCanvasCache.get(doorKey) || _itemCanvasCache.get(`item/${doorKey}`) || (!props.isIronDoor && _itemCanvasCache.get('door'));
             if (doorItem) {
                 const pad = 2 * SCALE;
                 const drawSize = (TEX_SIZE * 2 - 4) * SCALE;
@@ -2551,6 +2947,85 @@ export async function createTextureAtlas(useMinecraft = true) {
             // Blanket fold shadow
             iconCtx.fillStyle = 'rgba(0,0,0,0.22)';
             iconCtx.fillRect(5.8 * s, 8 * s, 9 * s, 0.8 * s);
+            return iconCanvas;
+        }
+
+        if (props.isCake) {
+            const cakeItem = _itemCanvasCache.get('cake') || _itemCanvasCache.get('item/cake');
+            if (cakeItem) {
+                iconCtx.clearRect(0, 0, iconCanvas.width, iconCanvas.height);
+                const pad = 2 * SCALE;
+                const drawSize = (TEX_SIZE * 2 - 4) * SCALE;
+                iconCtx.drawImage(cakeItem, 0, 0, TEX_SIZE, TEX_SIZE, pad, pad, drawSize, drawSize);
+                return iconCanvas;
+            }
+            iconCtx.clearRect(0, 0, iconCanvas.width, iconCanvas.height);
+            const s = iconCanvas.width / 16;
+            iconCtx.fillStyle = 'rgba(0,0,0,0.18)';
+            iconCtx.fillRect(2 * s, 12.5 * s, 12 * s, 1.5 * s);
+            iconCtx.fillStyle = '#b5743c';
+            iconCtx.fillRect(2 * s, 7 * s, 12 * s, 6 * s);
+            iconCtx.fillStyle = '#f8f5ef';
+            iconCtx.fillRect(1.5 * s, 5 * s, 13 * s, 3 * s);
+            iconCtx.fillRect(3 * s, 8 * s, 2 * s, 1.5 * s);
+            iconCtx.fillRect(9 * s, 8 * s, 2 * s, 1.5 * s);
+            iconCtx.fillStyle = '#d32f2f';
+            iconCtx.fillRect(4 * s, 4.2 * s, 2 * s, 1.5 * s);
+            iconCtx.fillRect(9 * s, 4.5 * s, 2 * s, 1.5 * s);
+            iconCtx.fillRect(6.5 * s, 5.2 * s, 1.8 * s, 1.4 * s);
+            return iconCanvas;
+        }
+
+        if (props.isCampfire) {
+            const campItem = _itemCanvasCache.get('campfire') || _itemCanvasCache.get('item/campfire');
+            if (campItem) {
+                iconCtx.clearRect(0, 0, iconCanvas.width, iconCanvas.height);
+                const pad = 2 * SCALE;
+                const drawSize = (TEX_SIZE * 2 - 4) * SCALE;
+                iconCtx.drawImage(campItem, 0, 0, TEX_SIZE, TEX_SIZE, pad, pad, drawSize, drawSize);
+                return iconCanvas;
+            }
+            iconCtx.clearRect(0, 0, iconCanvas.width, iconCanvas.height);
+            const s = iconCanvas.width / 16;
+            // Crossed oak logs at base
+            iconCtx.fillStyle = '#5c3c20';
+            iconCtx.fillRect(1.5 * s, 11 * s, 13 * s, 2.5 * s);
+            iconCtx.fillStyle = '#3f2814';
+            iconCtx.fillRect(2.5 * s, 12.5 * s, 11 * s, 2 * s);
+            // Vibrant flames
+            iconCtx.fillStyle = '#ff5722';
+            iconCtx.fillRect(5 * s, 6 * s, 6 * s, 6 * s);
+            iconCtx.fillStyle = '#ff9800';
+            iconCtx.fillRect(6 * s, 3.5 * s, 4 * s, 7.5 * s);
+            iconCtx.fillStyle = '#ffeb3b';
+            iconCtx.fillRect(7 * s, 5.5 * s, 2 * s, 5.5 * s);
+            return iconCanvas;
+        }
+
+        if (props.isLever) {
+            iconCtx.clearRect(0, 0, iconCanvas.width, iconCanvas.height);
+            const cobbleFace = getFaceCanvas('side');
+            const leverFace = getFaceCanvas('top');
+            const pad = 2 * SCALE;
+            const drawSize = (TEX_SIZE * 2 - 4) * SCALE;
+            iconCtx.drawImage(cobbleFace, 2, 10, 12, 6, 8 * SCALE, 20 * SCALE, 16 * SCALE, 8 * SCALE);
+            iconCtx.drawImage(leverFace, 0, 0, TEX_SIZE, TEX_SIZE, pad, pad, drawSize, drawSize);
+            return iconCanvas;
+        }
+
+        if (props.isDoor) {
+            iconCtx.clearRect(0, 0, iconCanvas.width, iconCanvas.height);
+            const s = iconCanvas.width / 16;
+            const isIron = !!props.isIronDoor;
+            iconCtx.fillStyle = isIron ? '#cfd6dc' : '#8f673c';
+            iconCtx.fillRect(4 * s, 1 * s, 8 * s, 14 * s);
+            iconCtx.fillStyle = isIron ? '#7a838c' : '#5e4021';
+            iconCtx.fillRect(5.2 * s, 2.2 * s, 2.4 * s, 4.2 * s);
+            iconCtx.fillRect(8.4 * s, 2.2 * s, 2.4 * s, 4.2 * s);
+            iconCtx.fillStyle = isIron ? '#a7b1ba' : '#74512b';
+            iconCtx.fillRect(5.2 * s, 8 * s, 5.6 * s, 5.5 * s);
+            iconCtx.fillStyle = isIron ? '#454a50' : '#f1c40f';
+            iconCtx.fillRect(10.5 * s, 7.2 * s, 1.2 * s, 1.8 * s);
             return iconCanvas;
         }
 
@@ -2735,6 +3210,20 @@ export async function createTextureAtlas(useMinecraft = true) {
             return iconCanvas;
         }
 
+        if (props.isPressurePlate) {
+            iconCtx.save();
+            iconCtx.setTransform(1, 0.5, -1, 0.5, TEX_SIZE * SCALE, 13 * SCALE);
+            iconCtx.drawImage(topScaled, 0, 0);
+
+            iconCtx.setTransform(1, 0.5, 0, 1, 0, 21 * SCALE);
+            iconCtx.drawImage(side1Scaled, 0, 13 * SCALE, 16 * SCALE, 3 * SCALE, 0, 0, 16 * SCALE, 3 * SCALE);
+
+            iconCtx.setTransform(1, -0.5, 0, 1, TEX_SIZE * SCALE, 29 * SCALE);
+            iconCtx.drawImage(side2Scaled, 0, 13 * SCALE, 16 * SCALE, 3 * SCALE, 0, 0, 16 * SCALE, 3 * SCALE);
+            iconCtx.restore();
+            return iconCanvas;
+        }
+
         if (props.isStair) {
             iconCtx.save();
             // 1. Upper top tread (horizontal diamond, back half)
@@ -2817,22 +3306,20 @@ export async function createTextureAtlas(useMinecraft = true) {
         return pc;
     }
 
+    let _lastAnimTick = 0;
     function updateAnimatedTextures(time) {
         if (animatedFrames.length === 0) return;
+        // Coalesce animated tile canvas redraws & full-atlas GPU texture uploads at ~5.5 FPS (180ms)
+        if (time - _lastAnimTick < 180) return;
+        _lastAnimTick = time;
         const shift = Math.floor(time * 0.05) % TEX_SIZE;
         let didUpdate = false;
         
         for (const frame of animatedFrames) {
             if (frame.isMC) {
                 const totalFrames = frame.frames || 1;
-                const frameSize = frame.frameSize || TEX_SIZE;
                 const src = (frame.img && frame.img.src) ? frame.img.src : '';
-                let frameInterval = 100;
-                if (src.includes('lava')) {
-                    frameInterval = 160;
-                } else if (src.includes('sculk') || src.includes('crimson')) {
-                    frameInterval = 40; // Fast, snappy, authentic pulse for sculk and crimson flora animations
-                }
+                const frameInterval = src.includes('lava') ? 360 : 180;
                 const currentFrame = Math.floor(time / frameInterval) % totalFrames;
                 if (frame.lastFrame === currentFrame) continue;
                 frame.lastFrame = currentFrame;
@@ -3131,6 +3618,15 @@ const MC_ITEM_MAP = {
     'item/glowstone_dust': 'item/glowstone_dust',
     'cocoa_beans': 'cocoa_beans',
     'stonecutter': 'stonecutter_side',
+    'cake': 'item/cake',
+    'campfire': 'item/campfire',
+    'egg': 'item/egg',
+    'milk_bucket': 'item/milk_bucket',
+    'golden_carrot': 'item/golden_carrot',
+    'glistering_melon': 'item/glistering_melon_slice',
+    'glistering_melon_slice': 'item/glistering_melon_slice',
+    'prismarine_shard': 'item/prismarine_shard',
+    'tropical_fish': 'item/tropical_fish',
     'lantern': 'item/lantern',
     'soul_lantern': 'item/soul_lantern',
     'iron_nugget': 'iron_nugget',
@@ -3435,6 +3931,53 @@ export function generateItemTexture(itemType, itemSubtype, onLoaded) {
     canvas.height = TEX_SIZE;
     const ctx = canvas.getContext('2d');
     ctx.imageSmoothingEnabled = false;
+
+    // Handle held/UI block textures passed as ('block', blockId) so blocks never hit the cyan fallback box
+    if (itemType === 'block' || (itemSubtype !== '' && !isNaN(Number(itemSubtype)) && BLOCK_PROPS[Number(itemSubtype)])) {
+        const blockId = Number(itemSubtype);
+        const props = getBlockProperties(blockId);
+        let spriteKey = null;
+        if (props.isCake) spriteKey = 'cake';
+        else if (props.isCampfire) spriteKey = 'campfire';
+        else if (props.isDoor) spriteKey = props.isIronDoor ? 'iron_door' : 'oak_door';
+        else if (props.isBed || props.isBedHead) spriteKey = `${props.bedColor || 'red'}_bed`;
+        else if (props.isLantern) spriteKey = props.isSoulLantern ? 'soul_lantern' : 'lantern';
+        else if (props.isLever) spriteKey = 'lever';
+        else if (blockId === BLOCKS.TORCH) spriteKey = 'torch';
+        else if (blockId === BLOCKS.CHORUS_PLANT) spriteKey = 'chorus_plant';
+        else if (blockId === BLOCKS.CHORUS_FLOWER) spriteKey = 'chorus_flower';
+        else if (blockId === BLOCKS.CHORUS_FLOWER_DEAD) spriteKey = 'chorus_flower_dead';
+
+        if (spriteKey) {
+            const bCacheKey = `block_${blockId}`;
+            const cached = _itemCanvasCache.get(bCacheKey) || _itemCanvasCache.get(spriteKey) || _itemCanvasCache.get(`item/${spriteKey}`);
+            if (cached) {
+                ctx.drawImage(cached, 0, 0, TEX_SIZE, TEX_SIZE);
+                return canvas;
+            }
+            if (typeof window !== 'undefined' && window.game && window.game.atlas && window.game.atlas.getBlockIcon) {
+                const blkIcon = window.game.atlas.getBlockIcon(blockId);
+                if (blkIcon) ctx.drawImage(blkIcon, 0, 0, TEX_SIZE, TEX_SIZE);
+            }
+            loadMinecraftTexture(spriteKey).then(img => {
+                if (img) {
+                    ctx.clearRect(0, 0, TEX_SIZE, TEX_SIZE);
+                    ctx.drawImage(img, 0, 0, TEX_SIZE, TEX_SIZE);
+                    const savedCvs = document.createElement('canvas');
+                    savedCvs.width = TEX_SIZE; savedCvs.height = TEX_SIZE;
+                    savedCvs.getContext('2d').drawImage(canvas, 0, 0);
+                    _itemCanvasCache.set(bCacheKey, savedCvs);
+                    _itemCanvasCache.set(spriteKey, savedCvs);
+                    if (onLoaded) onLoaded(canvas);
+                }
+            });
+            return canvas;
+        }
+        if (typeof window !== 'undefined' && window.game && window.game.atlas && window.game.atlas.getBlockIcon) {
+            const blkIcon = window.game.atlas.getBlockIcon(blockId);
+            if (blkIcon) return blkIcon;
+        }
+    }
 
     const isSpawnEgg = itemType === 'spawn_egg' || itemSubtype.includes('spawn_egg');
     const cleanEgg = itemSubtype.replace(/^spawn_egg_/, '').replace(/_spawn_egg$/, '');
@@ -3823,7 +4366,7 @@ export function generateSpellTexture(element) {
     const canvas = document.createElement('canvas');
     canvas.width = 32;
     canvas.height = 32;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const ctx = canvas.getContext('2d');
     
     // Create a radial gradient for a glowing orb
     const cx = 16, cy = 16, r = 16;
@@ -3967,7 +4510,7 @@ export function generateMobTexture(mobType, part = 'body', onLoaded = null) {
     const canvas = document.createElement('canvas');
     canvas.width = 16;
     canvas.height = 16;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const ctx = canvas.getContext('2d');
     ctx.imageSmoothingEnabled = false;
 
     // MC skin sheet handles all mob textures via MC_MOB_SKIN_CONFIG
@@ -4763,9 +5306,11 @@ export function createExtrudedItemMesh(sourceCanvas, scale = 0.5, thickness = 0.
         return d[(y * width + x) * 4 + 3] > 32; // Alpha threshold
     };
 
+    const _tmpSrgb = new THREE.Color();
     const getPixelColor = (x, y) => {
         const i = (y * width + x) * 4;
-        return [d[i] / 255, d[i + 1] / 255, d[i + 2] / 255];
+        _tmpSrgb.setRGB(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255, THREE.SRGBColorSpace);
+        return [_tmpSrgb.r, _tmpSrgb.g, _tmpSrgb.b];
     };
 
     const positions = [];
@@ -4884,6 +5429,143 @@ export function createExtrudedItemMesh(sourceCanvas, scale = 0.5, thickness = 0.
 
     const mesh = new THREE.Mesh(geometry, material);
     return mesh;
+}
+
+export function createHeldBlockMesh(blockType, atlas, blockProps = null, scale = 0.25) {
+    const props = blockProps || getBlockProperties(blockType);
+    const mat = new THREE.MeshLambertMaterial({
+        map: atlas.texture,
+        alphaTest: 0.5,
+        transparent: props.transparent || props.isCross || false,
+        side: props.isCross ? THREE.DoubleSide : THREE.FrontSide
+    });
+
+    const applyBoxUVs = (geom, faceNames, vScale = 1.0, insetXZ = false) => {
+        const g = geom.index ? geom.toNonIndexed() : geom;
+        const uvs = g.attributes.uv.array;
+        for (let i = 0; i < 6; i++) {
+            const uvInfo = atlas.getUV(blockType, faceNames[i]);
+            for (let v = 0; v < 6; v++) {
+                let baseU = uvs[i * 12 + v * 2];
+                let baseV = uvs[i * 12 + v * 2 + 1];
+                if (insetXZ && (i === 2 || i === 3)) {
+                    baseU = 0.0625 + baseU * 0.875;
+                    baseV = 0.0625 + baseV * 0.875;
+                } else if (i !== 2 && i !== 3 && vScale !== 1.0) {
+                    baseV *= vScale;
+                }
+                uvs[i * 12 + v * 2] = uvInfo.u + baseU * uvInfo.uSize;
+                uvs[i * 12 + v * 2 + 1] = uvInfo.v + baseV * uvInfo.vSize;
+            }
+        }
+        return g;
+    };
+
+    const s = scale;
+    const makeBox = (w, h, d, faceNames = ['side', 'side', 'top', 'bottom', 'front', 'side'], vScale = 1.0, insetXZ = false) => {
+        const g = applyBoxUVs(new THREE.BoxGeometry(w, h, d), faceNames, vScale, insetXZ);
+        return new THREE.Mesh(g, mat);
+    };
+
+    if (props.isSlab) {
+        const m = makeBox(s, s * 0.5, s, ['side', 'side', 'top', 'bottom', 'side', 'side'], 0.5);
+        m.geometry.translate(0, -s * 0.25, 0);
+        return m;
+    }
+
+    if (props.isPressurePlate) {
+        const m = makeBox(s * 0.88, s * 0.14, s * 0.88, ['side', 'side', 'top', 'bottom', 'side', 'side'], 0.14);
+        m.geometry.translate(0, -s * 0.35, 0);
+        return m;
+    }
+
+    if (props.isStair) {
+        const group = new THREE.Group();
+        const bot = makeBox(s, s * 0.5, s, ['side', 'side', 'top', 'bottom', 'side', 'side'], 0.5);
+        bot.position.y = -s * 0.25;
+        const top = makeBox(s, s * 0.5, s * 0.5, ['side', 'side', 'top', 'bottom', 'side', 'side'], 0.5);
+        top.position.set(0, s * 0.25, -s * 0.25);
+        group.add(bot, top);
+        return group;
+    }
+
+    if (props.isFence) {
+        const group = new THREE.Group();
+        const fFaces = ['side', 'side', 'top', 'bottom', 'side', 'side'];
+        const pL = makeBox(s * 0.24, s, s * 0.24, fFaces);
+        pL.position.x = -s * 0.32;
+        const pR = makeBox(s * 0.24, s, s * 0.24, fFaces);
+        pR.position.x = s * 0.32;
+        const rTop = makeBox(s * 0.92, s * 0.18, s * 0.14, fFaces, 0.25);
+        rTop.position.y = s * 0.22;
+        const rBot = makeBox(s * 0.92, s * 0.18, s * 0.14, fFaces, 0.25);
+        rBot.position.y = -s * 0.16;
+        group.add(pL, pR, rTop, rBot);
+        return group;
+    }
+
+    if (props.isFenceGate) {
+        const group = new THREE.Group();
+        const fFaces = ['side', 'side', 'top', 'bottom', 'side', 'side'];
+        const pL = makeBox(s * 0.18, s * 0.88, s * 0.18, fFaces);
+        pL.position.x = -s * 0.38;
+        const pR = makeBox(s * 0.18, s * 0.88, s * 0.18, fFaces);
+        pR.position.x = s * 0.38;
+        const rTop = makeBox(s * 0.68, s * 0.20, s * 0.14, fFaces, 0.25);
+        rTop.position.y = s * 0.22;
+        const rBot = makeBox(s * 0.68, s * 0.20, s * 0.14, fFaces, 0.25);
+        rBot.position.y = -s * 0.16;
+        const mid = makeBox(s * 0.14, s * 0.58, s * 0.14, fFaces);
+        mid.position.y = s * 0.03;
+        group.add(pL, pR, rTop, rBot, mid);
+        return group;
+    }
+
+    if (props.isWall) {
+        const group = new THREE.Group();
+        const wFaces = ['side', 'side', 'top', 'bottom', 'side', 'side'];
+        const post = makeBox(s * 0.48, s, s * 0.48, wFaces);
+        const wing = makeBox(s * 0.96, s * 0.80, s * 0.36, wFaces, 0.8);
+        wing.position.y = -s * 0.10;
+        group.add(post, wing);
+        return group;
+    }
+
+    if (props.isSculkSensor || props.isSculkShrieker) {
+        const m = makeBox(s, s * 0.5, s, ['side', 'side', 'top', 'bottom', 'side', 'side'], 0.5);
+        m.geometry.translate(0, -s * 0.25, 0);
+        return m;
+    }
+
+    if (blockType === BLOCKS.STONECUTTER) {
+        const group = new THREE.Group();
+        const base = makeBox(s, s * 0.5625, s, ['side', 'side', 'top', 'bottom', 'side', 'side'], 9 / 16);
+        base.position.y = -s * 0.21875;
+        const sawGeo = new THREE.PlaneGeometry(s * 0.875, s * 0.4375);
+        const uvSaw = atlas.getUV(blockType, 'front');
+        const su = uvSaw.u, suS = uvSaw.uSize, sv = uvSaw.v, svS = uvSaw.vSize;
+        const sawUV = sawGeo.attributes.uv.array;
+        // Bottom edge sits on y = 9/16 top face, sample lower half where saw blade lives
+        sawUV[0] = su + (1 / 16) * suS;  sawUV[1] = sv + (7 / 16) * svS;
+        sawUV[2] = su + (15 / 16) * suS; sawUV[3] = sv + (7 / 16) * svS;
+        sawUV[4] = su + (1 / 16) * suS;  sawUV[5] = sv;
+        sawUV[6] = su + (15 / 16) * suS; sawUV[7] = sv;
+        const sawMat = new THREE.MeshLambertMaterial({ map: atlas.texture, alphaTest: 0.5, transparent: true, side: THREE.DoubleSide });
+        const saw = new THREE.Mesh(sawGeo, sawMat);
+        saw.position.y = s * 0.28;
+        group.add(base, saw);
+        return group;
+    }
+
+    const isCactus = blockType === BLOCKS.CACTUS;
+    return makeBox(
+        isCactus ? s * 0.875 : s,
+        s,
+        isCactus ? s * 0.875 : s,
+        ['side', 'side', 'top', 'bottom', 'front', 'side'],
+        1.0,
+        isCactus
+    );
 }
 
 // ============================================

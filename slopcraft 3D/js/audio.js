@@ -2,7 +2,7 @@
 // audio.js - SFX Synthesizer using Web Audio API
 // ============================================
 
-import { BLOCKS, getBlockProperties } from './textures.js?v=116';
+import { BLOCKS, getBlockProperties } from './textures.js?v=160';
 
 export class AudioManager {
     constructor() {
@@ -655,6 +655,45 @@ export class AudioManager {
             this.playTone(380, 'sine', 0.1, 0.35, 120, position);
         };
         this.playMC('entity/witch/throw', 0.75, position).then(s => { if (!s) doFallback(); });
+    }
+
+    playNoteBlock(pitch = 0, instrument = 'harp', position = null) {
+        const freq = 369.994 * Math.pow(2, ((pitch % 25) - 12) / 12);
+        if (instrument === 'bd') {
+            this.playTone(110 + (pitch % 12) * 3, 'sine', 0.22, 0.65, -75, position);
+        } else if (instrument === 'snare') {
+            this.playNoise(0.14, 0.45, position);
+            this.playTone(210 + pitch * 4, 'triangle', 0.08, 0.3, -90, position);
+        } else if (instrument === 'hat') {
+            this.playNoise(0.06, 0.35, position);
+            this.playTone(1400 + pitch * 20, 'square', 0.04, 0.15, 0, position);
+        } else if (instrument === 'bass') {
+            this.playTone(freq * 0.5, 'sawtooth', 0.28, 0.4, -5, position);
+        } else if (instrument === 'bell' || instrument === 'chime') {
+            this.playTone(freq * 2.0, 'sine', 0.55, 0.42, 0, position);
+            this.playTone(freq * 4.0, 'sine', 0.3, 0.16, 0, position);
+        } else if (instrument === 'flute') {
+            this.playTone(freq * 1.5, 'sine', 0.38, 0.35, 10, position);
+        } else if (instrument === 'guitar') {
+            this.playTone(freq * 0.75, 'triangle', 0.35, 0.45, -15, position);
+        } else {
+            this.playTone(freq, 'triangle', 0.38, 0.45, -8, position);
+            this.playTone(freq * 2, 'sine', 0.18, 0.15, 0, position);
+        }
+    }
+
+    playLeverClick(isOn = true, position = null) {
+        this.playTone(isOn ? 620 : 500, 'square', 0.045, 0.25, isOn ? 80 : -80, position);
+    }
+
+    playSizzle(position = null) {
+        this.playNoise(0.28, 0.38, position);
+        this.playTone(900, 'sawtooth', 0.12, 0.18, -300, position);
+    }
+
+    playSculkSensor(position = null) {
+        this.playTone(540, 'sine', 0.16, 0.32, 180, position);
+        setTimeout(() => this.playTone(810, 'sine', 0.2, 0.28, 120, position), 55);
     }
 
     playPotionSplash(position = null) {

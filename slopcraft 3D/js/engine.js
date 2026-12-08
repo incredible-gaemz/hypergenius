@@ -2,8 +2,8 @@
 // engine.js — Core Engine, Rendering, Chunks, Physics
 // ============================================
 import * as THREE from 'three';
-import { BLOCKS, getBlockProperties, ATLAS_SIZE } from './textures.js?v=148';
-import { getBiomeParams } from './generation.js?v=155';
+import { BLOCKS, getBlockProperties, ATLAS_SIZE } from './textures.js?v=160';
+import { getBiomeParams } from './generation.js?v=160';
 
 // ============================================
 // Shader Customization: Wrapped Diffuse Lighting
@@ -442,10 +442,10 @@ function _ensureBlockLookups() {
     for (let id = 1; id < 1024; id++) {
         const p = getBlockProperties(id);
         if (!p || id === BLOCKS.AIR) continue;
-        const isCustomBox = p.isSlab || p.isStair || p.isFence || p.isWall || p.isLantern || p.isFarmland || p.isDirtPath || p.isLilyPad || p.isCross || p.isLiquid || p.isFenceGate || p.isBed || p.isBedHead ||
+        const isCustomBox = p.isSlab || p.isStair || p.isFence || p.isWall || p.isLantern || p.isFarmland || p.isDirtPath || p.isLilyPad || p.isCross || p.isLiquid || p.isFenceGate || p.isBed || p.isBedHead || p.isCake || p.isCampfire || p.isSculkSensor || p.isSculkShrieker || p.isLever || p.isPressurePlate || p.isDoor ||
             id === BLOCKS.CACTUS || id === BLOCKS.STONECUTTER || id === BLOCKS.PORTAL_FRAME || id === BLOCKS.END_PORTAL_FRAME_EYE ||
             id === BLOCKS.END_PORTAL || id === BLOCKS.END_GATEWAY || id === BLOCKS.CHORUS_PLANT || id === BLOCKS.CHORUS_FLOWER ||
-            id === BLOCKS.CHORUS_FLOWER_DEAD || id === BLOCKS.DRAGON_EGG || id === BLOCKS.CHEST_BLOCK || id === BLOCKS.DUNGEON_DOOR || id === BLOCKS.DUNGEON_DOOR_TOP;
+            id === BLOCKS.CHORUS_FLOWER_DEAD || id === BLOCKS.DRAGON_EGG || id === BLOCKS.CHEST_BLOCK;
         if (p.solid && !p.transparent && !isCustomBox) {
             _opaqueLookup[id] = 1;
         }
@@ -670,7 +670,7 @@ export class Chunk {
         const wzBase = this.cz * CHUNK_SIZE;
 
         // 5x5 Biome Color Blending: smooth continuous gradient across biome boundaries
-        const plainsR = 145 / 255, plainsG = 189 / 255, plainsB = 89 / 255;
+        const plainsR = 115 / 255, plainsG = 201 / 255, plainsB = 56 / 255;
         const folPlainsR = 119 / 255, folPlainsG = 171 / 255, folPlainsB = 47 / 255;
         const BLEND_RAD = 2; // 5x5 smoothing kernel
         const PADDING = 3;
@@ -1069,7 +1069,7 @@ export class Chunk {
                         }
                     }
                     const props = getBlockProperties(blockType);
-                    if (blockType === BLOCKS.CHEST_BLOCK || blockType === BLOCKS.DUNGEON_DOOR || blockType === BLOCKS.DUNGEON_DOOR_TOP || props.isFenceGate || props.isBed || props.isBedHead) continue;
+                    if (blockType === BLOCKS.CHEST_BLOCK || props.isDoor || props.isFenceGate || props.isBed || props.isBedHead) continue;
 
                     const wx = wxBase + x;
                     const wz = wzBase + z;
@@ -1285,13 +1285,135 @@ export class Chunk {
                         }
                     }
 
-                    if (props.isSlab || props.isStair || props.isFence || props.isWall || blockType === BLOCKS.STONECUTTER || blockType === BLOCKS.PORTAL_FRAME || blockType === BLOCKS.END_PORTAL_FRAME_EYE || blockType === BLOCKS.END_PORTAL || blockType === BLOCKS.END_GATEWAY || blockType === BLOCKS.CHORUS_PLANT || blockType === BLOCKS.CHORUS_FLOWER || blockType === BLOCKS.CHORUS_FLOWER_DEAD || blockType === BLOCKS.DRAGON_EGG || props.isLantern || props.isFarmland || props.isDirtPath) {
+                    if (props.isSlab || props.isStair || props.isFence || props.isWall || blockType === BLOCKS.STONECUTTER || blockType === BLOCKS.PORTAL_FRAME || blockType === BLOCKS.END_PORTAL_FRAME_EYE || blockType === BLOCKS.END_PORTAL || blockType === BLOCKS.END_GATEWAY || blockType === BLOCKS.CHORUS_PLANT || blockType === BLOCKS.CHORUS_FLOWER || blockType === BLOCKS.CHORUS_FLOWER_DEAD || blockType === BLOCKS.DRAGON_EGG || props.isLantern || props.isFarmland || props.isDirtPath || props.isCake || props.isCampfire || props.isSculkSensor || props.isSculkShrieker || props.isLever || props.isPressurePlate) {
                         const uvTop = atlas.getUV(blockType, 'top');
                         const uvSide = atlas.getUV(blockType, 'side');
                         const uvBottom = atlas.getUV(blockType, 'bottom');
                         const curData = this.data ? this.data[(y * CHUNK_SIZE * CHUNK_SIZE) + (z * CHUNK_SIZE) + x] : 0;
 
-                        if (props.isLantern) {
+                        if (props.isCake) {
+                            const slicesEaten = Math.min(6, curData & 7);
+                            const minCX = x + (1 + slicesEaten * 2) / 16;
+                            pushCustomBox(minCX, y, z + 1/16, x + 15/16, y + 8/16, z + 15/16, x, y, z, uvTop, uvSide, uvBottom, slicesEaten > 0 ? 8 : 0, 1.0);
+                            if (slicesEaten > 0) {
+                                const uvInner = atlas.getUV(blockType, 'front');
+                                const cX = 0.75 * getSkyLightFactor(x, y, z);
+                                const z0 = z + 1/16, z1 = z + 15/16, y0 = y, y1 = y + 8/16;
+                                _positions[posCount++] = minCX; _positions[posCount++] = y0; _positions[posCount++] = z0;
+                                _positions[posCount++] = minCX; _positions[posCount++] = y0; _positions[posCount++] = z1;
+                                _positions[posCount++] = minCX; _positions[posCount++] = y1; _positions[posCount++] = z1;
+                                _positions[posCount++] = minCX; _positions[posCount++] = y1; _positions[posCount++] = z0;
+                                for (let k = 0; k < 4; k++) {
+                                    _normals[posCount - 12 + k * 3] = -1; _normals[posCount - 11 + k * 3] = 0; _normals[posCount - 10 + k * 3] = 0;
+                                    _colors[colorCount++] = cX; _colors[colorCount++] = cX; _colors[colorCount++] = cX;
+                                }
+                                _uvs[uvCount++] = uvInner.u + (1 - 15/16) * uvInner.uSize; _uvs[uvCount++] = uvInner.v;
+                                _uvs[uvCount++] = uvInner.u + (1 - 1/16) * uvInner.uSize;  _uvs[uvCount++] = uvInner.v;
+                                _uvs[uvCount++] = uvInner.u + (1 - 1/16) * uvInner.uSize;  _uvs[uvCount++] = uvInner.v + 0.5 * uvInner.vSize;
+                                _uvs[uvCount++] = uvInner.u + (1 - 15/16) * uvInner.uSize; _uvs[uvCount++] = uvInner.v + 0.5 * uvInner.vSize;
+                                const base = vertexCount;
+                                _opaqueIndices[opaqueIndexCount++] = base;
+                                _opaqueIndices[opaqueIndexCount++] = base + 1;
+                                _opaqueIndices[opaqueIndexCount++] = base + 2;
+                                _opaqueIndices[opaqueIndexCount++] = base;
+                                _opaqueIndices[opaqueIndexCount++] = base + 2;
+                                _opaqueIndices[opaqueIndexCount++] = base + 3;
+                                vertexCount += 4;
+                            }
+                        } else if (props.isCampfire) {
+                            // 4 stacked logs using authentic campfire_log_lit / campfire_log + glowing ember bed + campfire_fire cross
+                            const uvLog = uvSide;
+                            pushCustomBox(x, y, z + 1/16, x + 1, y + 4/16, z + 5/16, x, y, z, uvLog, uvLog, uvBottom, 0, 0.9);
+                            pushCustomBox(x, y, z + 11/16, x + 1, y + 4/16, z + 15/16, x, y, z, uvLog, uvLog, uvBottom, 0, 0.9);
+                            pushCustomBox(x + 1/16, y + 3/16, z, x + 5/16, y + 7/16, z + 1, x, y, z, uvLog, uvLog, uvBottom, 0, 0.95);
+                            pushCustomBox(x + 11/16, y + 3/16, z, x + 15/16, y + 7/16, z + 1, x, y, z, uvLog, uvLog, uvBottom, 0, 0.95);
+                            // Glowing ember bed at center
+                            pushCustomBox(x + 3/16, y + 0.02, z + 3/16, x + 13/16, y + 2/16, z + 13/16, x, y, z, uvSide, uvSide, uvBottom, 0, 1.0, true);
+                            // Authentic animated Minecraft campfire_fire cross quads
+                            const uvFlame = uvTop;
+                            const fu0 = uvFlame.u, fu1 = uvFlame.u + uvFlame.uSize;
+                            const fv0 = uvFlame.v, fv1 = uvFlame.v + uvFlame.vSize;
+                            const addFlameQuad = (x0, z0, x1, z1) => {
+                                const fy0 = y + 2/16, fy1 = y + 15/16;
+                                _positions[posCount++] = x0; _positions[posCount++] = fy0; _positions[posCount++] = z0;
+                                _positions[posCount++] = x1; _positions[posCount++] = fy0; _positions[posCount++] = z1;
+                                _positions[posCount++] = x1; _positions[posCount++] = fy1; _positions[posCount++] = z1;
+                                _positions[posCount++] = x0; _positions[posCount++] = fy1; _positions[posCount++] = z0;
+                                for (let k = 0; k < 4; k++) {
+                                    _normals[posCount - 12 + k * 3] = 0; _normals[posCount - 11 + k * 3] = 1; _normals[posCount - 10 + k * 3] = 0;
+                                    _colors[colorCount++] = 1.0; _colors[colorCount++] = 1.0; _colors[colorCount++] = 1.0;
+                                }
+                                _uvs[uvCount++] = fu0; _uvs[uvCount++] = fv0;
+                                _uvs[uvCount++] = fu1; _uvs[uvCount++] = fv0;
+                                _uvs[uvCount++] = fu1; _uvs[uvCount++] = fv1;
+                                _uvs[uvCount++] = fu0; _uvs[uvCount++] = fv1;
+                                const base = vertexCount;
+                                _glowTransparentIndices[glowTransparentIndexCount++] = base;
+                                _glowTransparentIndices[glowTransparentIndexCount++] = base + 1;
+                                _glowTransparentIndices[glowTransparentIndexCount++] = base + 2;
+                                _glowTransparentIndices[glowTransparentIndexCount++] = base;
+                                _glowTransparentIndices[glowTransparentIndexCount++] = base + 2;
+                                _glowTransparentIndices[glowTransparentIndexCount++] = base + 3;
+                                vertexCount += 4;
+                            };
+                            addFlameQuad(x + 2/16, z + 2/16, x + 14/16, z + 14/16);
+                            addFlameQuad(x + 2/16, z + 14/16, x + 14/16, z + 2/16);
+                        } else if (props.isSculkSensor) {
+                            const active = (curData & 8) !== 0;
+                            pushCustomBox(x, y, z, x + 1, y + 8/16, z + 1, x, y, z, uvTop, uvSide, uvBottom, 0, active ? 1.0 : 0.9, active);
+                            const uvTendril = atlas.getUV(blockType, 'front');
+                            const tu0 = uvTendril.u, tu1 = uvTendril.u + uvTendril.uSize;
+                            const tv0 = uvTendril.v, tv1 = uvTendril.v + uvTendril.vSize;
+                            const corners = [[3.5/16, 3.5/16], [12.5/16, 3.5/16], [3.5/16, 12.5/16], [12.5/16, 12.5/16]];
+                            const tTopY = y + (active ? 15/16 : 13.5/16);
+                            const tRad = 2.2 / 16;
+                            const addTendrilQuad = (x0, z0, x1, z1) => {
+                                _positions[posCount++] = x0; _positions[posCount++] = y + 8/16; _positions[posCount++] = z0;
+                                _positions[posCount++] = x1; _positions[posCount++] = y + 8/16; _positions[posCount++] = z1;
+                                _positions[posCount++] = x1; _positions[posCount++] = tTopY;    _positions[posCount++] = z1;
+                                _positions[posCount++] = x0; _positions[posCount++] = tTopY;    _positions[posCount++] = z0;
+                                for (let k = 0; k < 4; k++) {
+                                    _normals[posCount - 12 + k * 3] = 0; _normals[posCount - 11 + k * 3] = 1; _normals[posCount - 10 + k * 3] = 0;
+                                    _colors[colorCount++] = 1.0; _colors[colorCount++] = 1.0; _colors[colorCount++] = 1.0;
+                                }
+                                _uvs[uvCount++] = tu0; _uvs[uvCount++] = tv0;
+                                _uvs[uvCount++] = tu1; _uvs[uvCount++] = tv0;
+                                _uvs[uvCount++] = tu1; _uvs[uvCount++] = tv1;
+                                _uvs[uvCount++] = tu0; _uvs[uvCount++] = tv1;
+                                const base = vertexCount;
+                                const targetIdx = active ? _glowCrossIndices : _crossIndices;
+                                const cIdx = active ? glowCrossIndexCount : crossIndexCount;
+                                targetIdx[cIdx] = base;
+                                targetIdx[cIdx + 1] = base + 1;
+                                targetIdx[cIdx + 2] = base + 2;
+                                targetIdx[cIdx + 3] = base;
+                                targetIdx[cIdx + 4] = base + 2;
+                                targetIdx[cIdx + 5] = base + 3;
+                                if (active) glowCrossIndexCount += 6;
+                                else crossIndexCount += 6;
+                                vertexCount += 4;
+                            };
+                            for (const [cxOff, czOff] of corners) {
+                                addTendrilQuad(x + cxOff - tRad, z + czOff - tRad, x + cxOff + tRad, z + czOff + tRad);
+                                addTendrilQuad(x + cxOff - tRad, z + czOff + tRad, x + cxOff + tRad, z + czOff - tRad);
+                            }
+                        } else if (props.isSculkShrieker) {
+                            pushCustomBox(x, y, z, x + 1, y + 8/16, z + 1, x, y, z, uvTop, uvSide, uvBottom, 0, 0.9);
+                            pushCustomBox(x + 1/16, y + 8/16, z + 1/16, x + 15/16, y + 10/16, z + 15/16, x, y, z, uvTop, uvSide, uvBottom, 0, 1.0, false, false, true);
+                        } else if (props.isLever) {
+                            const isOn = (curData & 8) !== 0;
+                            const uvStone = uvSide; // cobblestone
+                            const uvHandle = atlas.getUV(BLOCKS.DARK_OAK_WOOD, 'side');
+                            const uvGrip = atlas.getUV(isOn ? BLOCKS.REDSTONE_BLOCK : BLOCKS.STONE, 'side');
+                            pushCustomBox(x + 5/16, y, z + 4/16, x + 11/16, y + 3/16, z + 12/16, x, y, z, uvStone, uvStone, uvBottom, 2, 0.95);
+                            const tiltX = isOn ? 2/16 : -2/16;
+                            pushCustomBox(x + 7/16 + tiltX * 0.45, y + 3/16, z + 7/16, x + 9/16 + tiltX * 0.45, y + 8/16, z + 9/16, x, y, z, uvHandle, uvHandle, uvHandle, 0, 1.0);
+                            pushCustomBox(x + 6.8/16 + tiltX, y + 8/16, z + 6.8/16, x + 9.2/16 + tiltX, y + 10/16, z + 9.2/16, x, y, z, uvGrip, uvGrip, uvGrip, 0, 1.0, isOn);
+                        } else if (props.isPressurePlate) {
+                            const pressed = (curData & 1) !== 0;
+                            const h = pressed ? 0.5/16 : 1/16;
+                            pushCustomBox(x + 1/16, y, z + 1/16, x + 15/16, y + h, z + 15/16, x, y, z, uvTop, uvSide, uvBottom, 2, 1.0);
+                        } else if (props.isLantern) {
                             const aboveBlock = (y < CHUNK_HEIGHT - 1) ? this.getBlock(x, y + 1, z) : getBlockOptimized(wx, y + 1, wz);
                             const pAbove = getBlockProperties(aboveBlock);
                             const isHanging = pAbove.solid || pAbove.isFence || pAbove.isWall;
@@ -1838,15 +1960,12 @@ export class Chunk {
         geometry.setIndex(new THREE.BufferAttribute(allIndices, 1));
 
         let groupOffset = 0;
-        geometry.addGroup(groupOffset, opaqueIndexCount, 0); groupOffset += opaqueIndexCount;
-        geometry.addGroup(groupOffset, 0, 1);
-        geometry.addGroup(groupOffset, 0, 2);
-        geometry.addGroup(groupOffset, 0, 3); // index 3 reserved for water material compatibility
-        geometry.addGroup(groupOffset, transparentIndexCount, 4); groupOffset += transparentIndexCount;
-        geometry.addGroup(groupOffset, glowOpaqueIndexCount, 5); groupOffset += glowOpaqueIndexCount;
-        geometry.addGroup(groupOffset, glowTransparentIndexCount, 6); groupOffset += glowTransparentIndexCount;
-        geometry.addGroup(groupOffset, slightGlowOpaqueIndexCount, 7); groupOffset += slightGlowOpaqueIndexCount;
-        geometry.addGroup(groupOffset, slightGlowTransparentIndexCount, 8); groupOffset += slightGlowTransparentIndexCount;
+        if (opaqueIndexCount > 0) { geometry.addGroup(groupOffset, opaqueIndexCount, 0); groupOffset += opaqueIndexCount; }
+        if (transparentIndexCount > 0) { geometry.addGroup(groupOffset, transparentIndexCount, 4); groupOffset += transparentIndexCount; }
+        if (glowOpaqueIndexCount > 0) { geometry.addGroup(groupOffset, glowOpaqueIndexCount, 5); groupOffset += glowOpaqueIndexCount; }
+        if (glowTransparentIndexCount > 0) { geometry.addGroup(groupOffset, glowTransparentIndexCount, 6); groupOffset += glowTransparentIndexCount; }
+        if (slightGlowOpaqueIndexCount > 0) { geometry.addGroup(groupOffset, slightGlowOpaqueIndexCount, 7); groupOffset += slightGlowOpaqueIndexCount; }
+        if (slightGlowTransparentIndexCount > 0) { geometry.addGroup(groupOffset, slightGlowTransparentIndexCount, 8); groupOffset += slightGlowTransparentIndexCount; }
 
         geometry.setAttribute('position', new THREE.BufferAttribute(_positions.slice(0, posCount), 3));
         geometry.setAttribute('normal', new THREE.BufferAttribute(_normals.slice(0, posCount), 3));
@@ -1875,7 +1994,7 @@ export class Chunk {
             this.mesh = new THREE.Mesh(geometry, materials);
             this.mesh.position.set(this.cx * CHUNK_SIZE, 0, this.cz * CHUNK_SIZE);
         }
-        if (atlas.depthMaterial) this.mesh.customDepthMaterial = atlas.depthMaterial;
+        this.mesh.customDepthMaterial = (transparentIndexCount > 0 && atlas.depthMaterial) ? atlas.depthMaterial : undefined;
         this.mesh.castShadow = true;
         this.mesh.receiveShadow = true;
         this.mesh.matrixAutoUpdate = false;
@@ -2089,7 +2208,7 @@ export class World {
         this.chunks = new Map();
         this.chunksToBuild = [];
         this.chunksToGenerate = []; // Chunks waiting for blocks
-        this.renderDistance = 10;
+        this.renderDistance = 8;
         this.lastPlayerChunkX = null;
         this.lastPlayerChunkZ = null;
         this._forceChunkScan = true;
@@ -2614,11 +2733,11 @@ export class World {
             }
 
             // Register door placement/removal
-            const isDoor = (b) => b === window.BLOCKS.DUNGEON_DOOR || b === window.BLOCKS.DUNGEON_DOOR_TOP;
+            const isDoor = (b) => b === window.BLOCKS.DUNGEON_DOOR || b === window.BLOCKS.DUNGEON_DOOR_TOP || b === window.BLOCKS.IRON_DOOR || b === window.BLOCKS.IRON_DOOR_TOP;
             if (isDoor(oldType) && !isDoor(type)) {
                 if (this.onDoorRemoved) this.onDoorRemoved(wx, wy, wz);
             } else if (!isDoor(oldType) && isDoor(type)) {
-                if (this.onDoorPlaced) this.onDoorPlaced(wx, wy, wz);
+                if (this.onDoorPlaced) this.onDoorPlaced(wx, wy, wz, type);
             }
 
             // Register fence gate placement/removal
@@ -2801,7 +2920,7 @@ export class World {
         for (let i = 0; i < chunk.blocks.length; i++) {
             const blockType = chunk.blocks[i];
             const bProps = getBlockProperties(blockType);
-            if (blockType === window.BLOCKS.CHEST_BLOCK || blockType === window.BLOCKS.DUNGEON_DOOR || blockType === window.BLOCKS.TORCH || blockType === window.BLOCKS.FURNACE || blockType === window.BLOCKS.BOSS_SPAWNER || (bProps && bProps.isFenceGate)) {
+            if (blockType === window.BLOCKS.CHEST_BLOCK || blockType === window.BLOCKS.DUNGEON_DOOR || blockType === window.BLOCKS.IRON_DOOR || blockType === window.BLOCKS.TORCH || blockType === window.BLOCKS.LANTERN || blockType === window.BLOCKS.SOUL_LANTERN || blockType === window.BLOCKS.GLOWSTONE || blockType === window.BLOCKS.SEA_LANTERN || blockType === window.BLOCKS.SHROOMLIGHT || blockType === window.BLOCKS.REDSTONE_LAMP_ON || blockType === window.BLOCKS.CAMPFIRE || blockType === window.BLOCKS.FURNACE || blockType === window.BLOCKS.BOSS_SPAWNER || (bProps && bProps.isFenceGate)) {
                 const y = Math.floor(i / (16 * 16));
                 const rem = i % (16 * 16);
                 const z = Math.floor(rem / 16);
@@ -2810,10 +2929,10 @@ export class World {
                 const wz = chunk.cz * 16 + z;
                 if (blockType === window.BLOCKS.CHEST_BLOCK && this.onChestGenerated) {
                     this.onChestGenerated(wx, y, wz);
-                } else if (blockType === window.BLOCKS.DUNGEON_DOOR && this.onDoorGenerated) {
-                    this.onDoorGenerated(wx, y, wz);
-                } else if ((blockType === window.BLOCKS.TORCH || blockType === window.BLOCKS.LANTERN || blockType === window.BLOCKS.SOUL_LANTERN || blockType === window.BLOCKS.GLOWSTONE) && this.onTorchGenerated) {
-                    this.onTorchGenerated(wx, y, wz);
+                } else if ((blockType === window.BLOCKS.DUNGEON_DOOR || blockType === window.BLOCKS.IRON_DOOR) && this.onDoorGenerated) {
+                    this.onDoorGenerated(wx, y, wz, blockType);
+                } else if ((blockType === window.BLOCKS.TORCH || blockType === window.BLOCKS.LANTERN || blockType === window.BLOCKS.SOUL_LANTERN || blockType === window.BLOCKS.GLOWSTONE || blockType === window.BLOCKS.SEA_LANTERN || blockType === window.BLOCKS.SHROOMLIGHT || blockType === window.BLOCKS.REDSTONE_LAMP_ON || blockType === window.BLOCKS.CAMPFIRE) && this.onTorchGenerated) {
+                    this.onTorchGenerated(wx, y, wz, blockType);
                 } else if (blockType === window.BLOCKS.FURNACE && this.onFurnaceGenerated) {
                     this.onFurnaceGenerated(wx, y, wz);
                 } else if (blockType === window.BLOCKS.BOSS_SPAWNER) {
@@ -2886,7 +3005,7 @@ export class World {
             }
         }
 
-        // Process chunks with a unified 6ms budget per frame to maintain locked 60 FPS
+        // Process chunks with smooth 5ms budget per frame for generation and meshing
         const chunkWorkStart = performance.now();
         const MAX_CHUNK_WORK_MS = 5.0;
         let gensThisFrame = 0;
@@ -2951,11 +3070,11 @@ export class World {
             gensThisFrame++;
         }
 
-        // Process chunk meshing within dedicated time budget (smooth frame pacing)
+        // Process chunk meshing within dedicated time budget so newly generated chunks never stay unbuilt
         const meshWorkStart = performance.now();
         const MAX_MESH_WORK_MS = 5.0;
         let buildsThisFrame = 0;
-        while (this.chunksToBuild.length > 0 && (buildsThisFrame < 1 || (performance.now() - meshWorkStart < MAX_MESH_WORK_MS))) {
+        while (this.chunksToBuild.length > 0 && (buildsThisFrame < 2 || (performance.now() - meshWorkStart < MAX_MESH_WORK_MS))) {
             if (buildsThisFrame >= 4) break;
             let bestIdx = -1;
             let bestDist = Infinity;
@@ -2992,6 +3111,9 @@ export class World {
                     }
                 }
                 const mesh = chunk.buildMesh(this.textureAtlas, neighborChunks, this.planetParams);
+                if (Math.abs(chunk.cx - px) <= 2 && Math.abs(chunk.cz - pz) <= 2) {
+                    this._shadowDirty = true;
+                }
                 if (mesh && !mesh.parent) {
                     this.scene.add(mesh);
                 }
@@ -3399,7 +3521,7 @@ export class World {
             const props = getBlockProperties(blockType);
 
             const isLiquidHit = hitLiquids && props.isLiquid;
-            const isSolidOrInteractable = props.solid || props.isCross || blockType === BLOCKS.FIRE || (window.BLOCKS && (blockType === window.BLOCKS.FIRE || blockType === window.BLOCKS.SOUL_FIRE)) || blockType === BLOCKS.PORTAL || blockType === BLOCKS.BOSS_SPAWNER || (window.BLOCKS && (blockType === window.BLOCKS.AETHER_PORTAL || blockType === window.BLOCKS.CAVERN_PORTAL || blockType === window.BLOCKS.HIGHLANDS_PORTAL));
+            const isSolidOrInteractable = props.solid || props.isCross || props.isLever || props.isPressurePlate || blockType === BLOCKS.FIRE || (window.BLOCKS && (blockType === window.BLOCKS.FIRE || blockType === window.BLOCKS.SOUL_FIRE)) || blockType === BLOCKS.PORTAL || blockType === BLOCKS.BOSS_SPAWNER || (window.BLOCKS && (blockType === window.BLOCKS.AETHER_PORTAL || blockType === window.BLOCKS.CAVERN_PORTAL || blockType === window.BLOCKS.HIGHLANDS_PORTAL));
             if (blockType !== BLOCKS.AIR && (isLiquidHit || (!props.isLiquid && isSolidOrInteractable))) {
                 const hitNormal = new THREE.Vector3(0, 0, 0);
                 if (steppedIndex === 0) hitNormal.x = -stepX;
@@ -3470,7 +3592,15 @@ export class World {
                         const block = this.getBlock(x, y, z);
                         const bProps = getBlockProperties(block);
                             if (bProps.solid) {
-                                if ((block === window.BLOCKS.DUNGEON_DOOR || block === window.BLOCKS.DUNGEON_DOOR_TOP) && this.isDoorOpen && this.isDoorOpen(x, y, z)) {
+                                if (bProps.isDoor && this.isDoorOpen && this.isDoorOpen(x, y, z)) {
+                                    continue;
+                                }
+                                if (bProps.isCake || bProps.isSculkSensor || bProps.isSculkShrieker) {
+                                    if (py < y + 0.5 && py + entityHeight > y) return true;
+                                    continue;
+                                }
+                                if (bProps.isCampfire) {
+                                    if (py < y + 0.4375 && py + entityHeight > y) return true;
                                     continue;
                                 }
                                 if (bProps.isFenceGate && this.isGateOpen && this.isGateOpen(x, y, z)) {
@@ -3604,11 +3734,12 @@ export class World {
                                 const block = this.getBlock(x, y, z);
                                 const bProps = getBlockProperties(block);
                                 if (bProps.solid) {
-                                    if ((block === window.BLOCKS.DUNGEON_DOOR || block === window.BLOCKS.DUNGEON_DOOR_TOP) && this.isDoorOpen && this.isDoorOpen(x, y, z)) continue;
+                                    if (bProps.isDoor && this.isDoorOpen && this.isDoorOpen(x, y, z)) continue;
                                     if (bProps.isFenceGate && this.isGateOpen && this.isGateOpen(x, y, z)) continue;
                                     let surfH = 1.0;
                                     if (bProps.isFarmland || bProps.isDirtPath) surfH = 0.9375;
-                                    else if (bProps.isSlab) surfH = 0.5;
+                                    else if (bProps.isSlab || bProps.isCake || bProps.isSculkSensor || bProps.isSculkShrieker) surfH = 0.5;
+                                    else if (bProps.isCampfire) surfH = 0.4375;
                                     else if (bProps.isStair) {
                                         const sFacing = (this.getData ? this.getData(x, y, z) : 0) & 3;
                                         let isHigh = false;
@@ -3647,7 +3778,7 @@ export class World {
                                 const block = this.getBlock(x, y, z);
                                 const bProps = getBlockProperties(block);
                                 if (bProps.solid) {
-                                    if ((block === window.BLOCKS.DUNGEON_DOOR || block === window.BLOCKS.DUNGEON_DOOR_TOP) && this.isDoorOpen && this.isDoorOpen(x, y, z)) continue;
+                                    if (bProps.isDoor && this.isDoorOpen && this.isDoorOpen(x, y, z)) continue;
                                     if (bProps.isFenceGate && this.isGateOpen && this.isGateOpen(x, y, z)) continue;
                                     if (lowestCeilingY === null || y < lowestCeilingY) {
                                         lowestCeilingY = y;
@@ -3667,12 +3798,13 @@ export class World {
             const block = this.getBlock(x, y, z);
             const bProps = getBlockProperties(block);
             if (!bProps || !bProps.solid) return null;
-            if ((block === window.BLOCKS.DUNGEON_DOOR || block === window.BLOCKS.DUNGEON_DOOR_TOP) && this.isDoorOpen && this.isDoorOpen(x, y, z)) return null;
+            if (bProps.isDoor && this.isDoorOpen && this.isDoorOpen(x, y, z)) return null;
             if (bProps.isFenceGate && this.isGateOpen && this.isGateOpen(x, y, z)) return null;
 
             let surfH = 1.0;
             if (bProps.isFarmland || bProps.isDirtPath) surfH = 0.9375;
-            else if (bProps.isSlab) surfH = 0.5;
+            else if (bProps.isSlab || bProps.isCake || bProps.isSculkSensor || bProps.isSculkShrieker) surfH = 0.5;
+            else if (bProps.isCampfire) surfH = 0.4375;
             else if (bProps.isStair) {
                 const sFacing = (this.getData ? this.getData(x, y, z) : 0) & 3;
                 let isHigh = false;

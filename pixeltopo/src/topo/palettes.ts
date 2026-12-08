@@ -9,6 +9,10 @@ export interface TopoPalette {
   background: string;
   minorContour: string;
   majorContour: string;
+  /** Vertical 3D layer riser color when Fill is off */
+  wall: string;
+  /** Vertical 3D layer riser color when Fill is on */
+  wallFill: string;
   /** Discrete flat elevation band colors from low to high when Fill is enabled */
   bands: readonly string[];
   /** Adaptive UI surface tokens for the hover sidebar */
@@ -37,6 +41,8 @@ export const PALETTES: readonly TopoPalette[] = [
     background: '#0F1214',
     minorContour: '#2E373F',
     majorContour: '#7C8E99',
+    wall: '#192026',
+    wallFill: '#07090B',
     bands: [
       '#0C0E10',
       '#101316',
@@ -69,6 +75,8 @@ export const PALETTES: readonly TopoPalette[] = [
     background: '#F3F0EA',
     minorContour: '#C8C3B8',
     majorContour: '#3A3D39',
+    wall: '#DDD8CE',
+    wallFill: '#C5BFB2',
     bands: [
       '#E2DDD3',
       '#E7E3DA',
@@ -101,6 +109,8 @@ export const PALETTES: readonly TopoPalette[] = [
     background: '#111813',
     minorContour: '#243528',
     majorContour: '#6F9976',
+    wall: '#1B281F',
+    wallFill: '#080D09',
     bands: [
       '#0D130F',
       '#111914',
@@ -133,6 +143,8 @@ export const PALETTES: readonly TopoPalette[] = [
     background: '#EFE7D8',
     minorContour: '#CBBBA1',
     majorContour: '#755033',
+    wall: '#DED2BD',
+    wallFill: '#C2B196',
     bands: [
       '#DFD2BC',
       '#E4D9C5',
@@ -165,6 +177,8 @@ export const PALETTES: readonly TopoPalette[] = [
     background: '#0F1622',
     minorContour: '#22334C',
     majorContour: '#6890C4',
+    wall: '#182436',
+    wallFill: '#070B13',
     bands: [
       '#0C111B',
       '#101725',
