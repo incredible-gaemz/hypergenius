@@ -103,7 +103,8 @@ const PROJECT_NAMES = {
     'unlock-simulator': 'Unlock Simulator',
     'krillion': 'Krillion Unlimited',
     'pixel-kitchen': 'Pixel Kitchen',
-    'meridian': 'Meridian'
+    'meridian': 'Meridian',
+    'universe-explorer': 'Universe Explorer'
 };
 
 function getDisplayProjectName(rawName) {
