@@ -136,7 +136,7 @@ function getCookie(name) {
 const isHome = getProjectName() === 'Home';
 const projectName = getProjectName();
 
-const DEV_USERNAMES = ['hypergenius12', 'developer12'];
+const DEV_USERNAMES = ['hypergenius12', 'developer12', 'notreal'];
 
 function isDevName(name) {
     if (!name) return false;
@@ -354,8 +354,8 @@ if (isHome) {
                 const userSnap = await getDoc(userRef);
 
                 // Check developer / admin usernames
-                const RESERVED = ['hypergenius12', 'hypergenius', 'developer12'];
-                const isTryingReserved = RESERVED.includes(targetKey) || RESERVED.includes(stripped) || stripped.startsWith('hypergenius') || stripped.startsWith('developer12');
+                const RESERVED = ['hypergenius12', 'hypergenius', 'developer12', 'notreal'];
+                const isTryingReserved = RESERVED.includes(targetKey) || RESERVED.includes(stripped) || stripped.startsWith('hypergenius') || stripped.startsWith('developer12') || stripped.startsWith('notreal');
 
                 if (isTryingReserved) {
                     // Decoy passcode prompt - has NO correct answer to prevent anyone from claiming developer identities
