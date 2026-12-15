@@ -104,7 +104,8 @@ const PROJECT_NAMES = {
     'krillion': 'Krillion Unlimited',
     'pixel-kitchen': 'Pixel Kitchen',
     'meridian': 'Meridian',
-    'universe-explorer': 'Universe Explorer'
+    'universe-explorer': 'Universe Explorer',
+    'first-rank': 'First Rank'
 };
 
 function getDisplayProjectName(rawName) {
