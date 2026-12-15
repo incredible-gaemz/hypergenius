@@ -105,7 +105,8 @@ const PROJECT_NAMES = {
     'pixel-kitchen': 'Pixel Kitchen',
     'meridian': 'Meridian',
     'universe-explorer': 'Universe Explorer',
-    'first-rank': 'Completely Normal Chess'
+    'first-rank': 'Completely Normal Chess',
+    'little-venture': 'Little Venture'
 };
 
 function getDisplayProjectName(rawName) {
