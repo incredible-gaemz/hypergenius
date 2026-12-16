@@ -106,7 +106,8 @@ const PROJECT_NAMES = {
     'meridian': 'Meridian',
     'universe-explorer': 'Universe Explorer',
     'first-rank': 'Completely Normal Chess',
-    'little-venture': 'Little Venture'
+    'little-venture': 'Little Venture',
+    'soup-for-george': 'Soup for George'
 };
 
 function getDisplayProjectName(rawName) {
